@@ -8,7 +8,10 @@ import { ApiError, type Ctx, api, badRequest, conflict, forbidden, notFound, pag
 import { destroyUserSessions } from "../security/sessions.js";
 import { TRANSMISSION_LABEL, VARIANT_SELECT, categoryTree, mediaUrl, variantOut } from "../services/catalog.js";
 import { SETTING_KEYS, STATUS_LABEL, cancelUnpaidOrder, getSettings } from "../services/commerce.js";
+import { ThemeSchema, getTheme, saveTheme } from "../services/theme.js";
 import { listingEditable, setStatus } from "../services/listings.js";
+import { listingDecisionNotice, sellerReviewNotice } from "../services/notify.js";
+import { publish } from "../realtime.js";
 import { Int, LongText, Text, optional, slugify } from "../util.js";
 import { fulfilmentOut, invoiceResponse, orderOut } from "./orders.js";
 import { FulfilmentActionIn, applyFulfilmentAction, payoutLines } from "./seller.js";
@@ -201,6 +204,7 @@ api.route(
       sellerId,
     ]);
     // Suspension hides listings from search immediately (search filters on kyc_status) — reindex is not needed.
+    await sellerReviewNotice(ctx.db, sellerId, b.decision, b.note || null);
     await ctx.audit(`seller.${b.decision}`, "seller", sellerId, b.note ? { note: b.note } : null);
     return sellerDetail(ctx, sellerId);
   },
@@ -298,6 +302,7 @@ api.route(
     }
     const target = { approve: "active", reject: "rejected", takedown: "rejected" }[b.decision];
     await setStatus(ctx.db, productId, target, b.note || null);
+    await listingDecisionNotice(ctx.db, productId, b.decision, b.note || null);
     await ctx.audit(`listing.${b.decision}`, "product", productId, b.note ? { note: b.note } : null);
     return productDetail(ctx, productId);
   },
@@ -653,7 +658,8 @@ api.route("GET", "/api/admin/orders", { auth: "admin", query: PageQuery }, async
   const where = [...base];
   const params = [...baseParams];
   if (q.status) {
-    const group = ADMIN_ORDER_GROUPS[q.status];
+    // Own keys only: "constructor" or "toString" must not resolve to Object.prototype members.
+    const group = Object.hasOwn(ADMIN_ORDER_GROUPS, q.status) ? ADMIN_ORDER_GROUPS[q.status] : undefined;
     if (group) {
       where.push(hasShipmentIn(group));
     } else {
@@ -885,6 +891,25 @@ api.route("PUT", "/api/admin/settings", { auth: "admin", body: SettingsIn, rate:
   }
   if (Object.keys(changes).length) await ctx.audit("settings.updated", "settings", null, changes);
   return getSettings(ctx.db, ctx.settings);
+});
+
+// ---- storefront theme (super admins only) -----------------------------------------------------------------------
+
+api.route("GET", "/api/admin/theme", { auth: "super_admin" }, async (ctx) => getTheme(ctx.db));
+
+api.route("PUT", "/api/admin/theme", { auth: "super_admin", body: ThemeSchema, rate: "write" }, async (ctx) => {
+  const before = await getTheme(ctx.db);
+  const theme = ctx.body;
+  await saveTheme(ctx.db, theme);
+  const changes: Record<string, [unknown, unknown]> = {};
+  for (const key of Object.keys(theme) as (keyof typeof theme)[]) {
+    if (JSON.stringify(before[key]) !== JSON.stringify(theme[key])) changes[key] = [before[key], theme[key]];
+  }
+  if (Object.keys(changes).length) {
+    await ctx.audit("settings.theme_changed", "settings", null, changes);
+    await publish(ctx.db, { type: "theme", theme }); // delivered to every open browser on commit
+  }
+  return theme;
 });
 
 const AuditQuery = z.object({

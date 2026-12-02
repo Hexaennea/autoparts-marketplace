@@ -5,12 +5,14 @@ import { api, errorMessage } from "../lib/api";
 import { invalidate, useQuery } from "../lib/query";
 import type { GarageEntry, Make, Model, Variant, Vehicle } from "../lib/types";
 import { useAuth, useToast, useVehicle } from "../state/app";
-import { Button, Dialog } from "./core";
+import { Button, Dialog, SkeletonList } from "./core";
 
-export function VehicleSelector({ onSelect, submitLabel = "Find parts", layout = "row", initial }: {
+export function VehicleSelector({ onSelect, submitLabel = "Find parts", layout = "row", initial, initialMakeId }: {
   onSelect: (vehicle: Vehicle) => void; submitLabel?: string; layout?: "row" | "stack"; initial?: Vehicle | null;
+  /** Start with this make chosen (e.g. picked from the car brand bar). */
+  initialMakeId?: number | null;
 }) {
-  const [makeId, setMakeId] = useState<number | "">(initial?.variant.make_id ?? "");
+  const [makeId, setMakeId] = useState<number | "">(initialMakeId ?? initial?.variant.make_id ?? "");
   const [modelId, setModelId] = useState<number | "">(initial?.variant.model_id ?? "");
   const [year, setYear] = useState<number | "">(initial?.year ?? "");
   const [variantId, setVariantId] = useState<number | "">(initial?.variant.id ?? "");
@@ -76,7 +78,7 @@ export function VehicleSelector({ onSelect, submitLabel = "Find parts", layout =
   );
 }
 
-export function MyCarDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function MyCarDialog({ open, onClose, makeId = null }: { open: boolean; onClose: () => void; makeId?: number | null }) {
   const { vehicle, setVehicle, label } = useVehicle();
   const { user } = useAuth();
   const toast = useToast();
@@ -84,8 +86,8 @@ export function MyCarDialog({ open, onClose }: { open: boolean; onClose: () => v
   const [changing, setChanging] = useState(false);
 
   useEffect(() => {
-    if (open) setChanging(!vehicle);
-  }, [open, vehicle]);
+    if (open) setChanging(!vehicle || makeId !== null);
+  }, [open, vehicle, makeId]);
 
   const choose = async (next: Vehicle) => {
     setVehicle(next);
@@ -123,9 +125,10 @@ export function MyCarDialog({ open, onClose }: { open: boolean; onClose: () => v
         {changing && (
           <div>
             <p className="small muted" style={{ marginBottom: 12 }}>We'll only show parts sellers have matched to this exact variant.</p>
-            <VehicleSelector onSelect={choose} layout="stack" submitLabel="Use this car" />
+            <VehicleSelector key={makeId ?? "any"} onSelect={choose} layout="stack" submitLabel="Use this car" initialMakeId={makeId} />
           </div>
         )}
+        {user && !garage.data && garage.loading && <SkeletonList rows={2} lead trail={false} />}
         {user && garage.data && garage.data.length > 0 && (
           <div>
             <div className="divider-label" style={{ marginBottom: 8 }}>Saved in your garage</div>

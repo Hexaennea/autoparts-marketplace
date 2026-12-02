@@ -1,6 +1,6 @@
 import { date, rupees } from "../../lib/format";
 import { useQuery } from "../../lib/query";
-import { Card, ErrorState, PageHeader, Skeleton } from "../../ui/core";
+import { Card, ErrorState, PageHeader, SkeletonKpis, SkeletonTable } from "../../ui/core";
 
 interface Line { id: number; number: string; items_paise: number; shipping_paise: number; commission_paise: number; tcs_paise: number; net_paise: number; delivered_at: string }
 interface Payouts {
@@ -30,7 +30,7 @@ export function PayoutsPage() {
   return (
     <>
       <PageHeader title="Payouts" subtitle="Orders become payable once delivered and past the return window. Settlements go to your registered bank account." />
-      {!d ? <Skeleton height={96} /> : (
+      {!d ? <SkeletonKpis n={4} /> : (
         <div className="kpis" style={{ "--n": 4 }}>
           <div className="kpi"><span className="micro">Ready for payout</span><span className="kpi__value">{rupees(d.eligible_paise)}</span><span className="kpi__note">{d.eligible.length} orders</span></div>
           <div className="kpi"><span className="micro">In return window</span><span className="kpi__value">{rupees(d.holding_paise)}</span><span className="kpi__note">{d.return_window_days}-day window</span></div>
@@ -39,9 +39,10 @@ export function PayoutsPage() {
         </div>
       )}
       <div className="stack-lg" style={{ marginTop: 20 }}>
-        <Card title="Ready for the next payout">{d ? <Lines lines={d.eligible} empty="Nothing is past the return window yet." /> : <Skeleton height={120} />}</Card>
-        <Card title="Waiting out the return window">{d ? <Lines lines={d.holding} empty="No delivered orders are inside the return window." /> : <Skeleton height={120} />}</Card>
+        <Card title="Ready for the next payout">{d ? <Lines lines={d.eligible} empty="Nothing is past the return window yet." /> : <SkeletonTable rows={3} cols={6} />}</Card>
+        <Card title="Waiting out the return window">{d ? <Lines lines={d.holding} empty="No delivered orders are inside the return window." /> : <SkeletonTable rows={3} cols={6} />}</Card>
         <Card title="Settlements">
+          {!d && <SkeletonTable rows={3} cols={7} />}
           {d && d.history.length === 0 && <p className="card__body muted">Your settlements will be listed here with their bank reference.</p>}
           {d && d.history.length > 0 && (
             <div className="table-wrap"><table className="table">

@@ -1,4 +1,4 @@
-// Order notifications for buyers and sellers.
+// Notifications: orders (buyers and sellers), listings and seller accounts (admins and sellers).
 //
 // notify() writes the in-app notification (the bell list) and queues one push per registered phone
 // (push_outbox). It runs inside the caller's transaction, so a notification exists exactly when the
@@ -111,9 +111,10 @@ export async function unpaidCancelledNotice(db: Db, orderId: number): Promise<vo
 /**
  * A shipment changed state (see TRANSITIONS in commerce.ts). Called after the row was updated, so
  * carrier and tracking number are current. `note` is the reason given, if any. Actions with no
- * message (pack, pay, cancel_unpaid) are ignored.
+ * message (pack, pay, cancel_unpaid) are ignored. `actor` says who did it: when PartPilot's admin
+ * cancels or settles a return, the buyer is told it was PartPilot and the seller is told too.
  */
-export async function shipmentNotice(db: Db, fulfilment: Row, action: string, note: string | null): Promise<void> {
+export async function shipmentNotice(db: Db, fulfilment: Row, action: string, note: string | null, actor: string = "seller"): Promise<void> {
   if (!["ship", "deliver", "cancel_buyer", "cancel_seller", "request_return", "accept_return", "reject_return"].includes(action)) {
     return;
   }
@@ -121,7 +122,25 @@ export async function shipmentNotice(db: Db, fulfilment: Row, action: string, no
   if (!c) return;
   const buyerLink = `/orders/${c.order_id}`;
   const sellerLink = `/seller/orders/${c.id}`;
-  const reason = note?.trim() ? ` Reason: ${note.trim()}` : "";
+  // " Reason: Part was used." — always ends a sentence, since more text may follow it.
+  const said = note?.trim() ?? "";
+  const reason = said ? ` Reason: ${said}${/[.!?]$/.test(said) ? "" : "."}` : "";
+  const byAdmin = actor === "admin";
+  const who = byAdmin ? "PartPilot support" : c.seller_name;
+  if (byAdmin && ["cancel_seller", "accept_return", "reject_return", "deliver"].includes(action)) {
+    const what: Record<string, string> = {
+      cancel_seller: "cancelled this shipment. Don't pack or ship it.",
+      accept_return: "accepted the buyer's return for this shipment.",
+      reject_return: "declined the buyer's return for this shipment.",
+      deliver: "marked this shipment as delivered.",
+    };
+    await notify(db, c.seller_user_id, {
+      kind: "seller_order_updated",
+      title: `Order ${c.number} updated by PartPilot`,
+      body: `PartPilot support ${what[action]}${reason}`,
+      link: sellerLink,
+    });
+  }
   switch (action) {
     case "ship":
       await notify(db, c.buyer_id, {
@@ -154,7 +173,7 @@ export async function shipmentNotice(db: Db, fulfilment: Row, action: string, no
       await notify(db, c.buyer_id, {
         kind: "order_cancelled",
         title: "Part of your order was cancelled",
-        body: `${c.seller_name} cancelled their items in order ${c.number}.${reason} Any online payment for them will be refunded.`,
+        body: `${byAdmin ? `PartPilot support cancelled the items from ${c.seller_name}` : `${c.seller_name} cancelled their items`} in order ${c.number}.${reason} Any online payment for them will be refunded.`,
         link: buyerLink,
       });
       break;
@@ -170,7 +189,7 @@ export async function shipmentNotice(db: Db, fulfilment: Row, action: string, no
       await notify(db, c.buyer_id, {
         kind: "return_accepted",
         title: "Return accepted",
-        body: `${c.seller_name} accepted your return for order ${c.number}. Refund details are on the order page.`,
+        body: `${who} accepted your return for order ${c.number}. Refund details are on the order page.`,
         link: buyerLink,
       });
       break;
@@ -178,9 +197,113 @@ export async function shipmentNotice(db: Db, fulfilment: Row, action: string, no
       await notify(db, c.buyer_id, {
         kind: "return_declined",
         title: "Return declined",
-        body: `${c.seller_name} declined your return for order ${c.number}.${reason} Contact support if you disagree.`,
+        body: `${who} declined your return for order ${c.number}.${reason} Contact support if you disagree.`,
         link: buyerLink,
       });
       break;
   }
+}
+
+// ---- listings and seller accounts: admin <-> seller -------------------------------------------------
+
+/** The same alert for every active admin (a listing to review, a new seller application). */
+async function notifyAdmins(db: Db, n: Notice): Promise<void> {
+  for (const a of await db.all("SELECT id FROM users WHERE role = 'admin' AND status = 'active' ORDER BY id")) {
+    await notify(db, Number(a.id), n);
+  }
+}
+
+async function listingContext(db: Db, productId: number) {
+  return db.one(
+    `SELECT p.id, p.title, p.stock, s.id AS seller_id, s.user_id AS seller_user_id, s.display_name AS seller_name
+     FROM products p JOIN sellers s ON s.id = p.seller_id WHERE p.id = ?`,
+    [productId],
+  );
+}
+
+/**
+ * A listing now waits for review: tell the admins. `edited` = a live (or rejected) listing came back
+ * after the seller changed it, rather than a brand-new listing.
+ */
+export async function listingSubmittedNotice(db: Db, productId: number, edited: boolean): Promise<void> {
+  const p = await listingContext(db, productId);
+  if (!p) return;
+  await notifyAdmins(db, {
+    kind: "admin_listing_review",
+    title: edited ? "Listing changed, review again" : "New listing to review",
+    body: edited
+      ? `${p.seller_name} updated "${p.title}". Check the changes before it goes back on sale.`
+      : `${p.seller_name} submitted "${p.title}" for review.`,
+    link: `/admin/listings/${p.id}`,
+  });
+}
+
+/** The admin approved, rejected or took down a listing: tell its seller, with the admin's note. */
+export async function listingDecisionNotice(db: Db, productId: number, decision: string, note: string | null): Promise<void> {
+  const p = await listingContext(db, productId);
+  if (!p) return;
+  const said = note?.trim() ?? "";
+  const reason = said ? ` Reason: ${said}${/[.!?]$/.test(said) ? "" : "."}` : "";
+  const messages: Record<string, [string, string, string]> = {
+    approve: ["seller_listing_approved", "Listing approved", `"${p.title}" is approved and now live for buyers.`],
+    reject: ["seller_listing_rejected", "Listing needs changes", `"${p.title}" wasn't approved.${reason} Edit it and submit again.`],
+    takedown: ["seller_listing_removed", "Listing taken down", `"${p.title}" was removed from the store.${reason} Fix it and submit again.`],
+  };
+  const m = messages[decision];
+  if (!m) return;
+  await notify(db, Number(p.seller_user_id), { kind: m[0], title: m[1], body: m[2], link: `/seller/listings/${p.id}` });
+}
+
+export const LOW_STOCK = 3;
+
+/** After a sale: tell the seller when a listing just ran out, or just dropped to a few left. */
+export async function stockNotice(db: Db, productId: number, soldQuantity: number): Promise<void> {
+  const p = await listingContext(db, productId);
+  if (!p) return;
+  const after = Number(p.stock);
+  const before = after + soldQuantity;
+  if (after === 0) {
+    await notify(db, Number(p.seller_user_id), {
+      kind: "seller_out_of_stock",
+      title: "Out of stock",
+      body: `"${p.title}" just sold out, so buyers can't order it. Add stock to keep it on sale.`,
+      link: `/seller/listings/${p.id}`,
+    });
+  } else if (after <= LOW_STOCK && before > LOW_STOCK) {
+    await notify(db, Number(p.seller_user_id), {
+      kind: "seller_low_stock",
+      title: "Low stock",
+      body: `Only ${after} left of "${p.title}". Add stock before it sells out.`,
+      link: `/seller/listings/${p.id}`,
+    });
+  }
+}
+
+/** Someone applied to sell: tell the admins so they can check the KYC details. */
+export async function sellerApplicationNotice(db: Db, sellerId: number): Promise<void> {
+  const s = await db.one("SELECT id, display_name, city FROM sellers WHERE id = ?", [sellerId]);
+  if (!s) return;
+  await notifyAdmins(db, {
+    kind: "admin_seller_application",
+    title: "New seller application",
+    body: `${s.display_name}${s.city ? ` (${s.city})` : ""} applied to sell. Check their GST, PAN and bank details.`,
+    link: `/admin/sellers/${s.id}`,
+  });
+}
+
+/** The admin decided on a seller account: tell the seller. */
+export async function sellerReviewNotice(db: Db, sellerId: number, decision: string, note: string | null): Promise<void> {
+  const s = await db.one("SELECT id, user_id FROM sellers WHERE id = ?", [sellerId]);
+  if (!s) return;
+  const said = note?.trim() ?? "";
+  const reason = said ? ` Reason: ${said}${/[.!?]$/.test(said) ? "" : "."}` : "";
+  const messages: Record<string, [string, string, string]> = {
+    approve: ["seller_approved", "You're approved to sell", "Your seller account is approved. Add your listings and submit them for review."],
+    reject: ["seller_rejected", "Seller application not approved", `Your seller application wasn't approved.${reason} Contact support if you have questions.`],
+    suspend: ["seller_suspended", "Seller account suspended", `Your listings are hidden from buyers for now.${reason} Contact support to resolve this.`],
+    reinstate: ["seller_reinstated", "Seller account active again", "Your seller account is active again and your live listings are back on sale."],
+  };
+  const m = messages[decision];
+  if (!m) return;
+  await notify(db, Number(s.user_id), { kind: m[0], title: m[1], body: m[2], link: "/seller" });
 }

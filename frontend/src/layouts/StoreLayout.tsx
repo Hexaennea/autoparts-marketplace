@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { LuCar, LuChevronDown, LuLogOut, LuPackage, LuSearch, LuShieldCheck, LuShoppingCart, LuStore, LuUser } from "react-icons/lu";
+import { LuCar, LuChevronDown, LuHeart, LuLogOut, LuPackage, LuPhone, LuSearch, LuShieldCheck, LuShoppingCart, LuStore, LuUser } from "react-icons/lu";
 import { rupees } from "../lib/format";
 import { useDebounced, useQuery } from "../lib/query";
 import { Link, useRouter } from "../lib/router";
 import type { Category, ProductCard } from "../lib/types";
 import { useAuth, useCart, useConfig, useToast, useVehicle } from "../state/app";
+import { Button, Skeleton } from "../ui/core";
 import { MyCarDialog } from "../ui/vehicle";
 import { NotificationBell } from "../ui/notifications";
 
@@ -63,7 +64,6 @@ function SearchBox() {
 
   return (
     <form ref={box} role="search" className="search" onSubmit={(e) => { e.preventDefault(); go(`/search?q=${encodeURIComponent(text.trim())}`); }}>
-      <LuSearch className="search__icon" aria-hidden="true" />
       <input
         className="search__input"
         type="search"
@@ -81,7 +81,7 @@ function SearchBox() {
         onFocus={() => setOpen(true)}
         onKeyDown={onKey}
       />
-      <button type="submit" className="search__go">Search</button>
+      <button type="submit" className="search__go" aria-label="Search" title="Search"><LuSearch aria-hidden="true" /></button>
       {open && options.length > 0 && (
         <ul className="suggest" id={listId} role="listbox">
           {options.map((o, i) => (
@@ -109,11 +109,27 @@ function AccountMenu() {
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
   }, []);
   if (!user) {
+    // Signed out: hovering (or keyboard-focusing) "Sign in" opens a small sign-in card, as on
+    // large marketplaces. On touch screens the link simply goes to the sign-in page.
+    const here = typeof window === "undefined" ? "/" : window.location.pathname + window.location.search;
+    const login = (to = here) => `/login${to && to !== "/" && !to.startsWith("/login") && !to.startsWith("/register") ? `?next=${encodeURIComponent(to)}` : ""}`;
     return (
-      <Link to="/login" className="hdr-action">
-        <LuUser aria-hidden="true" />
-        <span className="hdr-action__text"><span className="hdr-action__small">Hello</span>Sign in</span>
-      </Link>
+      <div className="menu signin-pop">
+        <Link to={login()} className="hdr-action" aria-describedby="signin-pop">
+          <LuUser aria-hidden="true" />
+          <span className="hdr-action__text"><span className="hdr-action__small">Hello</span><span className="nowrap">Sign in <LuChevronDown aria-hidden="true" size={14} /></span></span>
+        </Link>
+        <div className="menu__pop signin-pop__card" id="signin-pop">
+          <div className="signin-pop__head">
+            <Button to={login()} variant="primary" block>Sign in</Button>
+            <p className="small">New customer? <Link to="/register">Create an account</Link></p>
+          </div>
+          <Link to={login("/orders")} className="menu__item"><LuPackage aria-hidden="true" /> Your orders</Link>
+          <Link to={login("/account?tab=wishlist")} className="menu__item"><LuHeart aria-hidden="true" /> Wishlist</Link>
+          <Link to={login("/account?tab=garage")} className="menu__item"><LuCar aria-hidden="true" /> My garage</Link>
+          <Link to="/sell" className="menu__item"><LuStore aria-hidden="true" /> Sell on PartPilot</Link>
+        </div>
+      </div>
     );
   }
   const signOut = async () => {
@@ -126,7 +142,7 @@ function AccountMenu() {
     <div className="menu" ref={ref}>
       <button type="button" className="hdr-action" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((o) => !o)}>
         <LuUser aria-hidden="true" />
-        <span className="hdr-action__text"><span className="hdr-action__small">Hello, {user.full_name.split(" ")[0]}</span>Account <LuChevronDown aria-hidden="true" size={14} /></span>
+        <span className="hdr-action__text"><span className="hdr-action__small">Hello, {user.full_name.split(" ")[0]}</span><span className="nowrap">Account <LuChevronDown aria-hidden="true" size={14} /></span></span>
       </button>
       {open && (
         <div className="menu__pop" role="menu">
@@ -141,8 +157,26 @@ function AccountMenu() {
   );
 }
 
+// Customer support phone shown in the top strip. Empty = not shown (fill in the real number).
+const SUPPORT_PHONE: string = "";
+
+function TopStrip() {
+  return (
+    <div className="topstrip">
+      <div className="container topstrip__row">
+        <span className="topstrip__promise">Genuine and branded car parts · GST invoice on every order · 7-day returns on wrong-fit parts</span>
+        <div className="topstrip__links">
+          {SUPPORT_PHONE && (
+            <a href={`tel:${SUPPORT_PHONE.replace(/\s+/g, "")}`} className="topstrip__phone"><LuPhone aria-hidden="true" /> {SUPPORT_PHONE}</a>
+          )}
+          <Link to="/orders">Track order</Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function StoreLayout({ children }: { children: ReactNode }) {
-  const { demo_mode } = useConfig();
   const { vehicle } = useVehicle();
   const { count } = useCart();
   const [carOpen, setCarOpen] = useState(false);
@@ -151,9 +185,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
-      {demo_mode && (
-        <div className="demo-strip"><strong>Demo catalogue.</strong> Sellers, parts, prices and orders are sample data for evaluation.</div>
-      )}
+      <TopStrip />
       <header className="hdr">
         <div className="container hdr__row">
           <Logo />
@@ -174,6 +206,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         </div>
         <nav className="catnav" aria-label="Categories">
           <div className="container catnav__row">
+            {!categories.data && [72, 56, 64, 140, 150, 82, 66, 60, 110, 92].map((w, i) => <Skeleton key={i} onDark width={w} height={12} style={{ flex: "none" }} />)}
             {categories.data?.map((c) => (
               <Link key={c.id} to={`/search?category=${c.slug}`} className="catnav__link">{c.name}</Link>
             ))}

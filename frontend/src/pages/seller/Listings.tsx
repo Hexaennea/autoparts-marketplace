@@ -8,7 +8,7 @@ import { Link, useSearchParams } from "../../lib/router";
 import type { Paged } from "../../lib/types";
 import { useToast } from "../../state/app";
 import { FALLBACK_ART, StatusBadge } from "../../ui/commerce";
-import { Button, Card, Empty, ErrorState, PageHeader, Pagination, Skeleton, Tabs } from "../../ui/core";
+import { Button, Card, Empty, ErrorState, PageHeader, Pagination, SkeletonTable, Tabs } from "../../ui/core";
 
 interface Row {
   id: number; sku: string; title: string; part_number: string; price_paise: number; mrp_paise: number; stock: number; status: string;
@@ -75,7 +75,7 @@ export function ListingsPage() {
           <div className="input-group"><LuSearch aria-hidden="true" /><input className="input" type="search" placeholder="Search title, SKU or part number" aria-label="Search listings" value={text} onChange={(e) => setText(e.target.value)} /></div>
         </div>
         {list.error && <ErrorState message={list.error.message} onRetry={list.reload} />}
-        {!d && <div className="card__body stack">{[0, 1, 2, 3].map((i) => <Skeleton key={i} height={52} />)}</div>}
+        {!d && <SkeletonTable rows={6} cols={6} thumb />}
         {d?.total === 0 && (
           <Empty art={emptyArt} title={status || q ? "No listings match" : "List your first part"} action={<Button to="/seller/listings/new" variant="primary" icon={LuPlus}>New listing</Button>}>
             {status || q ? "Try another tab or search." : "Add the part number and tick the cars it fits — buyers then see a clear fit check."}

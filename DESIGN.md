@@ -1,6 +1,6 @@
 ---
 name: PartPilot
-description: Car-parts marketplace with an automotive-showroom finish. Black chrome, white floors, hairline silver rules, a thin display face, and a full-bleed film on the home page.
+description: Car-parts marketplace with an automotive-showroom finish. Black chrome, white floors, hairline silver rules, tight Inter Display headings, and a full-bleed film on the home page.
 colors:
   page: "#ffffff"
   shelf: "#f4f4f5"
@@ -28,23 +28,23 @@ colors:
   bad: "#b42318"
 typography:
   hero:
-    fontFamily: "PartPilot Serif (TeX Gyre Pagella), Palatino Linotype, Georgia, serif"
-    fontSize: "clamp(2.6rem, 1.4rem + 4vw, 5rem)"
-    fontWeight: 400
-    lineHeight: 1.02
-    letterSpacing: "-0.035em"
+    fontFamily: "Inter Display, Inter, system-ui, sans-serif"
+    fontSize: "clamp(2.375rem, 1.35rem + 3.4vw, 4.25rem)"
+    fontWeight: 600
+    lineHeight: 1.04
+    letterSpacing: "-0.03em"
   h1:
-    fontFamily: "PartPilot Serif (TeX Gyre Pagella), Palatino Linotype, Georgia, serif"
-    fontSize: "2.125rem"
-    fontWeight: 400
-    lineHeight: 1.12
-    letterSpacing: "-0.02em"
+    fontFamily: "Inter Display, Inter, system-ui, sans-serif"
+    fontSize: "clamp(1.75rem, 1.45rem + 0.9vw, 2.125rem)"
+    fontWeight: 600
+    lineHeight: 1.15
+    letterSpacing: "-0.022em"
   h2-section:
-    fontFamily: "PartPilot Serif (TeX Gyre Pagella), Palatino Linotype, Georgia, serif"
-    fontSize: "clamp(1.75rem, 1.3rem + 1.2vw, 2.375rem)"
-    fontWeight: 400
-    lineHeight: 1.1
-    letterSpacing: "-0.02em"
+    fontFamily: "Inter Display, Inter, system-ui, sans-serif"
+    fontSize: "clamp(1.5rem, 1.2rem + 0.9vw, 2rem)"
+    fontWeight: 600
+    lineHeight: 1.15
+    letterSpacing: "-0.022em"
   body:
     fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "0.9375rem"
@@ -150,23 +150,42 @@ The product is an **Operate** surface, so the storefront and both portals stay t
 
 ## Typography
 
-- **PartPilot Serif** (TeX Gyre Pagella, a Palatino-style roman; GUST Font License, self-hosted) sets every headline: the hero, page titles, section heads, product titles, dialog and empty-state titles. Regular weight only, −0.012em tracking, no synthetic bold.
+- **Inter Display SemiBold** (600) sets every headline: the hero, page titles, section heads, product titles, dialog and empty-state titles. Tight tracking (−0.022em; −0.03em on the hero and Sell intro). Use the tokens `--font-heading`, `--fw-heading`, `--track-heading`.
 - **Inter** (400/500/600) sets the interface text.
-- **Inter Display Light** (300) sets numbers: prices, part numbers on labels, KPI values and review scores. The serif has no ₹ sign, so money never uses it.
+- **Inter Display Light** (300) sets numbers: prices, part numbers on labels, KPI values and review scores.
 
-The contrast between a classical serif headline and quiet sans UI text is the main source of polish.
+The contrast between large, tightly set semibold headings and light display numbers is the main source of polish. (Until November 2026 headings used a Palatino-style serif, TeX Gyre Pagella; the font files are still in `assets/fonts` but no longer loaded.)
 
-- **Hero:** 42–80px serif.
-- **Page titles:** 34px serif.
-- **Section heads:** 28–38px serif.
+Heading sizes are fluid tokens, so they scale from phone to desktop without breakpoints:
+- **Hero:** `--fs-display`, 38–68px.
+- **Page titles:** `--fs-h1`, 28–34px.
+- **Section heads:** `--fs-h2`, 24–32px.
+- **Dialog, empty-state and sub-section titles:** `--fs-h3`, 20–24px.
 - **Card titles:** 17px semibold.
+- **Smallest text:** 11px (`--fs-micro`); nothing is set smaller.
 - **Labels:** 11px semibold uppercase, +0.14em tracking. They sit above a value (spec cells, KPI labels, brand on cards, table heads), never above a heading.
 - **Wordmark:** "PARTPILOT", 14px medium, +0.24em.
 - **Tabular figures** for money, quantities and tables.
 
+## Tokens
+
+Components use tokens, never raw hex. The role map at the top of `frontend/src/styles/tokens.css` says which token plays which part:
+
+| Role | Token |
+|---|---|
+| Primary action | `--band` (hover `--band-hover`, pressed `--band-press`, disabled `--band-disabled`) |
+| Background / surface | `--page` / `--label` |
+| Muted surface | `--shelf`, `--shelf-2`, `--label-sunk` |
+| Text | `--ink`, `--ink-2`, `--ink-3` (muted), `--ink-placeholder` |
+| Borders | `--rule`, `--rule-strong`, `--rule-hover` |
+| Dark chrome | `--navy*`, plus `--night-well*` / `--night-line*` for inputs on black |
+| States | `--ok` / `--warn` / `--bad`, each with `-soft` fill and `-ring` border |
+| Touch target | `--tap` (44px) |
+
 ## Layout
 
 - Container 1320px; gutters 24px (16px on phones); sections 80px apart.
+- Grid columns that hold scrolling content use `minmax(0, 1fr)`, never bare `1fr`, so nothing pushes the page wider than the screen. Checked at 320, 390, 768, 1024, 1280 and 1920px.
 - **Header:** black, 68px.
   - Wordmark · dark search well with a white Search button · outlined "My car" plate · account · cart.
   - Below it, a black category row with underline-on-hover links.
@@ -213,9 +232,12 @@ Pills are kept only for the round wishlist and pause buttons and for counters.
 ## Components
 
 ### Buttons
-- **Primary:** black with white text, 44px, 4px radius.
-- **Secondary and "Buy now":** white with a 1px black outline; they fill black on hover.
+- **Primary:** black with white text, 44px, 4px radius. Hover lifts to `--band-hover`, pressed goes pure black, disabled is solid grey (`--band-disabled`), not see-through.
+- **Secondary and "Buy now":** white with a 1px black outline; they fill black on hover. (`variant="ink"` is a legacy alias.)
+- **Ghost:** no fill, for quiet actions in toolbars, tables and dialogs.
+- **Danger:** red outline on white, filling red when pressed. Only for destructive actions (cancel, delete, reject).
 - **On black:** a white button with black text.
+- **Sizes:** 36px (`sm`), 44px, 54px (`lg`). On touch screens (`pointer: coarse`) small buttons and icon buttons grow to at least 44px.
 
 ### Car picker
 - A row of four cells (Make / Model / Year / Variant) with numbered step dots and uppercase labels, followed by the action.

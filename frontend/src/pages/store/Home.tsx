@@ -153,7 +153,12 @@ export function HomePage() {
               )}
             </div>
           ))}
-          {!data && Array.from({ length: 10 }, (_, i) => <Skeleton key={i} height={240} />)}
+          {!data && Array.from({ length: 10 }, (_, i) => (
+            <div key={i} className="cat-tile" aria-hidden="true">
+              <Skeleton height="auto" style={{ aspectRatio: "4 / 3", borderRadius: "var(--r)" }} />
+              <div className="skel-text"><Skeleton height={15} width={`${[70, 55, 80, 62, 74][i % 5]}%`} /><Skeleton height={10} width="35%" /></div>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -176,10 +181,23 @@ export function HomePage() {
               <li><b>03</b><span>Wrong fit after all? Send it back within 7 days.</span></li>
             </ol>
           </div>
-          {lead ? <ProofLabel product={lead} /> : <Skeleton height={460} />}
+          {lead ? <ProofLabel product={lead} /> : <div className="card skel-card" style={{ minHeight: 460 }} aria-hidden="true"><Skeleton height={10} width={110} /><Skeleton height={28} width="75%" /><Skeleton height={12} /><Skeleton height={12} width="85%" /><div style={{ flex: 1 }} /><Skeleton height={56} /><Skeleton height={12} width="60%" /></div>}
         </div>
       </section>
 
+      {!data && (
+        <section className="container section" aria-hidden="true">
+          <div className="section__head"><Skeleton height={28} width={300} /></div>
+          <div className="brand-rows">
+            {[0, 1].map((r) => (
+              <div key={r} className="skel-text">
+                <Skeleton height={14} width={180} /><Skeleton height={11} width={260} />
+                <div className="chips">{[70, 90, 64, 82, 58, 76].map((x, i) => <Skeleton key={i} height={34} width={x} style={{ borderRadius: 999 }} />)}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {data && data.brands.length > 0 && (
         <section className="container section" aria-labelledby="brands">
           <div className="section__head"><h2 id="brands">Genuine and branded parts</h2></div>

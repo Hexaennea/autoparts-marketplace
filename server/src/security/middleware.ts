@@ -7,12 +7,15 @@ import type { NextFunction, Request, Response } from "express";
 function contentSecurityPolicy(imageOrigin: string | null): string {
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    // Razorpay Checkout: its script, and the payment window it opens in a frame (pages/store/Checkout.tsx).
+    "script-src 'self' https://checkout.razorpay.com",
+    "frame-src https://api.razorpay.com https://checkout.razorpay.com",
     "style-src 'self'",
-    `img-src 'self' data: blob:${imageOrigin ? ` ${imageOrigin}` : ""}`,
+    `img-src 'self' data: blob: https://cdn.razorpay.com${imageOrigin ? ` ${imageOrigin}` : ""}`,
     "font-src 'self'",
     // Web push: the Firebase SDK registers the browser with these two Google endpoints (lib/push.ts).
-    "connect-src 'self' https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com",
+    // Razorpay Checkout talks to its API and logging endpoint.
+    "connect-src 'self' https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

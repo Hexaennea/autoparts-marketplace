@@ -40,6 +40,8 @@ export interface Settings {
 
   maxJsonBytes: number;
   maxUploadBytes: number;
+  /** Saved delivery addresses per shopper. */
+  maxAddresses: number;
   maxCsvBytes: number;
 
   defaultCommissionBps: number;
@@ -161,6 +163,7 @@ export function loadSettings(overrides: Partial<Settings> = {}): Settings {
 
     maxJsonBytes: 256 * 1024,
     maxUploadBytes: int(process.env.PARTPILOT_MAX_UPLOAD_MB, 5) * 1024 * 1024,
+    maxAddresses: Math.max(1, int(process.env.PARTPILOT_MAX_ADDRESSES, 3)),
     maxCsvBytes: 1024 * 1024,
 
     defaultCommissionBps: int(process.env.PARTPILOT_COMMISSION_BPS, 800),

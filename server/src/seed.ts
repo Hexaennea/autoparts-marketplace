@@ -21,6 +21,7 @@ import {
 } from "./seed_data.js";
 import { TRANSMISSION_LABEL, reindexProduct } from "./services/catalog.js";
 import { type Address, createPaymentIntent, placeOrder, settlePayment } from "./services/commerce.js";
+import { withTestGateway } from "./services/payments.js";
 import { type ListingData, saveListing, setStatus } from "./services/listings.js";
 import { saveMedia } from "./services/storage.js";
 import { roundHalfEven, slugify } from "./util.js";
@@ -389,13 +390,16 @@ export async function seedDemo(db: Db, settings: Settings): Promise<Record<strin
         [buyerId, pid, rng.choice([1, 1, 2]), utcnow()],
       );
     }
-    const orderId = await placeOrder(db, settings, {
-      buyerId,
-      address,
-      paymentMethod: method,
-      idempotencyKey: `seed-order-${String(i).padStart(4, "0")}-xxxxxxxx`,
-      vehicleLabel: null,
-    });
+    // Demo orders always use the built-in test gateway, never real Razorpay keys.
+    const orderId = await withTestGateway(() =>
+      placeOrder(db, settings, {
+        buyerId,
+        address,
+        paymentMethod: method,
+        idempotencyKey: `seed-order-${String(i).padStart(4, "0")}-xxxxxxxx`,
+        vehicleLabel: null,
+      }),
+    );
     orders += 1;
     if (method === "online" && final !== "pending_payment") {
       const intent = await db.scalar<string>("SELECT intent_id FROM payments WHERE order_id = ?", [orderId]);
@@ -425,16 +429,18 @@ export async function seedDemo(db: Db, settings: Settings): Promise<Record<strin
     [4, "Works as expected", "Mechanic said the quality is the same as the dealer part, for less money."],
     [3, "Okay, box was dented", "Part itself was fine but the outer box was damaged in transit."],
   ];
+  // One demo review per buyer and part, on their first delivered order line for it.
   const delivered = await db.all(
-    `SELECT DISTINCT oi.product_id, o.buyer_id FROM order_items oi JOIN fulfilments f ON f.id = oi.fulfilment_id
-     JOIN orders o ON o.id = f.order_id WHERE f.status = 'delivered' ORDER BY oi.product_id, o.buyer_id`,
+    `SELECT DISTINCT ON (oi.product_id, o.buyer_id) oi.id AS order_item_id, oi.product_id, o.buyer_id
+     FROM order_items oi JOIN fulfilments f ON f.id = oi.fulfilment_id
+     JOIN orders o ON o.id = f.order_id WHERE f.status = 'delivered' ORDER BY oi.product_id, o.buyer_id, oi.id`,
   );
   for (const [n, row] of delivered.entries()) {
     const [rating, title, body] = texts[n % texts.length];
     await db.execute(
-      `INSERT INTO reviews (product_id, user_id, rating, title, body, created_at) VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO reviews (product_id, user_id, order_item_id, rating, title, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT DO NOTHING`,
-      [row.product_id, row.buyer_id, rating, title, body, ago(rng.randint(1, 10), rng)],
+      [row.product_id, row.buyer_id, row.order_item_id, rating, title, body, ago(rng.randint(1, 10), rng)],
     );
   }
   await db.execute(

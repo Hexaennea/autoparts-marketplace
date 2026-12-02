@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { LuCircleAlert, LuCircleCheck, LuInfo, LuX } from "react-icons/lu";
 import { api, errorMessage, onSessionExpired, setCsrf } from "../lib/api";
 import { invalidate } from "../lib/query";
+import { connectRealtime } from "../lib/realtime";
+import { DEFAULT_THEME, type ThemeSettings, applyTheme, normalizeTheme, sameTheme } from "../lib/theme";
 import { unregisterPush } from "../lib/push";
 import type { AppConfig, Quote, Session, User, Vehicle } from "../lib/types";
 
@@ -96,14 +98,23 @@ export const useAuth = () => useContext(AuthContext);
 
 /* ---------------- runtime config ---------------- */
 
-const ConfigContext = createContext<AppConfig>({ app_name: "PartPilot", demo_mode: false, payments_test_mode: false });
+const DEFAULT_CONFIG: AppConfig = { app_name: "PartPilot", demo_mode: false, payments_test_mode: false, max_addresses: 3, theme: DEFAULT_THEME };
+const ConfigContext = createContext<AppConfig & { setTheme: (t: ThemeSettings) => void }>({ ...DEFAULT_CONFIG, setTheme: () => undefined });
 
 export function ConfigProvider({ children }: { children: ReactNode }) {
-  const [config, setConfig] = useState<AppConfig>({ app_name: "PartPilot", demo_mode: false, payments_test_mode: false });
-  useEffect(() => {
-    api.get<AppConfig>("/api/config").then(setConfig).catch(() => undefined);
+  const [config, setConfig] = useState<AppConfig>(DEFAULT_CONFIG);
+  const setTheme = useCallback((raw: unknown) => {
+    const theme = normalizeTheme(raw);
+    setConfig((c) => (sameTheme(c.theme, theme) ? c : { ...c, theme }));
+    applyTheme(theme);
   }, []);
-  return <ConfigContext.Provider value={config}>{children}</ConfigContext.Provider>;
+  useEffect(() => {
+    api.get<AppConfig>("/api/config").then((c) => { setConfig({ ...c, theme: normalizeTheme(c.theme) }); applyTheme(normalizeTheme(c.theme)); }).catch(() => undefined);
+  }, []);
+  // A super admin's theme change reaches every open tab and the app at once.
+  useEffect(() => connectRealtime((event) => { if (event.type === "theme") setTheme(event.theme); }), [setTheme]);
+  const value = useMemo(() => ({ ...config, setTheme }), [config, setTheme]);
+  return <ConfigContext.Provider value={value}>{children}</ConfigContext.Provider>;
 }
 
 export const useConfig = () => useContext(ConfigContext);

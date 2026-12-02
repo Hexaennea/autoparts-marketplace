@@ -96,7 +96,7 @@ export function SellPage() {
           <div className="card card--pad stack">
             <h2>Start with an account</h2>
             <p className="muted">Create a PartPilot account (or sign in), then fill in your business details.</p>
-            <div className="row"><Button to="/register?next=/sell" variant="primary">Create account</Button><Button to="/login?next=/sell">Sign in</Button></div>
+            <div className="row row--wrap"><Button to="/register?next=/sell" variant="primary">Create account</Button><Button to="/login?next=/sell">Sign in</Button></div>
           </div>
         )}
         {user?.role === "admin" && <Alert kind="info">Admin accounts can't sell. Use a separate account.</Alert>}

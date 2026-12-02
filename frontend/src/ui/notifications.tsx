@@ -4,16 +4,16 @@
 // while the tab is visible, and right away when the tab comes back into view. With thousands of
 // people signed in that is a few cheap, indexed requests per second at most.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { LuBell, LuBellRing, LuCheckCheck } from "react-icons/lu";
+import { LuBell, LuBellOff, LuBellRing, LuCheckCheck } from "react-icons/lu";
 import emptyArt from "../assets/art/battery.svg";
 import { api, errorMessage } from "../lib/api";
-import { type IncomingPush, type PushState, enablePush, showSystemNotification, isNativeApp, listenForPushes, pushState, syncPushRegistration } from "../lib/push";
+import { type IncomingPush, type PushState, enablePush, showSystemNotification, isNativeApp, listenForPushes, pushDiagnostics, pushState, syncPushRegistration } from "../lib/push";
 import { relative } from "../lib/format";
 import { useQuery } from "../lib/query";
 import { Link, useRouter, useSearchParams } from "../lib/router";
 import type { AppNotification, Paged } from "../lib/types";
 import { useAuth, useToast } from "../state/app";
-import { Button, Empty, ErrorState, PageHeader, Pagination, Skeleton } from "./core";
+import { Button, Empty, ErrorState, PageHeader, Pagination, SkeletonList } from "./core";
 
 const POLL_MS = 60_000;
 
@@ -72,9 +72,16 @@ export function useUnreadCount(): number {
 }
 const noopSubscribe = () => () => undefined;
 
-async function markRead(ids?: number[]): Promise<void> {
-  const res = await api.post<{ unread: number }>("/api/notifications/read", ids ? { ids } : {});
+/** Marks notifications read; false (nothing changed) if the request failed, e.g. offline. */
+async function markRead(ids?: number[]): Promise<boolean> {
+  let res: { unread: number };
+  try {
+    res = await api.post<{ unread: number }>("/api/notifications/read", ids ? { ids } : {});
+  } catch {
+    return false;
+  }
   setUnread(res.unread);
+  return true;
 }
 
 // ---- one notification --------------------------------------------------------------------------
@@ -113,7 +120,22 @@ export function PushOptIn({ compact = false }: { compact?: boolean }) {
     void pushState().then((s) => { if (alive) setState(s); }).catch(() => { if (alive) setState("unsupported"); });
     return () => { alive = false; };
   }, []);
-  if (state === null || state === "unsupported") return null;
+  if (state === null) return null;
+  if (state === "unsupported") {
+    if (compact) return null;
+    return (
+      <div className="card push-optin">
+        <div className="card__body row" style={{ "--gap": "12px" }}>
+          <LuBellOff aria-hidden="true" className="push-optin__icon" />
+          <div>
+            <div className="strong">Alerts can't be turned on here</div>
+            <div className="small muted">This browser or app doesn't support pop-up alerts. New orders still show in this list.</div>
+            <PushDiagnostics />
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (state === "granted") return compact ? null : <PushTest where={isNativeApp() ? "phone" : "browser"} />;
   const where = isNativeApp() ? "phone" : "browser";
   const turnOn = async () => {
@@ -129,7 +151,7 @@ export function PushOptIn({ compact = false }: { compact?: boolean }) {
   };
   if (state === "denied") {
     const text = `Notifications are blocked for this site. To get order alerts, allow notifications in your ${where} settings.`;
-    return compact ? <p className="push-optin push-optin--compact small muted">{text}</p> : <div className="card push-optin"><div className="card__body small muted">{text}</div></div>;
+    return compact ? <p className="push-optin push-optin--compact small muted">{text}</p> : <div className="card push-optin"><div className="card__body small muted">{text}<PushDiagnostics /></div></div>;
   }
   if (compact) {
     return (
@@ -155,10 +177,18 @@ export function PushOptIn({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** A small grey line saying what this device supports (for screenshots when alerts don't work). */
+function PushDiagnostics({ refresh = 0 }: { refresh?: number }) {
+  const [text, setText] = useState("");
+  useEffect(() => { void pushDiagnostics().then(setText).catch(() => undefined); }, [refresh]);
+  return text ? <div className="push-diag">{text}</div> : null;
+}
+
 /** Notifications are on: let the user check that popups really appear on this device. */
 function PushTest({ where }: { where: string }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [checks, setChecks] = useState(0);
   const test = async () => {
     setBusy(true);
     try {
@@ -167,15 +197,20 @@ function PushTest({ where }: { where: string }) {
         await showSystemNotification({ title: "Popup check 1 of 2", body: "This one comes straight from your browser.", link: "/notifications" }, { link: "/notifications" });
       }
       // 2: through the server and Firebase, like a real order alert.
-      const res = await api.post<{ devices: number }>("/api/push/test");
+      let res = await api.post<{ devices: number }>("/api/push/test");
+      if (res.devices === 0) {
+        // Allowed on the device but never registered with the server: register now, then retry.
+        await enablePush();
+        res = await api.post<{ devices: number }>("/api/push/test");
+      }
       if (res.devices === 0) {
         toast(`This ${where} isn't registered for alerts. Turn notifications off and on again.`, "bad");
       } else {
-        toast("Test sent. A second popup should appear within a few seconds.");
+        toast("Test sent. A popup should appear within a few seconds.");
       }
     } catch (err) {
       toast(errorMessage(err), "bad");
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setChecks((c) => c + 1); }
   };
   return (
     <div className="card push-optin">
@@ -185,8 +220,11 @@ function PushTest({ where }: { where: string }) {
           <div>
             <div className="strong">Notifications are on for this {where}</div>
             <div className="small muted">
-              No popup? On Windows check Settings &rarr; System &rarr; Notifications (Chrome on, Do not disturb off).
+              {isNativeApp()
+                ? <>No popup? On the phone check Settings &rarr; Apps &rarr; PartPilot &rarr; Notifications (allowed, battery unrestricted).</>
+                : <>No popup? On Windows check Settings &rarr; System &rarr; Notifications (Chrome on, Do not disturb off).</>}
             </div>
+            <PushDiagnostics refresh={checks} />
           </div>
         </div>
         <Button busy={busy} onClick={() => void test()}>Send test notification</Button>
@@ -274,15 +312,15 @@ export function NotificationBell() {
           <div className="notices-pop__head">
             <strong>Notifications</strong>
             {count > 0 && (
-              <button type="button" className="link-btn" onClick={async () => { await markRead(); setItems((list) => list?.map((n) => ({ ...n, read: true })) ?? null); }}>
+              <button type="button" className="link-btn" onClick={async () => { if (!(await markRead())) return; setItems((list) => list?.map((n) => ({ ...n, read: true })) ?? null); }}>
                 <LuCheckCheck aria-hidden="true" /> Mark all read
               </button>
             )}
           </div>
           <div className="notices-pop__list">
             {failed && <p className="small muted notices-pop__empty">Couldn't load notifications. <button type="button" className="link-btn" onClick={() => void load()}>Try again</button></p>}
-            {!failed && items === null && [0, 1, 2].map((i) => <div key={i} style={{ padding: "10px 12px" }}><Skeleton height={44} /></div>)}
-            {items?.length === 0 && <p className="small muted notices-pop__empty">No notifications yet. Order updates will show up here.</p>}
+            {!failed && items === null && <SkeletonList rows={3} lead trail={false} />}
+            {items?.length === 0 && <p className="small muted notices-pop__empty">No notifications yet. Updates will show up here.</p>}
             {items?.map((n) => <Item key={n.id} n={n} onOpen={openItem} />)}
           </div>
           <PushOptIn compact />
@@ -308,20 +346,20 @@ export function NotificationsPage() {
     }
   };
   const markAll = async () => {
-    await markRead();
+    if (!(await markRead())) return;
     list.mutate((prev) => (prev ? { ...prev, unread: 0, items: prev.items.map((x) => ({ ...x, read: true })) } : prev!));
   };
   return (
     <>
       <PageHeader
         title="Notifications"
-        subtitle="Order updates from the last 90 days."
+        subtitle="Order, listing and account updates from the last 90 days."
         actions={count > 0 ? <Button size="sm" icon={LuCheckCheck} onClick={() => void markAll()}>Mark all read</Button> : undefined}
       />
       <PushOptIn />
       {list.error && <ErrorState message={list.error.message} onRetry={list.reload} />}
-      {!d && list.loading && <div className="stack">{[0, 1, 2, 3].map((i) => <Skeleton key={i} height={72} />)}</div>}
-      {d?.total === 0 && <Empty art={emptyArt} title="No notifications yet">When you order, ship or return parts, every update shows up here.</Empty>}
+      {!d && list.loading && <div className="card"><SkeletonList rows={5} lead trail={false} /></div>}
+      {d?.total === 0 && <Empty art={emptyArt} title="No notifications yet">Updates about your orders, listings and account show up here.</Empty>}
       {d && d.total > 0 && (
         <div className="card notices-page">
           {d.items.map((n) => <Item key={n.id} n={n} onOpen={openItem} />)}

@@ -23,7 +23,7 @@ export function useWishlist() {
         if (on) await api.put(`/api/me/wishlist/${id}`);
         else await api.del(`/api/me/wishlist/${id}`);
         invalidate("/api/me/wishlist");
-        toast(on ? "Saved to your wishlist." : "Removed from your wishlist.");
+        // No popup on success: the heart itself fills / empties (and floats up when saved).
       } catch (err) {
         query.reload();
         toast(errorMessage(err), "bad");

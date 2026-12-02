@@ -469,7 +469,7 @@ export function authorize(user: SessionUser | null, auth: Auth): void {
     if (user.mustChangePassword) {
       throw new ApiError(403, "password_change_required", "Set a new password before using the admin area.");
     }
-    if (auth === "super_admin" && !user.isSuperAdmin) throw forbidden("Only a super admin can manage admin accounts.");
+    if (auth === "super_admin" && !user.isSuperAdmin) throw forbidden("Only a super admin can do this.");
   }
 }
 

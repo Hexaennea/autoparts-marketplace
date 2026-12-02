@@ -1,7 +1,7 @@
 // Public catalogue: vehicles, categories, brands, search, product pages, reviews.
 
 import { z } from "zod";
-import { type Row, placeholders, utcnow } from "../db.js";
+import { type Db, type Row, placeholders, utcnow } from "../db.js";
 import { ApiError, type Ctx, api, conflict, forbidden, notFound, pageMeta, paginate, pathInt } from "../http.js";
 import {
   PRODUCT_CARD_SELECT,
@@ -365,8 +365,12 @@ api.route("GET", "/api/products/{product_id:int}/reviews", { query: ReviewsQuery
   const { limit, offset } = paginate(ctx.query.page, ctx.query.per_page);
   const total = Number((await ctx.db.scalar("SELECT COUNT(*) FROM reviews WHERE product_id = ?", [productId])) ?? 0);
   const rows = await ctx.db.all(
-    `SELECT r.id, r.rating, r.title, r.body, r.vehicle_label, r.created_at, u.full_name
-     FROM reviews r JOIN users u ON u.id = r.user_id WHERE r.product_id = ?
+    `SELECT r.id, r.rating, r.title, r.body, r.vehicle_label, r.created_at, u.full_name, o.created_at AS purchased_at
+     FROM reviews r JOIN users u ON u.id = r.user_id
+     LEFT JOIN order_items oi ON oi.id = r.order_item_id
+     LEFT JOIN fulfilments f ON f.id = oi.fulfilment_id
+     LEFT JOIN orders o ON o.id = f.order_id
+     WHERE r.product_id = ?
      ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?`,
     [productId, limit, offset],
   );
@@ -380,30 +384,71 @@ api.route("GET", "/api/products/{product_id:int}/reviews", { query: ReviewsQuery
       body: r.body,
       vehicle_label: r.vehicle_label,
       created_at: r.created_at,
+      purchased_at: r.purchased_at ?? null,
       author,
       verified: true,
     };
   });
-  let canReview = false;
+  // Each delivered order of a part can be reviewed once, so a buyer who bought it again can review
+  // the new order too. Status for this visitor, so the page can always say what to do:
+  //   signed_out     sign in first
+  //   can_review     a delivered order of this part has no review yet (reviewable_orders lists them)
+  //   not_delivered  nothing left to review now, but an order of it is on the way
+  //   reviewed       every delivered order of it is reviewed
+  //   not_purchased  only buyers who received the part can review it
+  let status: "signed_out" | "reviewed" | "can_review" | "not_delivered" | "not_purchased" = "signed_out";
+  let reviewable: { order_id: number; number: string; created_at: string }[] = [];
   if (ctx.user !== null) {
-    canReview =
-      Boolean(
-        await ctx.db.scalar(
-          `SELECT 1 FROM order_items oi JOIN fulfilments f ON f.id = oi.fulfilment_id JOIN orders o ON o.id = f.order_id
-           WHERE oi.product_id = ? AND o.buyer_id = ? AND f.status = 'delivered' LIMIT 1`,
-          [productId, ctx.user.id],
-        ),
-      ) &&
-      !(await ctx.db.scalar("SELECT 1 FROM reviews WHERE product_id = ? AND user_id = ?", [productId, ctx.user.id]));
+    const uid = ctx.user.id;
+    reviewable = (await reviewableOrders(ctx.db, productId, uid)).map(({ order_id, number, created_at }) => ({ order_id, number, created_at }));
+    if (reviewable.length) {
+      status = "can_review";
+    } else {
+      const seen = await ctx.db.one(
+        `SELECT bool_or(f.status IN ('placed','packed','shipped')) AS on_the_way,
+                EXISTS (SELECT 1 FROM reviews WHERE product_id = ? AND user_id = ?) AS reviewed
+         FROM order_items oi JOIN fulfilments f ON f.id = oi.fulfilment_id JOIN orders o ON o.id = f.order_id
+         WHERE oi.product_id = ? AND o.buyer_id = ?`,
+        [productId, uid, productId, uid],
+      );
+      status = seen?.on_the_way ? "not_delivered" : seen?.reviewed ? "reviewed" : "not_purchased";
+    }
   }
-  return { items, can_review: canReview, ...pageMeta(total, ctx.query.page, limit) };
+  return {
+    items,
+    can_review: status === "can_review",
+    review_status: status,
+    reviewable_orders: reviewable,
+    ...pageMeta(total, ctx.query.page, limit),
+  };
 });
 
 const ReviewIn = z.object({
   rating: Int.pipe(z.number().min(1).max(5)),
   title: Text(3, 100),
   body: LongText(10, 2000),
+  /** Which order the review is for; default: the buyer's oldest delivered order of the part not yet reviewed. */
+  order_id: optional(Int.pipe(z.number().gt(0))),
 });
+
+/** The buyer's delivered orders of a part that have no review yet, oldest first. */
+async function reviewableOrders(db: Db, productId: number, buyerId: number): Promise<{ order_id: number; number: string; created_at: string; order_item_id: number; vehicle_label: string | null }[]> {
+  const rows = await db.all(
+    `SELECT DISTINCT ON (o.id) o.id AS order_id, o.number, o.created_at, oi.id AS order_item_id, o.vehicle_label
+     FROM order_items oi JOIN fulfilments f ON f.id = oi.fulfilment_id JOIN orders o ON o.id = f.order_id
+     WHERE oi.product_id = ? AND o.buyer_id = ? AND f.status = 'delivered'
+       AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.order_item_id = oi.id)
+     ORDER BY o.id, oi.id`,
+    [productId, buyerId],
+  );
+  return rows.map((r) => ({
+    order_id: Number(r.order_id),
+    number: r.number,
+    created_at: r.created_at,
+    order_item_id: Number(r.order_item_id),
+    vehicle_label: r.vehicle_label ?? null,
+  }));
+}
 
 api.route(
   "POST",
@@ -414,23 +459,25 @@ api.route(
     const productId = pathInt(ctx, "product_id");
     const row = await visibleProduct(ctx, productId);
     if (row.seller_user_id === user.id) throw forbidden("You can't review your own listing.");
-    const purchase = await ctx.db.one(
-      `SELECT o.vehicle_label FROM order_items oi JOIN fulfilments f ON f.id = oi.fulfilment_id
-       JOIN orders o ON o.id = f.order_id
-       WHERE oi.product_id = ? AND o.buyer_id = ? AND f.status = 'delivered' ORDER BY o.id DESC LIMIT 1`,
-      [productId, user.id],
-    );
-    if (purchase === null) throw new ApiError(403, "not_purchased", "Only buyers who received this part can review it.");
-    const alreadyReviewed = conflict("You've already reviewed this part.", "already_reviewed");
-    if (await ctx.db.scalar("SELECT 1 FROM reviews WHERE product_id = ? AND user_id = ?", [productId, user.id])) {
-      throw alreadyReviewed;
-    }
     const body = ctx.body;
-    // ON CONFLICT covers a concurrent duplicate submit (UNIQUE (product_id, user_id)).
+    const open = await reviewableOrders(ctx.db, productId, user.id);
+    const purchase = body.order_id ? open.find((o) => o.order_id === body.order_id) : open[0];
+    const alreadyReviewed = conflict("You've already reviewed this order of the part.", "already_reviewed");
+    if (!purchase) {
+      // Nothing open: either every delivered order of it is reviewed, or none was delivered.
+      const delivered = await ctx.db.scalar(
+        `SELECT 1 FROM order_items oi JOIN fulfilments f ON f.id = oi.fulfilment_id JOIN orders o ON o.id = f.order_id
+         WHERE oi.product_id = ? AND o.buyer_id = ? AND f.status = 'delivered'${body.order_id ? " AND o.id = ?" : ""} LIMIT 1`,
+        body.order_id ? [productId, user.id, body.order_id] : [productId, user.id],
+      );
+      if (delivered) throw alreadyReviewed;
+      throw new ApiError(403, "not_purchased", "Only buyers who received this part can review it.");
+    }
+    // ON CONFLICT covers a concurrent duplicate submit for the same order line.
     const inserted = await ctx.db.one(
-      `INSERT INTO reviews (product_id, user_id, rating, title, body, vehicle_label, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (product_id, user_id) DO NOTHING RETURNING id`,
-      [productId, user.id, body.rating, body.title, body.body, purchase.vehicle_label, utcnow()],
+      `INSERT INTO reviews (product_id, user_id, order_item_id, rating, title, body, vehicle_label, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (order_item_id) WHERE order_item_id IS NOT NULL DO NOTHING RETURNING id`,
+      [productId, user.id, purchase.order_item_id, body.rating, body.title, body.body, purchase.vehicle_label, utcnow()],
     );
     if (inserted === null) throw alreadyReviewed;
     await refreshRatings(ctx, productId, row.seller_id);

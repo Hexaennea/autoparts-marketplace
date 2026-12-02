@@ -9,7 +9,11 @@ import { type AppState, api, errorBody } from "./http.js";
 import { cookies, requestContext, securityHeaders } from "./security/middleware.js";
 import { RateLimiter } from "./security/ratelimit.js";
 import { sweep } from "./jobs.js";
+import { DEFAULT_THEME, getTheme } from "./services/theme.js";
 import { configureStorage, mediaOrigin } from "./services/storage.js";
+import { kickOutboxIfDirty } from "./services/notify.js";
+import { paymentGateway } from "./services/payments.js";
+import { handleRazorpayEvent } from "./services/razorpay_webhook.js";
 import "./api/index.js"; // registers every route on `api`
 
 export interface App {
@@ -36,12 +40,17 @@ export async function createApp(settings: Settings = loadSettings(), database?: 
     await db.reader().scalar("SELECT 1");
     res.json({ status: "ok", app: settings.appName });
   });
-  app.get("/api/config", (_req, res) => {
+  app.get("/api/config", async (_req, res) => {
+    // A theme lookup failure must never break the storefront: fall back to the default palette.
+    const theme = await getTheme(db.reader()).catch(() => DEFAULT_THEME);
+    res.set("Cache-Control", "no-cache");
     res.json({
       data: {
         app_name: settings.appName,
         demo_mode: settings.demoMode,
         payments_test_mode: settings.paymentsTestMode,
+        max_addresses: settings.maxAddresses,
+        theme,
       },
     });
   });
@@ -57,6 +66,33 @@ export async function createApp(settings: Settings = loadSettings(), database?: 
     }
     await sweep(db);
     res.json({ status: "ok" });
+  });
+
+  // Razorpay webhooks. Needs the raw body for the signature, so it lives outside the JSON API router.
+  // Unknown or unsigned calls get 400; a processing error gets 500 so Razorpay retries later.
+  app.post("/api/webhooks/razorpay", express.raw({ type: () => true, limit: "512kb" }), async (req, res) => {
+    const gateway = paymentGateway();
+    const signature = req.get("x-razorpay-signature") ?? "";
+    const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!gateway || !raw.length || !gateway.webhookSignatureValid(raw, signature)) {
+      res.status(400).json(errorBody("bad_signature", "Invalid webhook signature."));
+      return;
+    }
+    let event: unknown;
+    try {
+      event = JSON.parse(raw.toString("utf8"));
+    } catch {
+      res.status(400).json(errorBody("bad_request", "Invalid JSON."));
+      return;
+    }
+    try {
+      const outcome = await handleRazorpayEvent(db, gateway, event as Parameters<typeof handleRazorpayEvent>[2]);
+      kickOutboxIfDirty(); // an order paid here may have queued "new order" pushes
+      res.json({ status: "ok", outcome });
+    } catch (err) {
+      console.error("razorpay webhook failed", err);
+      res.status(500).json(errorBody("internal_error", "Webhook processing failed."));
+    }
   });
 
   const router = express.Router({ caseSensitive: true, strict: true });

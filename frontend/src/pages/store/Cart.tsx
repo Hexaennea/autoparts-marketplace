@@ -4,14 +4,28 @@ import { rupees, rupeesRounded } from "../../lib/format";
 import { Link } from "../../lib/router";
 import { useAuth, useCart } from "../../state/app";
 import { FALLBACK_ART, SummaryRows } from "../../ui/commerce";
-import { Button, Empty, Quantity, Skeleton } from "../../ui/core";
+import { Button, Empty, Quantity, Skeleton, SkeletonCards } from "../../ui/core";
 
 export function CartPage() {
   const { quote, loading, setQuantity, remove } = useCart();
   const { user } = useAuth();
 
   if (!quote && loading) {
-    return <div className="container page"><Skeleton height={32} width={200} /><div style={{ height: 16 }} /><Skeleton height={320} /></div>;
+    return (
+      <div className="container page" role="status" aria-busy="true">
+        <span className="sr-only">Loading your cart</span>
+        <Skeleton height={34} width={140} style={{ marginBottom: 24 }} />
+        <div className="cart-layout">
+          <SkeletonCards count={2} />
+          <div className="card skel-card">
+            <Skeleton height={20} width="55%" />
+            {[0, 1, 2].map((i) => <div key={i} className="row row--between"><Skeleton height={12} width="45%" /><Skeleton height={12} width={70} /></div>)}
+            <Skeleton height={18} />
+            <Skeleton height={48} />
+          </div>
+        </div>
+      </div>
+    );
   }
   if (!quote || (quote.groups.length === 0 && quote.issues.length === 0)) {
     return (

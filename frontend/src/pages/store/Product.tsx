@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { LuChevronRight, LuHeart, LuRotateCcw, LuShieldCheck, LuShoppingCart, LuStore, LuTruck, LuZap } from "react-icons/lu";
+import type { ReactNode } from "react";
+import { LuChevronRight, LuCircleCheck, LuHeart, LuRotateCcw, LuShieldCheck, LuShoppingCart, LuStar, LuStore, LuTruck, LuZap } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { date, gstPercent, percentOff, rupees, warranty } from "../../lib/format";
-import { useQuery } from "../../lib/query";
-import { Link, useRouter } from "../../lib/router";
+import { invalidate, useQuery } from "../../lib/query";
+import { Link, useRouter, useSearchParams } from "../../lib/router";
 import type { Paged, ProductDetail, Review } from "../../lib/types";
 import { useCart, useConfig, useToast, useVehicle } from "../../state/app";
-import { FALLBACK_ART, FitStamp, PartNumber, Price, ProductGrid, SpecLabel, Stars } from "../../ui/commerce";
+import { FALLBACK_ART, FitStamp, PartNumber, Price, ProductGrid, SpecLabel, Stars, useHeartFly } from "../../ui/commerce";
 import { Badge, Button, ErrorState, Field, Quantity, Skeleton } from "../../ui/core";
 import { MyCarDialog } from "../../ui/vehicle";
 import { NotFound } from "./NotFound";
@@ -35,24 +36,99 @@ function Gallery({ product }: { product: ProductDetail }) {
   );
 }
 
+const STAR_WORDS = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
+
+/**
+ * Five gold stars to pick a rating. Real radio buttons underneath (hidden), so keyboard arrows and
+ * screen readers work; hovering previews the rating before the click.
+ */
+function StarPicker({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const [hover, setHover] = useState(0);
+  const shown = hover || value;
+  return (
+    <div className="star-pick">
+      <div className="star-pick__row" role="radiogroup" aria-label="Your rating" onMouseLeave={() => setHover(0)}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <label key={n} className={`star-pick__star ${n <= shown ? "is-on" : ""}`} onMouseEnter={() => setHover(n)}>
+            <input type="radio" name="rating" value={n} checked={value === n} onChange={() => onChange(n)} className="sr-only" />
+            <LuStar aria-hidden="true" />
+            <span className="sr-only">{n} star{n === 1 ? "" : "s"}: {STAR_WORDS[n]}</span>
+          </label>
+        ))}
+      </div>
+      <span className="star-pick__word" aria-hidden="true">{STAR_WORDS[shown]}</span>
+    </div>
+  );
+}
+
+type ReviewStatus ="signed_out" | "reviewed" | "can_review" | "not_delivered" | "not_purchased";
+interface ReviewableOrder { order_id: number; number: string; created_at: string }
+
+/** Where the review form would be: says how to review, or why this visitor can't (yet). */
+function ReviewPrompt({ status, productId }: { status: ReviewStatus; productId: number }) {
+  const next = encodeURIComponent(`/p/${productId}#reviews`);
+  const box = (icon: ReactNode, title: string, text: string, action?: ReactNode) => (
+    <div className="review-prompt card card--pad">
+      <span className="review-prompt__icon" aria-hidden="true">{icon}</span>
+      <div className="grow">
+        <div className="strong">{title}</div>
+        <div className="small muted">{text}</div>
+      </div>
+      {action}
+    </div>
+  );
+  switch (status) {
+    case "signed_out":
+      return box(<LuStar />, "Bought this part?", "Sign in to share how it fitted your car. Reviews come only from buyers who received the part.",
+        <Button size="sm" variant="primary" to={`/login?next=${next}`}>Sign in to review</Button>);
+    case "reviewed":
+      return box(<LuCircleCheck />, "You've reviewed your orders of this part", "Thanks for helping other buyers. If you buy it again, you can review that order too.");
+    case "not_delivered":
+      return box(<LuTruck />, "Your order is on the way", "You can review it once it's delivered. We'll show the review form here.");
+    default:
+      return box(<LuStar />, "Reviews are from real buyers", "Only buyers who received this part can review it, so every review is a verified purchase.");
+  }
+}
+
 function Reviews({ product }: { product: ProductDetail }) {
   const [page, setPage] = useState(1);
-  const reviews = useQuery<Paged<Review> & { can_review: boolean }>(`/api/products/${product.id}/reviews`, { page });
+  const reviews = useQuery<Paged<Review> & { can_review: boolean; review_status: ReviewStatus; reviewable_orders: ReviewableOrder[] }>(`/api/products/${product.id}/reviews`, { page });
   const [items, setItems] = useState<Review[]>([]);
   const [form, setForm] = useState({ rating: 5, title: "", body: "" });
+  // Which delivered order this review is for: the one from "Write a review" on an order page
+  // (?review_order=), else the oldest one not reviewed yet.
+  const [params] = useSearchParams();
+  const asked = Number(params.get("review_order")) || null;
+  const open = reviews.data?.reviewable_orders ?? [];
+  const [chosen, setChosen] = useState<number | null>(null);
+  const orderId = chosen ?? (open.some((o) => o.order_id === asked) ? asked : open[0]?.order_id ?? null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   useEffect(() => {
     if (reviews.data) setItems((prev) => (page === 1 ? reviews.data!.items : [...prev, ...reviews.data!.items]));
   }, [reviews.data, page]);
+  // Arrived from "Write a review" on an order (…/p/12#reviews): scroll down to the form once it's there.
+  const loaded = Boolean(reviews.data);
+  useEffect(() => {
+    if (!loaded || window.location.hash !== "#reviews") return;
+    // Scroll now, and again once photos above have loaded and pushed the section down.
+    const go = () => document.getElementById("reviews")?.scrollIntoView({ block: "start" });
+    go();
+    const timers = [400, 1200].map((ms) => window.setTimeout(go, ms));
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [loaded]);
 
   const submit = async () => {
     setBusy(true);
     setErrors({});
     try {
-      await api.post(`/api/products/${product.id}/reviews`, form);
+      await api.post(`/api/products/${product.id}/reviews`, { ...form, order_id: orderId ?? undefined });
       toast("Thanks — your review is live.");
+      setForm({ rating: 5, title: "", body: "" });
+      setChosen(null);
+      // Refresh the part itself too, so the average and "N verified reviews" include this one.
+      invalidate(`/api/products/${product.id}{`);
       setPage(1);
       reviews.reload();
     } catch (err) {
@@ -86,22 +162,30 @@ function Reviews({ product }: { product: ProductDetail }) {
           {reviews.data?.can_review && (
             <form className="card card--pad stack" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
               <h3>Review this part</h3>
-              <div className="row" role="radiogroup" aria-label="Rating">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <label key={n} className="check"><input type="radio" name="rating" checked={form.rating === n} onChange={() => setForm({ ...form, rating: n })} />{n}★</label>
-                ))}
-              </div>
+              {open.length === 1 && <p className="small muted" style={{ margin: 0 }}>For your order <span className="pn">{open[0]!.number}</span> placed {date(open[0]!.created_at)}</p>}
+              {open.length > 1 && (
+                <Field label="Which order is this review for?" hint="You can review each delivered order separately.">
+                  {(p) => (
+                    <select className="select" {...p} value={orderId ?? ""} onChange={(e) => setChosen(Number(e.target.value))}>
+                      {open.map((o) => <option key={o.order_id} value={o.order_id}>{o.number} · placed {date(o.created_at)}</option>)}
+                    </select>
+                  )}
+                </Field>
+              )}
+              <StarPicker value={form.rating} onChange={(n) => setForm({ ...form, rating: n })} />
               <Field label="Headline" error={errors.title}>{(p) => <input className="input" {...p} maxLength={100} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />}</Field>
               <Field label="How did it fit and perform?" error={errors.body}>{(p) => <textarea className="textarea" {...p} maxLength={2000} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />}</Field>
               <div><Button type="submit" variant="primary" busy={busy}>Post review</Button></div>
             </form>
           )}
-          {items.length === 0 && !reviews.loading && <p className="muted">No reviews yet. Buyers can review a part after it's delivered.</p>}
+          {reviews.data && reviews.data.review_status !== "can_review" && <ReviewPrompt status={reviews.data.review_status} productId={product.id} />}
+          {items.length === 0 && reviews.loading && <div className="stack" aria-busy="true">{[0, 1].map((i) => <Skeleton key={i} height={84} />)}</div>}
+          {items.length === 0 && !reviews.loading && <p className="muted">No reviews yet.</p>}
           {items.map((r) => (
             <article key={r.id} className="review">
               <div className="row row--wrap"><Stars value={r.rating} /><strong>{r.title}</strong></div>
               <p>{r.body}</p>
-              <div className="xs muted">{r.author} · {date(r.created_at)}{r.vehicle_label ? ` · ${r.vehicle_label}` : ""} · <span className="ok-text">Verified purchase</span></div>
+              <div className="xs muted">{r.author} · {date(r.created_at)}{r.purchased_at ? ` · bought ${date(r.purchased_at)}` : ""}{r.vehicle_label ? ` · ${r.vehicle_label}` : ""} · <span className="ok-text">Verified purchase</span></div>
             </article>
           ))}
           {reviews.data && reviews.data.page < reviews.data.pages && (
@@ -120,6 +204,7 @@ export function ProductPage({ id }: { id: number }) {
   const { navigate } = useRouter();
   const { app_name } = useConfig();
   const wish = useWishlist();
+  const heart = useHeartFly();
   const product = useQuery<ProductDetail>(Number.isFinite(id) ? `/api/products/${id}` : null, { vehicle: vehicle?.variant.id });
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState<"" | "add" | "buy">("");
@@ -199,7 +284,10 @@ export function ProductPage({ id }: { id: number }) {
                 <Quantity value={qty} max={Math.max(1, Math.min(20, p.stock))} onChange={(n) => setQty(Math.max(1, n))} />
                 <Button variant="primary" icon={LuShoppingCart} disabled={!p.in_stock} busy={busy === "add"} onClick={() => void buy(false)}>Add to cart</Button>
                 <Button variant="ink" icon={LuZap} disabled={!p.in_stock} busy={busy === "buy"} onClick={() => void buy(true)}>Buy now</Button>
-                <Button variant="ghost" icon={LuHeart} aria-label={wish.ids.has(p.id) ? "Remove from wishlist" : "Save to wishlist"} onClick={() => void wish.toggle(p.id, !wish.ids.has(p.id))} />
+                <span className={`heart-anchor ${wish.ids.has(p.id) ? "is-on" : ""}`}>
+                  <Button variant="ghost" icon={LuHeart} aria-label={wish.ids.has(p.id) ? "Remove from wishlist" : "Save to wishlist"} onClick={() => { const on = !wish.ids.has(p.id); if (on) heart.fly(); void wish.toggle(p.id, on); }} />
+                  {heart.hearts}
+                </span>
               </div>
             </div>
             <ul className="buybox__facts">

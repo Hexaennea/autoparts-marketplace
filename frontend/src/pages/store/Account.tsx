@@ -5,9 +5,9 @@ import { api, ApiError, errorMessage } from "../../lib/api";
 import { useQuery } from "../../lib/query";
 import { useSearchParams } from "../../lib/router";
 import type { Address, GarageEntry, ProductCard, User } from "../../lib/types";
-import { useAuth, useToast, useVehicle } from "../../state/app";
+import { useAuth, useConfig, useToast, useVehicle } from "../../state/app";
 import { ProductGrid } from "../../ui/commerce";
-import { Badge, Button, Card, Dialog, Empty, Field, PageHeader, Tabs } from "../../ui/core";
+import { Badge, Button, Card, Dialog, Empty, Field, PageHeader, SkeletonCards, SkeletonList, Tabs } from "../../ui/core";
 import { MyCarDialog } from "../../ui/vehicle";
 import { AddressForm } from "./AddressForm";
 import { useWishlist } from "./wishlist";
@@ -49,12 +49,24 @@ function Addresses() {
   const list = useQuery<Address[]>("/api/me/addresses");
   const toast = useToast();
   const [editing, setEditing] = useState<Address | "new" | null>(null);
+  const { max_addresses } = useConfig();
+  const saved = list.data?.length ?? 0;
+  const atLimit = saved >= max_addresses;
   const remove = async (a: Address) => {
     try { await api.del(`/api/me/addresses/${a.id}`); list.reload(); toast("Address removed."); } catch (err) { toast(errorMessage(err), "bad"); }
   };
   return (
-    <Card title="Addresses" actions={<Button size="sm" icon={LuPlus} onClick={() => setEditing("new")}>Add address</Button>} pad>
-      {list.data?.length === 0 && <p className="muted">No saved addresses yet.</p>}
+    <Card
+      title="Addresses"
+      actions={<>
+        {list.data && <span className="small muted nowrap">{saved} of {max_addresses} saved</span>}
+        <Button size="sm" icon={LuPlus} onClick={() => setEditing("new")} disabled={!list.data || atLimit}>Add address</Button>
+      </>}
+      pad
+    >
+      {list.data?.length === 0 && <p className="muted">No saved addresses yet. You can save up to {max_addresses}.</p>}
+      {list.data && atLimit && <p className="small muted" style={{ marginBottom: 12 }}>You've saved the maximum of {max_addresses} addresses. Edit one, or remove one to add a new address.</p>}
+      {!list.data && list.loading && <SkeletonCards count={2} grid />}
       <div className="address-grid">
         {list.data?.map((a) => (
           <div key={a.id} className="address-card">
@@ -82,6 +94,7 @@ function Garage() {
   return (
     <Card title="My garage" actions={<Button size="sm" icon={LuPlus} onClick={() => setOpen(true)}>Add a car</Button>} pad>
       {list.data?.length === 0 && <p className="muted">Save the cars you buy parts for and switch between them in one tap.</p>}
+      {!list.data && list.loading && <SkeletonList rows={2} lead />}
       <ul className="garage-list garage-list--page">
         {list.data?.map((g) => {
           const current = vehicle?.variant.id === g.variant.id && vehicle.year === g.year;

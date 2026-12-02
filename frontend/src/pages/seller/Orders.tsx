@@ -10,7 +10,7 @@ import { useToast } from "../../state/app";
 import { Barcode, FALLBACK_ART, StatusBadge, SummaryRows, TrackingRoute } from "../../ui/commerce";
 import { RefreshButton } from "../../ui/refresh";
 import { refreshUnread } from "../../ui/notifications";
-import { Alert, Button, Card, Dialog, Empty, ErrorState, Field, PageHeader, Pagination, Skeleton, Tabs } from "../../ui/core";
+import { Alert, Button, Card, Dialog, Empty, ErrorState, Field, PageHeader, Pagination, SkeletonDetail, SkeletonTable, Tabs } from "../../ui/core";
 
 interface Row {
   id: number; status: string; status_label: string; items_paise: number; shipping_paise: number; created_at: string;
@@ -47,7 +47,7 @@ export function SellerOrdersPage() {
         />
         <div className="toolbar"><div className="input-group"><LuSearch aria-hidden="true" /><input className="input" type="search" placeholder="Order number" aria-label="Search by order number" value={text} onChange={(e) => setText(e.target.value)} /></div></div>
         {list.error && <ErrorState message={list.error.message} onRetry={list.reload} />}
-        {!d && <div className="card__body stack">{[0, 1, 2].map((i) => <Skeleton key={i} height={48} />)}</div>}
+        {!d && <SkeletonTable rows={6} cols={7} />}
         {d?.total === 0 && <Empty art={emptyArt} title={status === "to_ship" ? "Nothing to ship right now" : "No orders here"}>{status === "to_ship" ? "New orders appear here the moment they're paid or placed on COD." : "Try another tab."}</Empty>}
         {d && d.total > 0 && (
           <div className="table-wrap">
@@ -108,7 +108,7 @@ export function SellerOrderPage({ id }: { id: number }) {
   };
 
   if (q.error) return <ErrorState message={q.error.message} onRetry={q.reload} />;
-  if (!d) return <Skeleton height={480} />;
+  if (!d) return <SkeletonDetail />;
   const a = d.ship_to;
   const has = (x: string) => d.actions.includes(x);
 

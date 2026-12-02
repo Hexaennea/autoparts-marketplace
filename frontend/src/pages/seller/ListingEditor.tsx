@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { DragEvent, KeyboardEvent } from "react";
-import { LuArchive, LuArrowLeft, LuArrowRight, LuCheck, LuCircle, LuExternalLink, LuImagePlus, LuPlus, LuRotateCcw, LuSend, LuTrash2, LuX } from "react-icons/lu";
+import type { DragEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import { LuArchive, LuArrowLeft, LuArrowRight, LuCheck, LuCircle, LuExternalLink, LuGripVertical, LuImagePlus, LuPlus, LuRotateCcw, LuSend, LuTrash2, LuX } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { paiseToInput, parseRupees, percentOff, rupees, warranty } from "../../lib/format";
 import { invalidate, useQuery } from "../../lib/query";
@@ -8,7 +8,10 @@ import { Link, useRouter } from "../../lib/router";
 import type { Brand, Category, Make, Model, Variant } from "../../lib/types";
 import { useAuth, useToast } from "../../state/app";
 import { SpecLabel, StatusBadge } from "../../ui/commerce";
-import { Alert, Button, Card, ErrorState, Field, PageHeader, Skeleton } from "../../ui/core";
+import { Alert, Button, Card, ErrorState, Field, PageHeader, Skeleton, SkeletonForm, SkeletonList, SkeletonText } from "../../ui/core";
+
+/** Photos per listing (the server allows the same number; see MAX_LISTING_PHOTOS in api/seller.ts). */
+const MAX_PHOTOS = 5;
 
 interface Listing {
   id: number; sku: string; title: string; description: string; category_id: number; brand_id: number; part_number: string;
@@ -48,7 +51,7 @@ function ModelVariants({ model, selected, toggle, setMany }: { model: Model; sel
         </label>
         <span className="xs muted">{chosen ? `${chosen} of ${list.length}` : `${list.length} variants`}</span>
       </div>
-      {variants.loading && <div style={{ padding: 12 }}><Skeleton height={14} /></div>}
+      {variants.loading && <div className="fitpick__variants" role="status" aria-busy="true"><span className="sr-only">Loading</span>{[70, 55, 62].map((x, i) => <Skeleton key={i} height={14} width={`${x}%`} />)}</div>}
       {generations.map((gen) => (
         <div key={gen}>
           {generations.length > 1 && <div className="micro" style={{ padding: "8px 12px 0" }}>{gen || "Other"}</div>}
@@ -84,6 +87,7 @@ function FitmentPicker({ selected, onChange }: { selected: Map<number, Variant>;
     <div>
       <div className="fitpick">
         <div className="fitpick__makes" role="tablist" aria-label="Makes">
+          {!makes.data && [64, 80, 56, 72, 60].map((x, i) => <div key={i} className="fitpick__make" aria-hidden="true"><Skeleton height={12} width={x} /></div>)}
           {makes.data?.map((m) => (
             <button key={m.id} type="button" role="tab" aria-selected={m.id === makeId} className={`fitpick__make ${m.id === makeId ? "is-active" : ""}`} onClick={() => setMakeId(m.id)}>
               {m.name} {perMake(m.id) > 0 && <span className="tab__count">{perMake(m.id)}</span>}
@@ -91,7 +95,7 @@ function FitmentPicker({ selected, onChange }: { selected: Map<number, Variant>;
           ))}
         </div>
         <div className="fitpick__models">
-          {models.loading && <Skeleton height={120} />}
+          {models.loading && <SkeletonList rows={3} trail={false} />}
           {models.data?.map((m) => <ModelVariants key={m.id} model={m} selected={selected} toggle={toggle} setMany={setMany} />)}
         </div>
       </div>
@@ -118,7 +122,7 @@ function Photos({ images, onChange, error }: { images: FormState["images"]; onCh
   const [busy, setBusy] = useState(0);
   const [over, setOver] = useState(false);
   const upload = async (files: FileList | File[]) => {
-    const list = Array.from(files).slice(0, 8 - images.length);
+    const list = Array.from(files).slice(0, Math.max(0, MAX_PHOTOS - images.length));
     let next = [...images];
     for (const file of list) {
       if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) { toast(`${file.name}: use JPEG, PNG or WebP.`, "bad"); continue; }
@@ -132,14 +136,27 @@ function Photos({ images, onChange, error }: { images: FormState["images"]; onCh
     }
   };
   const move = (i: number, d: -1 | 1) => { const next = [...images]; const [x] = next.splice(i, 1); next.splice(i + d, 0, x!); onChange(next); };
-  const onDrop = (e: DragEvent<HTMLButtonElement>) => { e.preventDefault(); setOver(false); void upload(e.dataTransfer.files); };
+  const onDrop = (e: DragEvent<HTMLElement>) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) void upload(e.dataTransfer.files); };
+  const { shown, dragging, startDrag } = usePhotoDrag(images, onChange);
   return (
     <div className="stack" style={{ "--gap": "10px" }}>
-      <div className="photo-grid">
-        {images.map((img, i) => (
-          <div key={img.id} className="photo">
-            <img src={img.thumb} alt={`Photo ${i + 1}`} />
+      <div
+        className={`photo-grid ${dragging !== null ? "is-sorting" : ""}`}
+        onDragOver={(e: DragEvent<HTMLDivElement>) => { if (e.dataTransfer.types.includes("Files") && images.length < MAX_PHOTOS) { e.preventDefault(); setOver(true); } }}
+        onDragLeave={() => setOver(false)}
+        onDrop={onDrop}
+      >
+        {shown.map((img, i) => (
+          <div
+            key={img.id}
+            className={`photo ${dragging === img.id ? "is-dragging" : ""}`}
+            data-photo-index={i}
+            onPointerDown={(e) => startDrag(e, i)}
+            title="Drag to change the order"
+          >
+            <img src={img.thumb} alt={`Photo ${i + 1}`} draggable={false} />
             {i === 0 && <span className="photo__main">Main</span>}
+            <LuGripVertical className="photo__grip" aria-hidden="true" />
             <div className="photo__tools">
               <span className="row" style={{ "--gap": "4px" }}>
                 <button type="button" aria-label="Move left" disabled={i === 0} onClick={() => move(i, -1)}><LuArrowLeft /></button>
@@ -149,7 +166,7 @@ function Photos({ images, onChange, error }: { images: FormState["images"]; onCh
             </div>
           </div>
         ))}
-        {images.length < 8 && (
+        {images.length < MAX_PHOTOS && (
           <button type="button" className={`dropzone ${over ? "is-over" : ""}`} onClick={() => input.current?.click()} onDragOver={(e: DragEvent<HTMLButtonElement>) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop} aria-busy={busy > 0}>
             <LuImagePlus aria-hidden="true" />
             <span>{busy ? "Uploading…" : "Add photos"}</span>
@@ -158,9 +175,92 @@ function Photos({ images, onChange, error }: { images: FormState["images"]; onCh
         )}
       </div>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => { if (e.target.files) void upload(e.target.files); e.target.value = ""; }} />
-      {error ? <span className="field__error">{error}</span> : <span className="field__hint">Up to 8 photos on a plain background. Show the part number stamped on the part where you can.</span>}
+      {error ? <span className="field__error">{error}</span> : images.length > MAX_PHOTOS
+        ? <span className="field__error">This listing has {images.length} photos. Keep {MAX_PHOTOS} at most: remove {images.length - MAX_PHOTOS} before saving.</span>
+        : <span className="field__hint">Up to {MAX_PHOTOS} photos (JPG, PNG or WebP, 5 MB each) on a plain background. Drag photos to change the order (on a phone, press and hold first); the first one is the main photo.</span>}
     </div>
   );
+}
+
+type Photo = FormState["images"][number];
+
+/**
+ * Drag photos to reorder them, with a mouse or a finger (pointer events, so it works on phones,
+ * where HTML drag-and-drop doesn't). Mouse: drag after moving 5 px. Touch: press and hold 250 ms,
+ * then drag; a quick swipe still scrolls the page. The grid shows the new order live while dragging.
+ */
+function usePhotoDrag(images: Photo[], onChange: (imgs: Photo[]) => void) {
+  const [drag, setDrag] = useState<{ id: number; from: number; to: number } | null>(null);
+  const pending = useRef<{ x: number; y: number; i: number; touch: boolean; timer: number; started: boolean } | null>(null);
+  const latest = useRef({ images, onChange, drag });
+  latest.current = { images, onChange, drag };
+
+  const reorder = (list: Photo[], from: number, to: number) => {
+    const next = [...list];
+    const [x] = next.splice(from, 1);
+    next.splice(to, 0, x!);
+    return next;
+  };
+
+  useEffect(() => {
+    const begin = () => {
+      const p = pending.current;
+      if (!p || p.started) return;
+      p.started = true;
+      const id = latest.current.images[p.i]?.id;
+      if (id === undefined) return;
+      if (p.touch) navigator.vibrate?.(15);
+      setDrag({ id, from: p.i, to: p.i });
+    };
+    const onMove = (e: PointerEvent) => {
+      const p = pending.current;
+      if (!p) return;
+      const dist = Math.hypot(e.clientX - p.x, e.clientY - p.y);
+      if (!p.started) {
+        if (p.touch) { if (dist > 8) { window.clearTimeout(p.timer); pending.current = null; } return; } // a scroll, not a drag
+        if (dist > 5) begin();
+        if (!p.started) return;
+      }
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-photo-index]");
+      if (!el) return;
+      const to = Number(el.dataset.photoIndex);
+      setDrag((d) => (d && d.to !== to ? { ...d, to } : d));
+    };
+    const end = () => {
+      const p = pending.current;
+      if (p) window.clearTimeout(p.timer);
+      pending.current = null;
+      const d = latest.current.drag;
+      if (d && d.from !== d.to) latest.current.onChange(reorder(latest.current.images, d.from, d.to));
+      setDrag(null);
+    };
+    // While a finger drag is on, stop the page from scrolling under it.
+    const noScroll = (e: TouchEvent) => { if (pending.current?.started) e.preventDefault(); };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    window.addEventListener("touchmove", noScroll, { passive: false });
+    const onBegin = () => begin();
+    window.addEventListener("photo-drag-begin", onBegin);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("touchmove", noScroll);
+      window.removeEventListener("photo-drag-begin", onBegin);
+    };
+  }, []);
+
+  const startDrag = (e: ReactPointerEvent, i: number) => {
+    if ((e.target as HTMLElement).closest("button") || e.button > 0) return; // arrows and delete keep working
+    const touch = e.pointerType === "touch";
+    const p = { x: e.clientX, y: e.clientY, i, touch, timer: 0, started: false };
+    if (touch) p.timer = window.setTimeout(() => window.dispatchEvent(new Event("photo-drag-begin")), 250);
+    pending.current = p;
+  };
+
+  const shown = drag ? reorder(images, drag.from, drag.to) : images;
+  return { shown, dragging: drag?.id ?? null, startDrag };
 }
 
 /* ---------------- cross-reference chips ---------------- */
@@ -262,7 +362,15 @@ export function ListingEditor({ id }: { id?: number }) {
   };
 
   if (id && listing.error) return <ErrorState message={listing.error.message} onRetry={listing.reload} />;
-  if (id && !l) return <Skeleton height={480} />;
+  if (id && !l) return (
+    <>
+      <div className="skel-text" style={{ marginBottom: 24 }} aria-hidden="true"><Skeleton height={10} width={90} /><Skeleton height={30} width="min(360px, 70%)" /></div>
+      <div className="editor">
+        <div className="stack-lg"><Card pad><SkeletonForm fields={6} /></Card><Card pad><SkeletonForm fields={4} /></Card></div>
+        <Card pad><SkeletonText lines={4} heading /></Card>
+      </div>
+    </>
+  );
 
   const status = l?.status ?? "draft";
   const live = status === "active";
@@ -384,7 +492,7 @@ export function ListingEditor({ id }: { id?: number }) {
             ]}
             footer={<span className="xs muted">Label preview</span>}
           />
-          {l && status !== "archived" && <Button variant="ghost" icon={LuArchive} busy={busy === "archive"} onClick={() => void archive("archive")}>Archive listing</Button>}
+          {l && status !== "archived" && <Button variant="danger" icon={LuArchive} busy={busy === "archive"} onClick={() => void archive("archive")}>Archive listing</Button>}
           {l && <Link to="/seller/listings" className="small">Back to all listings</Link>}
         </aside>
 

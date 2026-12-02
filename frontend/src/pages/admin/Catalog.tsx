@@ -5,7 +5,7 @@ import { invalidate, useQuery } from "../../lib/query";
 import { useSearchParams } from "../../lib/router";
 import type { Brand, Category, Variant } from "../../lib/types";
 import { useToast } from "../../state/app";
-import { Badge, Button, Card, Dialog, ErrorState, Field, PageHeader, Skeleton, Tabs } from "../../ui/core";
+import { Badge, Button, Card, Dialog, ErrorState, Field, PageHeader, SkeletonList, SkeletonTable, Tabs } from "../../ui/core";
 
 interface MakeNode { id: number; name: string; slug: string; country: string | null; is_active: boolean; models: { id: number; make_id: number; name: string; body_type: string; is_active: boolean; variants: Variant[] }[] }
 
@@ -68,7 +68,7 @@ function Vehicles() {
   return (
     <div className="stack">
       <div className="row row--between"><p className="small muted">Sellers attach parts to these variants. Deactivate rather than delete — existing fitment keeps working.</p><Button variant="primary" icon={LuPlus} onClick={() => setEdit({ kind: "make", name: "", country: "", is_active: true })}>Add make</Button></div>
-      {!q.data && <Skeleton height={240} />}
+      {!q.data && <Card><SkeletonList rows={6} /></Card>}
       <div className="vehicle-tree">
         {q.data?.map((mk) => (
           <details key={mk.id} className="card tree-make">
@@ -146,8 +146,8 @@ function Categories() {
   return (
     <div className="stack">
       <div className="row row--between"><p className="small muted">Two levels: a group (Brakes) and its part types (Brake Pads).</p><Button variant="primary" icon={LuPlus} onClick={() => open()}>Add group</Button></div>
-      {!q.data && <Skeleton height={240} />}
       <div className="grid-2 grid-2--even">
+        {!q.data && [0, 1, 2, 3].map((i) => <Card key={i}><SkeletonList rows={4} trail={false} /></Card>)}
         {q.data?.map((c) => (
           <Card key={c.id} title={<h2>{c.name} {!c.is_active && <Badge>Inactive</Badge>}</h2>} actions={<><Button size="sm" variant="ghost" icon={LuPencil} onClick={() => open(c)}>Edit</Button><Button size="sm" icon={LuPlus} onClick={() => open(undefined, c.id)}>Type</Button></>}>
             <ul className="queue">{c.children.map((ch) => <li key={ch.id}><a href="#edit" onClick={(e) => { e.preventDefault(); open(ch); }}><span className="grow">{ch.name} {!ch.is_active && <Badge>Inactive</Badge>}</span><span className="small muted">{ch.product_count} live</span><LuPencil size={14} aria-hidden="true" /></a></li>)}</ul>
@@ -184,7 +184,7 @@ function Brands() {
     <div className="stack">
       <div className="row row--between"><p className="small muted">Only vehicle-maker (OEM) brands can be listed as “OEM genuine”.</p><Button variant="primary" icon={LuPlus} onClick={() => setEdit({ name: "", is_oem: false, is_active: true })}>Add brand</Button></div>
       <Card>
-        {!q.data && <div className="card__body"><Skeleton height={200} /></div>}
+        {!q.data && <SkeletonTable rows={6} cols={5} />}
         {q.data && <div className="table-wrap"><table className="table">
           <thead><tr><th>Brand</th><th>Type</th><th className="right">Listings</th><th>Status</th><th /></tr></thead>
           <tbody>{q.data.map((b) => <tr key={b.id}><td className="strong">{b.name}</td><td>{b.is_oem ? <Badge kind="oem">OEM</Badge> : "Aftermarket"}</td><td className="right">{b.product_count}</td><td>{b.is_active ? <Badge kind="ok">Active</Badge> : <Badge>Inactive</Badge>}</td><td><Button size="sm" variant="ghost" icon={LuPencil} onClick={() => setEdit({ id: b.id, name: b.name, is_oem: b.is_oem, is_active: b.is_active ?? true })}>Edit</Button></td></tr>)}</tbody>

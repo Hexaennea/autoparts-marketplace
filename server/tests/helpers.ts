@@ -24,6 +24,10 @@ export const SELLER_PENDING: [string, string] = ["bengaluru.carcare@partpilot.te
 export const BUYER: [string, string] = ["priya@partpilot.test", PASSWORD];
 export const BUYER_2: [string, string] = ["arjun@partpilot.test", PASSWORD];
 
+// Photos in tests live on local disk, so their URLs must be local too: ignore any public media
+// address server/.env sets for the real site (it would point test URLs at Supabase Storage).
+delete process.env.PARTPILOT_MEDIA_BASE_URL;
+
 const BASE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
 if (!BASE_URL) throw new Error("Set TEST_DATABASE_URL (see server/.env)");
 // Tests create and drop whole databases: only ever point them at a local server.

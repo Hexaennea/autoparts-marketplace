@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LuChevronRight, LuCircleCheck, LuDownload, LuPackage, LuSearch, LuStore } from "react-icons/lu";
+import { LuChevronRight, LuCircleCheck, LuDownload, LuPackage, LuSearch, LuStar, LuStore } from "react-icons/lu";
 import emptyArt from "../../assets/art/battery.svg";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { date, dateTime, gstPercent, rupees, rupeesRounded } from "../../lib/format";
@@ -8,7 +8,7 @@ import { Link, useSearchParams } from "../../lib/router";
 import type { Fulfilment, Order, Paged } from "../../lib/types";
 import { useToast } from "../../state/app";
 import { FALLBACK_ART, StatusBadge, SummaryRows, TrackingRoute } from "../../ui/commerce";
-import { Alert, Button, Dialog, Empty, ErrorState, Field, PageHeader, Pagination, Skeleton, Tabs } from "../../ui/core";
+import { Alert, Button, Dialog, Empty, ErrorState, Field, PageHeader, Pagination, SkeletonCards, SkeletonDetail, Tabs } from "../../ui/core";
 
 type StatusTab = "" | "active" | "delivered" | "returns" | "cancelled";
 const PERIODS = [
@@ -25,7 +25,9 @@ export function OrdersPage() {
   const period = params.get("period") ?? "";
   const [text, setText] = useState(params.get("q") ?? "");
   const q = useDebounced(text.trim(), 300);
-  useEffect(() => { if ((params.get("q") ?? "") !== q) update({ q: q || null, page: null }, true); }, [q, params, update]);
+  // Only once the debounce has caught up with the box: otherwise "Clear filters" (text "" but the
+  // debounced value still old) would briefly put the old search back into the URL.
+  useEffect(() => { if (q === text.trim() && (params.get("q") ?? "") !== q) update({ q: q || null, page: null }, true); }, [q, text, params, update]);
   const orders = useQuery<Paged<Order> & { counts: Record<string, number> }>("/api/orders", { page, status, period, q: params.get("q") ?? "" });
   const data = orders.data;
   const c = data?.counts ?? {};
@@ -58,7 +60,7 @@ export function OrdersPage() {
         </div>
       )}
       {orders.error && <ErrorState message={orders.error.message} onRetry={orders.reload} />}
-      {!data && orders.loading && <div className="stack">{[0, 1, 2].map((i) => <Skeleton key={i} height={120} />)}</div>}
+      {!data && orders.loading && <SkeletonCards count={3} />}
       {neverOrdered && <Empty art={emptyArt} title="No orders yet" action={<Button to="/search" variant="primary">Find parts</Button>}>When you order parts, you'll track every shipment here.</Empty>}
       {data?.total === 0 && filtered && <Empty art={emptyArt} title="No orders match">Try another tab, a different search or a longer time period.</Empty>}
       <div className="stack" style={{ "--gap": "12px" }}>
@@ -141,6 +143,11 @@ function Shipment({ order, f, onChange }: { order: Order; f: Fulfilment; onChang
                 <div className="micro">{i.brand}</div>
                 <Link to={`/p/${i.product_id}`} className="cart-line__title">{i.title}</Link>
                 <div className="small muted"><span className="pn">{i.part_number}</span> · Qty {i.quantity} · GST {gstPercent(i.gst_rate_bps)}</div>
+                {f.status === "delivered" && (
+                  i.reviewed
+                    ? <Link to={`/p/${i.product_id}#reviews`} className="review-link review-link--done small"><LuCircleCheck aria-hidden="true" /> You reviewed this order</Link>
+                    : <Link to={`/p/${i.product_id}?review_order=${order.id}#reviews`} className="review-link small"><LuStar aria-hidden="true" /> Write a review</Link>
+                )}
               </div>
               <div className="cart-line__price"><div className="price">{rupees(i.line_total_paise)}</div></div>
             </li>
@@ -170,7 +177,7 @@ export function OrderPage({ id }: { id: number }) {
   const order = useQuery<Order>(`/api/orders/${id}`);
   const o = order.data;
   if (order.error) return <div className="container page"><ErrorState message={order.error.message} onRetry={order.reload} /></div>;
-  if (!o) return <div className="container page"><Skeleton height={36} width={260} /><div style={{ height: 16 }} /><Skeleton height={300} /></div>;
+  if (!o) return <SkeletonDetail container />;
   return (
     <div className="container page">
       <PageHeader title={<>Order <span className="pn">{o.number}</span></>} subtitle={`Placed ${dateTime(o.created_at)}`} back={{ to: "/orders", label: "All orders" }} />

@@ -7,7 +7,7 @@ import { Link, useSearchParams } from "../../lib/router";
 import type { Paged } from "../../lib/types";
 import { useAuth, useToast } from "../../state/app";
 import { StatusBadge } from "../../ui/commerce";
-import { Badge, Button, Card, Dialog, ErrorState, Field, PageHeader, Pagination, Skeleton, Tabs } from "../../ui/core";
+import { Badge, Button, Card, Dialog, ErrorState, Field, PageHeader, Pagination, SkeletonDetail, SkeletonTable, Tabs } from "../../ui/core";
 
 /** Search box bound to ?q= with debounce. */
 export function useSearchText(): [string, (v: string) => void, URLSearchParams, (n: Record<string, string | number | null>) => void] {
@@ -41,7 +41,7 @@ export function SellersPage() {
           items={[{ value: "", label: "All" }, { value: "pending", label: "To verify", count: c.pending ?? 0 }, { value: "approved", label: "Approved", count: c.approved ?? 0 }, { value: "rejected", label: "Rejected", count: c.rejected ?? 0 }, { value: "suspended", label: "Suspended", count: c.suspended ?? 0 }]} />
         <SearchBar value={text} onChange={setText} placeholder="Search name, GSTIN or email" />
         {q.error && <ErrorState message={q.error.message} onRetry={q.reload} />}
-        {!d && <div className="card__body"><Skeleton height={160} /></div>}
+        {!d && <SkeletonTable rows={6} cols={7} />}
         {d && (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Seller</th><th>GSTIN</th><th>Location</th><th className="right">Live listings</th><th>Rating</th><th>Status</th><th>Applied</th></tr></thead>
@@ -88,7 +88,7 @@ export function SellerReviewPage({ id }: { id: number }) {
     } catch (err) { setError(err instanceof ApiError ? err.fields.note ?? err.message : errorMessage(err)); } finally { setBusy(false); }
   };
   if (q.error) return <ErrorState message={q.error.message} onRetry={q.reload} />;
-  if (!s) return <Skeleton height={400} />;
+  if (!s) return <SkeletonDetail />;
   return (
     <>
       <PageHeader title={s.display_name} subtitle={s.business_name} back={{ to: "/admin/sellers", label: "Sellers" }}
@@ -158,7 +158,7 @@ export function UsersPage() {
         <Tabs label="User type" value={filter} onChange={(s) => update({ status: s || null, page: null })}
           items={[{ value: "", label: "All" }, { value: "buyer", label: "Shoppers" }, { value: "seller", label: "Sellers" }, { value: "admin", label: "Admins" }, { value: "suspended", label: "Suspended" }]} />
         <SearchBar value={text} onChange={setText} placeholder="Search name or email" />
-        {!d && <div className="card__body"><Skeleton height={160} /></div>}
+        {!d && <SkeletonTable rows={6} cols={7} />}
         {d && (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>User</th><th>Role</th><th className="right">Orders</th><th>Joined</th><th>Last active</th><th>Status</th><th /></tr></thead>
@@ -201,7 +201,7 @@ export function AuditPage() {
             <option value="">All records</option>{d?.entities.map((e) => <option key={e}>{e}</option>)}
           </select>
         </div>
-        {!d && <div className="card__body"><Skeleton height={200} /></div>}
+        {!d && <SkeletonTable rows={8} cols={6} />}
         {d && (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Details</th><th>IP</th></tr></thead>

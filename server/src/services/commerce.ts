@@ -8,7 +8,8 @@ import { DAY, type Db, MINUTE, type Row, addMs, placeholders, utcnow } from "../
 import { ApiError, badRequest, conflict } from "../http.js";
 import { bpsOf, gstIncluded } from "../util.js";
 import { mediaUrl } from "./catalog.js";
-import { orderPlacedNotices, shipmentNotice, unpaidCancelledNotice } from "./notify.js";
+import { orderPlacedNotices, shipmentNotice, stockNotice, unpaidCancelledNotice } from "./notify.js";
+import { paymentGateway } from "./payments.js";
 
 // ---- runtime settings (admin-editable) -----------------------------------------------------------
 
@@ -252,7 +253,7 @@ export async function transition(
     [fulfilment.id, target, note, actorUserId, now],
   );
   fulfilment.status = target;
-  await shipmentNotice(db, fulfilment, action, note);
+  await shipmentNotice(db, fulfilment, action, note, actor);
   return target;
 }
 
@@ -329,12 +330,27 @@ export async function restock(db: Db, fulfilmentId: number): Promise<void> {
   }
 }
 
-/** Record a refund for a cancelled/returned fulfilment when the buyer had paid online. */
+/**
+ * Refund a cancelled/returned fulfilment when the buyer had paid online. Razorpay payments are
+ * refunded through Razorpay (the money goes back to the buyer's card/UPI/bank); if that call fails,
+ * the whole action (cancel, accept return) fails too, so nothing is marked refunded that wasn't.
+ */
 export async function refundFulfilment(db: Db, fulfilment: Row): Promise<number> {
-  const order = await db.one("SELECT id, payment_status, total_paise FROM orders WHERE id = ? FOR UPDATE", [fulfilment.order_id]);
+  const order = await db.one("SELECT id, number, payment_status, payment_ref, total_paise FROM orders WHERE id = ? FOR UPDATE", [fulfilment.order_id]);
   if (!order) throw new Error("order missing");
   if (order.payment_status !== "paid" && order.payment_status !== "partially_refunded") return 0;
+  if (Number(fulfilment.refund_paise ?? 0) > 0) return 0; // already refunded
   const amount = Number(fulfilment.items_paise) + Number(fulfilment.shipping_paise);
+  const provider = await db.scalar("SELECT provider FROM payments WHERE order_id = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1", [order.id]);
+  if (provider === "razorpay") {
+    const gateway = paymentGateway();
+    if (!gateway) throw new ApiError(503, "refunds_unavailable", "Online refunds aren't set up on this server. Please contact support.");
+    const refund = await gateway.refund(String(order.payment_ref), amount, { order: String(order.number), fulfilment_id: String(fulfilment.id) });
+    await db.execute(
+      "INSERT INTO fulfilment_events (fulfilment_id, status, note, actor_user_id, created_at) VALUES (?, ?, ?, NULL, ?)",
+      [fulfilment.id, fulfilment.status, `Refund of ₹${(amount / 100).toFixed(2)} started with Razorpay (${refund.id})`, utcnow()],
+    );
+  }
   await db.execute("UPDATE fulfilments SET refund_paise = ? WHERE id = ?", [amount, fulfilment.id]);
   const refunded = Number(
     await db.scalar("SELECT COALESCE(SUM(refund_paise), 0) FROM fulfilments WHERE order_id = ?", [order.id]),
@@ -417,6 +433,7 @@ export async function placeOrder(
       if (!changed) {
         throw new ApiError(409, "cart_changed", "Some items in your cart changed. Review your cart and try again.");
       }
+      await stockNotice(db, line.product.id, line.quantity); // "sold out" / "few left" alert to the seller
     }
   }
 
@@ -491,12 +508,20 @@ export async function placeOrder(
 }
 
 // ---- payments ---------------------------------------------------------------------------------------
-// The test gateway stands in for a real provider (Razorpay is the intended production adapter).
-// A provider adapter must: create an intent for an amount, and confirm outcomes only through a
-// server-verified channel (signed webhook or server-to-server fetch), never trusting the browser.
+// Razorpay when RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are set (services/payments.ts), else the
+// built-in test gateway ("testpay"). Outcomes are only accepted through a server-verified channel
+// (Razorpay signature / signed webhook, or the test-mode confirm route), never the browser's word.
 
-export async function createPaymentIntent(db: Db, orderId: number, amountPaise: number, provider = "testpay"): Promise<string> {
-  const intentId = `${provider}_${randomBytes(18).toString("base64url")}`;
+export async function createPaymentIntent(db: Db, orderId: number, amountPaise: number): Promise<string> {
+  const gateway = paymentGateway();
+  let provider = "testpay";
+  let intentId = `testpay_${randomBytes(18).toString("base64url")}`;
+  if (gateway) {
+    const order = await db.one("SELECT number FROM orders WHERE id = ?", [orderId]);
+    const rzp = await gateway.createOrder(amountPaise, String(order?.number ?? orderId), { order_id: String(orderId) });
+    provider = gateway.name;
+    intentId = rzp.id;
+  }
   const now = utcnow();
   await db.execute(
     `INSERT INTO payments (order_id, provider, intent_id, amount_paise, status, created_at, updated_at)
@@ -512,6 +537,8 @@ export async function settlePayment(
   intentId: string,
   succeeded: boolean,
   actorUserId: number | null,
+  /** The provider's id for the money movement (Razorpay pay_...), kept for refunds. Defaults to intentId. */
+  paymentRef: string = intentId,
 ): Promise<void> {
   const payment = await db.one(
     "SELECT id, status, amount_paise FROM payments WHERE order_id = ? AND intent_id = ? FOR UPDATE",
@@ -525,7 +552,7 @@ export async function settlePayment(
   const now = utcnow();
   await db.execute("UPDATE payments SET status = ?, updated_at = ? WHERE id = ?", [succeeded ? "succeeded" : "failed", now, payment.id]);
   if (succeeded) {
-    await db.execute("UPDATE orders SET payment_status = 'paid', payment_ref = ?, updated_at = ? WHERE id = ?", [intentId, now, orderId]);
+    await db.execute("UPDATE orders SET payment_status = 'paid', payment_ref = ?, updated_at = ? WHERE id = ?", [paymentRef, now, orderId]);
     for (const f of await db.all("SELECT * FROM fulfilments WHERE order_id = ? AND status = 'pending_payment'", [orderId])) {
       await transition(db, f, "pay", "system", actorUserId, "Payment received");
     }

@@ -40,6 +40,8 @@ export function useQuery<T>(path: string | null, params?: Params): QueryState<T>
   const [tick, setTick] = useState(0);
   const paramsRef = useRef(params);
   paramsRef.current = params;
+  const keyRef = useRef(key);
+  keyRef.current = key;
 
   useEffect(() => {
     if (!path) {
@@ -82,6 +84,8 @@ export function useQuery<T>(path: string | null, params?: Params): QueryState<T>
     if (!path) return;
     const result = await api.get<T>(path, paramsRef.current);
     cache.set(key, result);
+    // The filters changed while this was loading (e.g. another tab picked): don't show stale rows.
+    if (keyRef.current !== key) return;
     setData(result);
     setError(null);
   }, [key, path]);

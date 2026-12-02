@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Db } from "../src/db.js";
 import { MAX_ATTEMPTS, type PushMessage, type PushResult, type PushSender, processPushOutbox } from "../src/services/push.js";
-import { ADMIN, BUYER, BUYER_2, type Client, SELLER_A, SELLER_B, type TestEnv, checkout, productFor, setup } from "./helpers.js";
+import { ADMIN, BUYER, BUYER_2, type Client, SELLER_A, SELLER_B, SELLER_PENDING, type TestEnv, checkout, productFor, setup } from "./helpers.js";
 
 async function withEnv(fn: (env: TestEnv) => Promise<void>) {
   const env = await setup();
@@ -133,6 +133,79 @@ test("cancellations notify the other side", () =>
     assert.equal(toBuyer.length, 1);
     assert.equal(toBuyer[0]!.kind, "order_cancelled");
     assert.match(toBuyer[0]!.body, /Out of stock/);
+  }));
+
+test("admin cancelling a shipment tells the seller, and the buyer hears it was PartPilot", () =>
+  withEnv(async (env) => {
+    const buyer = await env.client(BUYER);
+    const admin = await env.client(ADMIN);
+    const o = await order(env, buyer, [SELLER_A[0]]);
+    const since = await lastId(env.db);
+    const res = await admin.post(`/api/admin/fulfilments/${o.fulfilments[0].id}/cancel`, { reason: "Listing removed" });
+    assert.equal(res.status, 200, res.text);
+
+    const toSeller = await noticesFor(env.db, SELLER_A[0], since);
+    assert.equal(toSeller.length, 1, "the seller must not pack a cancelled shipment");
+    assert.equal(toSeller[0]!.kind, "seller_order_updated");
+    assert.match(toSeller[0]!.body, /PartPilot support cancelled/);
+    const toBuyer = await noticesFor(env.db, BUYER[0], since);
+    assert.equal(toBuyer.length, 1);
+    assert.match(toBuyer[0]!.body, /^PartPilot support cancelled the items from /);
+  }));
+
+test("listing review: admins hear about submissions, the seller hears the decision", () =>
+  withEnv(async (env) => {
+    const seller = await env.client(SELLER_A);
+    const admin = await env.client(ADMIN);
+    const product = await productFor(env.db, SELLER_A[0]);
+    await env.db.execute("UPDATE products SET status = 'draft' WHERE id = ?", [product.id]);
+
+    let since = await lastId(env.db);
+    assert.equal((await seller.post(`/api/seller/products/${product.id}/submit`, {})).status, 200);
+    const toAdmin = await noticesFor(env.db, ADMIN[0], since);
+    assert.equal(toAdmin.length, 1);
+    assert.equal(toAdmin[0]!.kind, "admin_listing_review");
+    assert.equal(toAdmin[0]!.title, "New listing to review");
+    assert.equal(toAdmin[0]!.link, `/admin/listings/${product.id}`);
+
+    since = await lastId(env.db);
+    assert.equal((await admin.post(`/api/admin/products/${product.id}/moderate`, { decision: "reject", note: "Photo is blurry" })).status, 200);
+    const rejected = await noticesFor(env.db, SELLER_A[0], since);
+    assert.equal(rejected.length, 1);
+    assert.equal(rejected[0]!.kind, "seller_listing_rejected");
+    assert.match(rejected[0]!.body, /Photo is blurry\./);
+    assert.equal(rejected[0]!.link, `/seller/listings/${product.id}`);
+
+    since = await lastId(env.db);
+    assert.equal((await seller.post(`/api/seller/products/${product.id}/submit`, {})).status, 200);
+    assert.equal((await noticesFor(env.db, ADMIN[0], since))[0]!.title, "Listing changed, review again");
+
+    since = await lastId(env.db);
+    assert.equal((await admin.post(`/api/admin/products/${product.id}/moderate`, { decision: "approve" })).status, 200);
+    assert.deepEqual((await noticesFor(env.db, SELLER_A[0], since)).map((n) => n.kind), ["seller_listing_approved"]);
+  }));
+
+test("stock alerts: the seller hears when a listing sells out", () =>
+  withEnv(async (env) => {
+    const buyer = await env.client(BUYER);
+    const product = await productFor(env.db, SELLER_A[0]);
+    await env.db.execute("UPDATE products SET stock = 1 WHERE id = ?", [product.id]);
+    const since = await lastId(env.db);
+    await buyer.put(`/api/cart/items/${product.id}`, { quantity: 1 });
+    assert.equal((await checkout(buyer, "cod", `stock-key-${Date.now()}-abcdefgh`)).status, 201);
+    const kinds = (await noticesFor(env.db, SELLER_A[0], since)).map((n) => n.kind);
+    assert.ok(kinds.includes("seller_out_of_stock"), kinds.join(","));
+  }));
+
+test("seller accounts: the admin's decision reaches the seller", () =>
+  withEnv(async (env) => {
+    const admin = await env.client(ADMIN);
+    const pendingId = Number(await env.db.scalar("SELECT s.id FROM sellers s JOIN users u ON u.id = s.user_id WHERE u.email = ?", [SELLER_PENDING[0]]));
+    const since = await lastId(env.db);
+    assert.equal((await admin.post(`/api/admin/sellers/${pendingId}/review`, { decision: "approve" })).status, 200);
+    const n = await noticesFor(env.db, SELLER_PENDING[0], since);
+    assert.equal(n.length, 1);
+    assert.equal(n[0]!.title, "You're approved to sell");
   }));
 
 test("bell API: list, unread count, mark read; users only see and change their own", () =>

@@ -193,6 +193,9 @@ test("listing validation", () =>
     assert.equal((await seller.post("/api/seller/products", await listingPayload(db))).status, 201);
     const dup = await seller.post("/api/seller/products", await listingPayload(db));
     assert.ok(dup.status === 422 && "sku" in dup.body.error.fields);
+    const six = await seller.post("/api/seller/products", await listingPayload(db, { sku: "SIX-PHOTOS", image_ids: [1, 2, 3, 4, 5, 6] }));
+    assert.equal(six.status, 422, "at most 5 photos per listing");
+    assert.match(six.body.error.fields.image_ids, /5 photos at most/);
   }));
 
 test("image upload sanitises", () =>

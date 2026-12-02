@@ -8,8 +8,6 @@
 @font-face { font-family: "Inter"; font-weight: 600; font-style: normal; font-display: swap; src: url("../assets/fonts/Inter-SemiBold.woff") format("woff"); }
 @font-face { font-family: "Inter"; font-weight: 700; font-style: normal; font-display: swap; src: url("../assets/fonts/Inter-Bold.woff") format("woff"); }
 @font-face { font-family: "Inter Display"; font-weight: 300; font-style: normal; font-display: swap; src: url("../assets/fonts/InterDisplay-Light.woff") format("woff"); }
-@font-face { font-family: "PartPilot Serif"; font-weight: 400; font-style: normal; font-display: swap; src: url("../assets/fonts/Pagella-Regular.woff") format("woff"); }
-@font-face { font-family: "PartPilot Serif"; font-weight: 400; font-style: italic; font-display: swap; src: url("../assets/fonts/Pagella-Italic.woff") format("woff"); }
 @font-face { font-family: "Inter Display"; font-weight: 600; font-style: normal; font-display: swap; src: url("../assets/fonts/InterDisplay-SemiBold.woff") format("woff"); }
 
 :root {
@@ -30,11 +28,13 @@
   --ink-inverse: #ffffff;
   --rule: #e6e6e8;
   --rule-strong: #cdcdd1;
+  --rule-hover: #9d9da3;       /* input / card outline on hover */
 
   /* action: black chrome */
   --band: #0b0b0c;
   --band-hover: #2b2b30;
   --band-press: #000000;
+  --band-disabled: #c9c9ce;
   --band-50: #f4f4f5;
   --band-100: #e8e8ea;
   --band-200: #d4d4d8;
@@ -51,8 +51,27 @@
   --navy-ink: #f2f2f3;
   --navy-ink-2: #a1a1a8;
   --navy-rule: rgba(255, 255, 255, 0.12);
+  --night-ink-3: #8a8a90;       /* placeholders and icons on black */
+  --night-well: #1a1a1d;        /* inputs on black (header search) */
+  --night-well-focus: #202023;
+  --night-line: #2a2a2e;
+  --night-line-hover: #3a3a3f;
+  --on-night-hover: #e2e2e5;    /* white button on black, hover */
   --silver: #c8cbd0;
   --hero-gradient: linear-gradient(180deg, #121214 0%, #000 100%);
+
+  /* store chrome: blue header, menu bar, top strip, footer */
+  --brand: #0b4aa2;
+  --brand-2: #083d87;           /* menu bar under the header */
+  --brand-3: #06306b;           /* top strip and footer */
+  --brand-ink-2: #c9d8f0;       /* secondary text on blue */
+  --brand-rule: rgba(255, 255, 255, 0.16);
+  --brand-hover: rgba(255, 255, 255, 0.12);
+
+  /* buy buttons (Add to cart) */
+  --buy: #1d8a3c;
+  --buy-hover: #187233;
+  --buy-press: #135c29;
 
   /* warm accent — ratings only */
   --sticker: #c99a3d;
@@ -64,10 +83,14 @@
   --ok: #157347;
   --ok-soft: #ecf6f0;
   --ok-ring: #c5e3d1;
+  --ok-on-night: #7fd9a8;
   --warn: #9a5800;
   --warn-soft: #fbf3e6;
+  --warn-ring: #eed4ab;
   --bad: #b42318;
   --bad-soft: #fcefee;
+  --bad-ring: #efc5c1;
+  --bad-on-night: #ff9e96;
   --info: var(--accent);
   --info-soft: var(--accent-soft);
 
@@ -81,8 +104,11 @@
   /* type */
   --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Inter Display", "Inter", system-ui, sans-serif;
-  /* headlines: a classical serif (TeX Gyre Pagella, GUST Font License); numbers stay in --font-display */
-  --font-serif: "PartPilot Serif", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  /* headings: Inter Display SemiBold, tightly tracked; numbers use Inter Display Light */
+  --font-heading: var(--font-display);
+  --fw-heading: 600;
+  --track-heading: -0.022em;
+  --track-display: -0.03em;
   --fs-micro: 0.6875rem;
   --fs-xs: 0.75rem;
   --fs-sm: 0.8125rem;
@@ -93,6 +119,11 @@
   --fs-3xl: 2.125rem;
   --fs-4xl: 2.75rem;
   --track-label: 0.14em;
+  /* responsive heading scale */
+  --fs-display: clamp(2.375rem, 1.35rem + 3.4vw, 4.25rem);   /* home hero */
+  --fs-h1: clamp(1.75rem, 1.45rem + 0.9vw, 2.125rem);        /* page titles */
+  --fs-h2: clamp(1.5rem, 1.2rem + 0.9vw, 2rem);              /* section heads */
+  --fs-h3: clamp(1.25rem, 1.12rem + 0.4vw, 1.5rem);          /* dialog, empty state, sub-sections */
 
   /* space (4px base) */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px; --s12: 48px; --s16: 64px; --s20: 80px; --s24: 96px;
@@ -118,6 +149,97 @@
   --t: 240ms;
   --t-slow: 600ms;
 
+  --tap: 44px;                  /* minimum touch target */
+
   --container: 1320px;
   --header-h: 68px;
+}
+
+/* ================= Storefront themes =================
+   Chosen by a super admin (Admin → Settings → Theme); the server sends it in /api/config and
+   main.tsx sets <html data-brand-theme="…">. A theme only swaps the store chrome (header,
+   menu bar, strip, footer), the primary button, the buy button and the link/focus colour.
+   Every pair keeps white text at WCAG AA (4.5:1) or better. "classic" repeats the :root values
+   so the admin theme picker can preview it inside another theme. */
+[data-brand-theme="classic"] {
+  --brand: #0b4aa2; --brand-2: #083d87; --brand-3: #06306b; --brand-ink-2: #c9d8f0;
+  --band: #0b0b0c; --band-hover: #2b2b30; --band-press: #000000;
+  --buy: #1d8a3c; --buy-hover: #187233; --buy-press: #135c29;
+  --accent: #1a6ed8; --accent-soft: #e8f1fc;
+}
+[data-brand-theme="midnight"] {
+  --brand: #18181b; --brand-2: #111113; --brand-3: #000000; --brand-ink-2: #b4b4bb;
+  --band: #0b0b0c; --band-hover: #2b2b30; --band-press: #000000;
+  --buy: #1d8a3c; --buy-hover: #187233; --buy-press: #135c29;
+  --accent: #1a6ed8; --accent-soft: #e8f1fc;
+}
+[data-brand-theme="forest"] {
+  --brand: #0f5132; --brand-2: #0b4228; --brand-3: #08321e; --brand-ink-2: #c3e3d0;
+  --band: #0f5132; --band-hover: #0b4228; --band-press: #08321e;
+  --buy: #c2410c; --buy-hover: #a8370a; --buy-press: #8c2e08;
+  --accent: #0e7a4f; --accent-soft: #e6f4ed;
+}
+[data-brand-theme="crimson"] {
+  --brand: #a11d2b; --brand-2: #8a1824; --brand-3: #6e131d; --brand-ink-2: #f3c9cd;
+  --band: #a11d2b; --band-hover: #8a1824; --band-press: #6e131d;
+  --buy: #0b0b0c; --buy-hover: #2b2b30; --buy-press: #000000;
+  --accent: #b42335; --accent-soft: #fbecee;
+}
+[data-brand-theme="ocean"] {
+  --brand: #0e6e7a; --brand-2: #0b5c66; --brand-3: #084a52; --brand-ink-2: #c4e6ea;
+  --band: #0e6e7a; --band-hover: #0b5c66; --band-press: #084a52;
+  --buy: #b45309; --buy-hover: #9a4708; --buy-press: #7f3b06;
+  --accent: #0b7285; --accent-soft: #e5f4f6;
+}
+
+/* ================= Theme options (Admin → Theme) =================
+   Set as attributes on <html> by lib/theme.ts; the admin preview sets them on its own box.
+   "standard", "inter", "default", "regular" and "dark" are the :root values above. */
+
+/* The default of each option is restated so a nested box (the admin preview and option samples)
+   can show it even while the live site uses another option. */
+
+/* shape: corner radius of buttons, inputs, cards and dialogs */
+[data-shape="standard"] { --r-xs: 2px; --r-sm: 4px; --r-btn: 4px; --r: 6px; --r-lg: 8px; --r-xl: 12px; }
+[data-shape="sharp"]   { --r-xs: 0; --r-sm: 0; --r-btn: 0; --r: 2px; --r-lg: 2px; --r-xl: 4px; }
+[data-shape="rounded"] { --r-xs: 4px; --r-sm: 8px; --r-btn: 10px; --r: 12px; --r-lg: 16px; --r-xl: 20px; }
+[data-shape="pill"]    { --r-xs: 4px; --r-sm: 8px; --r-btn: 999px; --r: 12px; --r-lg: 16px; --r-xl: 20px; }
+
+/* font: only bundled (Inter) or built-in device fonts — the CSP allows fonts from this site only */
+[data-font="inter"] {
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Inter Display", "Inter", system-ui, sans-serif; --font-heading: var(--font-display); --fw-heading: 600;
+  --track-heading: -0.022em; --track-display: -0.03em;
+}
+[data-font="system"] {
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font); --font-heading: var(--font); --fw-heading: 700;
+  --track-heading: -0.012em; --track-display: -0.02em;
+}
+[data-font="serif"] {
+  --font-heading: Georgia, Cambria, "Times New Roman", serif; --fw-heading: 700;
+  --track-heading: -0.005em; --track-display: -0.012em;
+}
+[data-font="classic"] {
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: var(--font); --font-heading: var(--font); --fw-heading: 700;
+  --track-heading: -0.015em; --track-display: -0.025em;
+}
+
+/* text size: scales every rem-based size (whole page only) */
+html[data-text-size="large"] { font-size: 106.25%; }
+
+/* icon stroke weight (all icons are stroked line icons). "regular" keeps each icon's own weight
+   on the page; inside a nested box (admin preview, option samples) it is restated as 1.5, and the
+   nested rules are more specific so a sample always shows its own weight. */
+[data-icons="light"] svg[stroke="currentColor"][fill="none"] { stroke-width: 1.25; }
+[data-icons="bold"]  svg[stroke="currentColor"][fill="none"] { stroke-width: 2.25; }
+[data-icons] [data-icons="light"]   svg[stroke="currentColor"][fill="none"] { stroke-width: 1.25; }
+[data-icons] [data-icons="regular"] svg[stroke="currentColor"][fill="none"] { stroke-width: 1.5; }
+[data-icons] [data-icons="bold"]    svg[stroke="currentColor"][fill="none"] { stroke-width: 2.25; }
+
+/* admin & seller panel: dark rail (default) or the header colour */
+[data-portal="brand"] .portal {
+  --navy: var(--brand-3); --navy-2: var(--brand-2); --navy-3: var(--brand);
+  --navy-ink-2: var(--brand-ink-2); --navy-rule: var(--brand-rule);
 }

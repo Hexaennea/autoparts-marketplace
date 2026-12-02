@@ -4,7 +4,7 @@ import { date } from "../../lib/format";
 import { useQuery } from "../../lib/query";
 import { useToast } from "../../state/app";
 import { StatusBadge } from "../../ui/commerce";
-import { Button, Card, ErrorState, Field, PageHeader, Skeleton } from "../../ui/core";
+import { Button, Card, ErrorState, Field, PageHeader, SkeletonForm } from "../../ui/core";
 import { STATES } from "../store/AddressForm";
 
 interface Profile {
@@ -28,7 +28,7 @@ export function SellerSettings() {
     catch (err) { if (err instanceof ApiError) setErrors(err.fields); toast(errorMessage(err), "bad"); } finally { setBusy(false); }
   };
   if (q.error) return <ErrorState message={q.error.message} onRetry={q.reload} />;
-  if (!p) return <Skeleton height={400} />;
+  if (!p) return <Card pad><SkeletonForm fields={8} /></Card>;
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   return (
     <>

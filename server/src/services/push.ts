@@ -34,7 +34,8 @@ export interface PushSender {
 
 export const MAX_ATTEMPTS = 3;
 const BACKOFF_SECONDS = [60, 300]; // after attempt 1, after attempt 2
-const BATCH = 200;
+// Rows are leased CONCURRENCY at a time and sent together, so a lease (2 minutes) only has to cover
+// one round of sends (each send times out after 15 s + 15 s for the token), never a long batch.
 const CONCURRENCY = 20;
 
 // ---- Firebase sender ----------------------------------------------------------------------------
@@ -152,7 +153,19 @@ export function configuredSender(): PushSender | null {
  * Send every due push (in batches until none are left). Returns how many rows were processed.
  * `sender` null means push is not configured: due rows are marked skipped so they don't pile up.
  */
-export async function processPushOutbox(database: Database, sender: PushSender | null = configuredSender()): Promise<number> {
+// One worker per server process: the janitor sweep and the 15 s push loop share this run.
+const running = new WeakMap<Database, Promise<number>>();
+
+export function processPushOutbox(database: Database, sender: PushSender | null = configuredSender()): Promise<number> {
+  let run = running.get(database);
+  if (!run) {
+    run = runOutbox(database, sender).finally(() => running.delete(database));
+    running.set(database, run);
+  }
+  return run;
+}
+
+async function runOutbox(database: Database, sender: PushSender | null): Promise<number> {
   let total = 0;
   for (;;) {
     const claimed = await claim(database.reader());
@@ -166,9 +179,7 @@ export async function processPushOutbox(database: Database, sender: PushSender |
       );
       continue;
     }
-    for (let i = 0; i < claimed.length; i += CONCURRENCY) {
-      await Promise.all(claimed.slice(i, i + CONCURRENCY).map((row) => deliver(database.reader(), sender, row)));
-    }
+    await Promise.all(claimed.map((row) => deliver(database.reader(), sender, row)));
   }
 }
 
@@ -189,7 +200,7 @@ async function claim(db: Db): Promise<Claimed[]> {
     `WITH due AS (
        SELECT id FROM push_outbox
        WHERE status = 'pending' AND next_attempt_at <= now() AND (locked_until IS NULL OR locked_until < now())
-       ORDER BY next_attempt_at, id LIMIT ${BATCH}
+       ORDER BY next_attempt_at, id LIMIT ${CONCURRENCY}
        FOR UPDATE SKIP LOCKED)
      UPDATE push_outbox o SET locked_until = now() + interval '2 minutes', attempts = o.attempts + 1
      FROM due, push_devices d, notifications n

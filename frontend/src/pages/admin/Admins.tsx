@@ -6,7 +6,7 @@ import { date, relative } from "../../lib/format";
 import { useQuery } from "../../lib/query";
 import { useAuth, useToast } from "../../state/app";
 import { Logo } from "../../layouts/StoreLayout";
-import { Alert, Badge, Button, Card, Dialog, ErrorState, Field, PageHeader, Skeleton } from "../../ui/core";
+import { Alert, Badge, Button, Card, Dialog, ErrorState, Field, PageHeader, SkeletonTable } from "../../ui/core";
 import { StatusBadge } from "../../ui/commerce";
 
 interface AdminRow {
@@ -122,7 +122,7 @@ export function AdminsPage() {
       {supers === 1 && <Alert kind="warn" title="Only one super admin">Consider making a second, trusted person a super admin so the marketplace is never locked out.</Alert>}
       <Card>
         {q.error && <ErrorState message={q.error.message} onRetry={q.reload} />}
-        {!rows && !q.error && <div className="card__body"><Skeleton height={160} /></div>}
+        {!rows && !q.error && <SkeletonTable rows={4} cols={6} />}
         {rows && (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Admin</th><th>Role</th><th>Status</th><th>Added</th><th>Last active</th><th /></tr></thead>

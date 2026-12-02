@@ -7,7 +7,7 @@ import { Link } from "../../lib/router";
 import type { Order, Paged, Variant } from "../../lib/types";
 import { useToast } from "../../state/app";
 import { FALLBACK_ART, StatusBadge, SummaryRows, TrackingRoute } from "../../ui/commerce";
-import { Alert, Badge, Button, Card, Dialog, ErrorState, Field, PageHeader, Pagination, Skeleton, Tabs } from "../../ui/core";
+import { Alert, Badge, Button, Card, Dialog, ErrorState, Field, PageHeader, Pagination, SkeletonDetail, SkeletonForm, SkeletonTable, Tabs } from "../../ui/core";
 import { RefreshButton } from "../../ui/refresh";
 import { SearchBar, useSearchText } from "./People";
 
@@ -33,7 +33,7 @@ export function ModerationPage() {
         <Tabs label="Listing status" value={status} onChange={(s) => update({ status: s === "pending" ? null : s, page: null })}
           items={[{ value: "pending", label: "To review", count: c.pending ?? 0 }, { value: "active", label: "Live", count: c.active ?? 0 }, { value: "rejected", label: "Rejected", count: c.rejected ?? 0 }, { value: "draft", label: "Drafts", count: c.draft ?? 0 }, { value: "all", label: "All" }]} />
         <SearchBar value={text} onChange={setText} placeholder="Search title, part number or seller" />
-        {!d && <div className="card__body"><Skeleton height={200} /></div>}
+        {!d && <SkeletonTable rows={6} cols={7} thumb />}
         {d?.total === 0 && <div className="empty"><LuCircleCheck size={40} aria-hidden="true" /><h2>Queue is clear</h2><p>New and edited listings land here for review.</p></div>}
         {d && d.total > 0 && (
           <div className="table-wrap"><table className="table">
@@ -86,7 +86,7 @@ export function AdminListingPage({ id }: { id: number }) {
     } catch (err) { setError(err instanceof ApiError ? err.fields.note ?? err.message : errorMessage(err)); } finally { setBusy(false); }
   };
   if (q.error) return <ErrorState message={q.error.message} onRetry={q.reload} />;
-  if (!l) return <Skeleton height={480} />;
+  if (!l) return <SkeletonDetail />;
   const groups = new Map<string, Variant[]>();
   l.fitment.forEach((v) => groups.set(`${v.make} ${v.model}`, [...(groups.get(`${v.make} ${v.model}`) ?? []), v]));
   return (
@@ -161,7 +161,7 @@ export function AdminOrdersPage() {
         <Tabs label="Shipment status" value={status} onChange={(s) => update({ status: s || null, page: null })}
           items={[{ value: "", label: "All", count: c.all }, { value: "to_ship", label: "To ship", count: c.to_ship }, { value: "shipped", label: "Shipped", count: c.shipped }, { value: "delivered", label: "Delivered", count: c.delivered }, { value: "returns", label: "Returns", count: c.returns }, { value: "cancelled", label: "Cancelled", count: c.cancelled }, { value: "unpaid", label: "Unpaid", count: c.unpaid }]} />
         <SearchBar value={text} onChange={setText} placeholder="Order number, buyer name or email" />
-        {!d && <div className="card__body"><Skeleton height={200} /></div>}
+        {!d && <SkeletonTable rows={6} cols={6} />}
         {d && (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Order</th><th>Buyer</th><th>Sellers</th><th>Payment</th><th className="right">Total</th><th>Shipments</th></tr></thead>
@@ -196,7 +196,7 @@ export function AdminOrderPage({ id }: { id: number }) {
     catch (err) { toast(errorMessage(err), "bad"); } finally { setBusy(""); }
   };
   if (q.error) return <ErrorState message={q.error.message} onRetry={q.reload} />;
-  if (!o) return <Skeleton height={400} />;
+  if (!o) return <SkeletonDetail />;
   return (
     <>
       <PageHeader title={<>Order <span className="pn">{o.number}</span></>} subtitle={`${dateTime(o.created_at)} · ${o.buyer?.name} (${o.buyer?.email})`} back={{ to: "/admin/orders", label: "Orders" }} actions={<RefreshButton onRefresh={() => q.refresh()} />} />
@@ -261,7 +261,7 @@ export function PayoutsAdminPage() {
       <PageHeader title="Payouts" subtitle="Settle delivered orders that are past the return window. Each settlement records commission and TCS for GSTR-8." />
       <div className="stack-lg">
         <Card title="Due to sellers">
-          {!d && <div className="card__body"><Skeleton height={120} /></div>}
+          {!d && <SkeletonTable rows={3} cols={6} />}
           {d && d.sellers.length === 0 && <p className="card__body muted">Nothing is due right now.</p>}
           {d && d.sellers.length > 0 && (
             <div className="table-wrap"><table className="table">
@@ -274,6 +274,7 @@ export function PayoutsAdminPage() {
           )}
         </Card>
         <Card title="Settlement history">
+          {!d && <SkeletonTable rows={3} cols={8} />}
           {d && d.history.length === 0 && <p className="card__body muted">No settlements yet.</p>}
           {d && d.history.length > 0 && (
             <div className="table-wrap"><table className="table">
@@ -312,7 +313,8 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title="Marketplace settings" subtitle="Changes apply to orders placed after saving. Existing orders keep the rates they were placed with." />
-      <Card pad>
+      {!q.data && <Card pad><div style={{ maxWidth: 720 }}><SkeletonForm fields={4} /></div></Card>}
+      {q.data && <Card pad>
         <form className="form-grid" style={{ maxWidth: 720 }} onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <Field label="Commission (%)" error={errors.commission_bps} hint="Charged on item value, per seller shipment. Max 30%.">{(p) => <input className="input" {...p} inputMode="decimal" value={form.commission} onChange={(e) => setForm({ ...form, commission: e.target.value })} />}</Field>
           <Field label="Return window (days)" error={errors.return_window_days} hint="Also the hold period before payout.">{(p) => <input className="input" {...p} inputMode="numeric" value={form.days} onChange={(e) => setForm({ ...form, days: e.target.value.replace(/\D/g, "") })} />}</Field>
@@ -320,7 +322,7 @@ export function SettingsPage() {
           <Field label="Free delivery from (₹ per seller)" error={errors.free_shipping_threshold_paise}>{(p) => <input className="input" {...p} inputMode="decimal" value={form.threshold} onChange={(e) => setForm({ ...form, threshold: e.target.value })} />}</Field>
           <div className="span-2"><Button type="submit" variant="primary" busy={busy}>Save settings</Button></div>
         </form>
-      </Card>
+      </Card>}
     </>
   );
 }

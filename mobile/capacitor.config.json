@@ -7,6 +7,9 @@
     "androidScheme": "https",
     "cleartext": false
   },
+  "android": {
+    "adjustMarginsForEdgeToEdge": "auto"
+  },
   "plugins": {
     "PushNotifications": {
       "presentationOptions": ["badge", "sound", "alert"]

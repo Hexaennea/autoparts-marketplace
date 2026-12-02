@@ -5,7 +5,7 @@ import { LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuInfo, Lu
 import type { IconType } from "react-icons";
 import { Link } from "../lib/router";
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "ink" | "sticker";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "ink" | "sticker" | "buy";
 
 interface ButtonProps {
   children?: ReactNode;
@@ -103,8 +103,147 @@ export function Badge({ kind, children, plain }: { kind?: "ok" | "warn" | "bad" 
   return <span className={`badge ${kind ? `badge--${kind}` : ""} ${plain ? "badge--plain" : ""}`}>{children}</span>;
 }
 
-export function Skeleton({ width = "100%", height = 14, style }: { width?: number | string; height?: number | string; style?: Record<string, string | number> }) {
-  return <span className="skel" style={{ display: "block", width, height, ...style }} aria-hidden="true" />;
+export function Skeleton({ width = "100%", height = 14, style, onDark }: { width?: number | string; height?: number | string; style?: Record<string, string | number>; onDark?: boolean }) {
+  return <span className={`skel ${onDark ? "skel--on-dark" : ""}`} style={{ display: "block", width, height, ...style }} aria-hidden="true" />;
+}
+
+/* ---------- shaped loading placeholders ----------
+   Each mirrors the real component's box so nothing jumps when data arrives. */
+const W = [72, 58, 84, 64, 76, 52, 68, 80];
+const w = (i: number, scale = 1) => `${Math.round(W[i % W.length]! * scale)}%`;
+
+function Busy({ className = "", style, children }: { className?: string; style?: Record<string, string | number>; children: ReactNode }) {
+  return (
+    <div className={`skel-group ${className}`} style={style} role="status" aria-busy="true">
+      <span className="sr-only">Loading</span>
+      {children}
+    </div>
+  );
+}
+
+/** A few lines of text: heading-ish first line, body lines after. */
+export function SkeletonText({ lines = 3, heading = false }: { lines?: number; heading?: boolean }) {
+  return (
+    <Busy className="skel-text">
+      {heading && <Skeleton height={22} width="45%" />}
+      {Array.from({ length: lines }, (_, i) => <Skeleton key={i} height={12} width={i === lines - 1 ? w(i, 0.7) : "100%"} />)}
+    </Busy>
+  );
+}
+
+/** Same grid as `.kpis` with label / value / note lines per tile. */
+export function SkeletonKpis({ n = 4 }: { n?: number }) {
+  return (
+    <Busy className="kpis" style={{ "--n": n }}>
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className="kpi">
+          <Skeleton height={10} width={w(i, 0.8)} />
+          <Skeleton height={34} width="55%" />
+          <Skeleton height={10} width={w(i + 3, 0.7)} />
+        </div>
+      ))}
+    </Busy>
+  );
+}
+
+/** A real `.table` with shimmer cells; the first column can carry a thumbnail. */
+export function SkeletonTable({ rows = 5, cols = 4, thumb = false }: { rows?: number; cols?: number; thumb?: boolean }) {
+  return (
+    <Busy className="table-wrap">
+      <table className="table skel-table">
+        <thead><tr>{Array.from({ length: cols }, (_, c) => <th key={c}><Skeleton height={9} width={c === 0 ? 90 : 56} /></th>)}</tr></thead>
+        <tbody>
+          {Array.from({ length: rows }, (_, r) => (
+            <tr key={r}>
+              {Array.from({ length: cols }, (_, c) => (
+                <td key={c}>
+                  {c === 0 ? (
+                    <div className="row" style={{ "--gap": "12px" }}>
+                      {thumb && <Skeleton width={48} height={48} style={{ flex: "none" }} />}
+                      <div className="skel-text grow"><Skeleton height={13} width={w(r, 1.1)} /><Skeleton height={10} width={w(r + 2, 0.6)} /></div>
+                    </div>
+                  ) : <Skeleton height={12} width={w(r + c, 0.9)} style={c === cols - 1 ? { marginLeft: "auto" } : undefined} />}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Busy>
+  );
+}
+
+/** Divided list rows (queues, rankings, notifications, simple lists). */
+export function SkeletonList({ rows = 4, lead = false, trail = true }: { rows?: number; lead?: boolean; trail?: boolean }) {
+  return (
+    <Busy className="skel-list">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="skel-list__row">
+          {lead && <Skeleton width={32} height={32} style={{ flex: "none", borderRadius: "50%" }} />}
+          <div className="skel-text grow"><Skeleton height={13} width={w(i)} /><Skeleton height={10} width={w(i + 4, 0.55)} /></div>
+          {trail && <Skeleton height={20} width={64} style={{ flex: "none", borderRadius: 999 }} />}
+        </div>
+      ))}
+    </Busy>
+  );
+}
+
+/** Stacked cards, e.g. order rows or address cards. */
+export function SkeletonCards({ count = 3, grid = false, height, thumb = !grid }: { count?: number; grid?: boolean; height?: number; thumb?: boolean }) {
+  return (
+    <Busy className={grid ? "address-grid" : "stack"} style={grid ? undefined : { "--gap": "12px" }}>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="card skel-card" style={height ? { minHeight: height } : undefined}>
+          <div className="row row--between">
+            <div className="skel-text"><Skeleton height={9} width={48} /><Skeleton height={14} width={120} /></div>
+            <Skeleton height={22} width={80} style={{ borderRadius: 999 }} />
+          </div>
+          <div className="row" style={{ "--gap": "12px" }}>
+            {thumb && <Skeleton width={56} height={56} style={{ flex: "none" }} />}
+            <div className="skel-text grow"><Skeleton height={13} width={w(i, 1.1)} /><Skeleton height={10} width={w(i + 3, 0.6)} /></div>
+          </div>
+        </div>
+      ))}
+    </Busy>
+  );
+}
+
+/** Label + input pairs laid out like `.form-grid`. */
+export function SkeletonForm({ fields = 4, columns = 2 }: { fields?: number; columns?: 1 | 2 }) {
+  return (
+    <Busy className={columns === 2 ? "form-grid" : "stack"}>
+      {Array.from({ length: fields }, (_, i) => (
+        <div key={i} className="skel-text"><Skeleton height={10} width={w(i, 0.45)} /><Skeleton height={44} /></div>
+      ))}
+    </Busy>
+  );
+}
+
+/** Bar-chart placeholder matching the DailyBars card body. */
+export function SkeletonChart({ bars = 30, height = 200 }: { bars?: number; height?: number }) {
+  return (
+    <Busy className="card__body">
+      <div className="skel-chart" style={{ height }}>
+        {Array.from({ length: bars }, (_, i) => <Skeleton key={i} height={`${25 + ((i * 37) % 70)}%`} style={{ borderRadius: "2px 2px 0 0" }} />)}
+      </div>
+    </Busy>
+  );
+}
+
+/** Whole detail page: header line, then main column + side card. */
+export function SkeletonDetail({ container = false }: { container?: boolean }) {
+  return (
+    <Busy className={container ? "container page" : ""}>
+      <div className="skel-text" style={{ marginBottom: 24 }}><Skeleton height={10} width={120} /><Skeleton height={30} width="min(320px, 70%)" /></div>
+      <div className="skel-detail">
+        <div className="stack">
+          <div className="card skel-card"><SkeletonText lines={2} heading /></div>
+          <div className="card skel-card"><SkeletonText lines={4} /></div>
+        </div>
+        <div className="card skel-card"><SkeletonText lines={5} heading /></div>
+      </div>
+    </Busy>
+  );
 }
 
 export function Empty({ art, title, children, action }: { art?: string; title: string; children?: ReactNode; action?: ReactNode }) {

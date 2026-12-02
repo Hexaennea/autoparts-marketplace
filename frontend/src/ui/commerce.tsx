@@ -152,7 +152,23 @@ export function SpecLabel({ brand, oem, cells, sku, cols = 3, footer }: { brand:
   );
 }
 
+/**
+ * Small hearts that float up from a wishlist button when an item is saved. Render `hearts` inside a
+ * positioned element and call `fly()` on save; each heart removes itself when its animation ends.
+ */
+export function useHeartFly() {
+  const [flies, setFlies] = useState<number[]>([]);
+  const fly = () => setFlies((f) => [...f, Date.now() + Math.random()]);
+  const hearts = flies.map((id) => (
+    <span key={id} className="heart-fly" aria-hidden="true" onAnimationEnd={() => setFlies((f) => f.filter((x) => x !== id))}>
+      <LuHeart fill="currentColor" />
+    </span>
+  ));
+  return { hearts, fly };
+}
+
 export function ProductCard({ product, wished, onWish }: { product: Card; wished?: boolean; onWish?: (id: number, on: boolean) => void }) {
+  const { hearts, fly } = useHeartFly();
   const { vehicle } = useVehicle();
   const { add } = useCart();
   const toast = useToast();
@@ -173,8 +189,9 @@ export function ProductCard({ product, wished, onWish }: { product: Card; wished
         {product.brand_is_oem && <span className="pcard__oem">Genuine</span>}
       </Link>
       {onWish && (
-        <button type="button" className={`pcard__wish ${wished ? "is-on" : ""}`} onClick={() => onWish(product.id, !wished)} aria-pressed={wished} aria-label={wished ? "Remove from wishlist" : "Save to wishlist"}>
+        <button type="button" className={`pcard__wish ${wished ? "is-on" : ""}`} onClick={() => { if (!wished) fly(); onWish(product.id, !wished); }} aria-pressed={wished} aria-label={wished ? "Remove from wishlist" : "Save to wishlist"}>
           <LuHeart fill={wished ? "currentColor" : "none"} />
+          {hearts}
         </button>
       )}
       <div className="pcard__body">
@@ -184,14 +201,14 @@ export function ProductCard({ product, wished, onWish }: { product: Card; wished
         {product.rating_count > 0 && <Stars value={product.rating_avg} count={product.rating_count} />}
         {vehicle && product.fits !== null && <FitStamp fits={product.fits} universal={product.is_universal} label={shortLabel} />}
         <div className="pcard__foot">
-          <div>
-            <Price price={product.price_paise} mrp={product.mrp_paise} />
-            <div className="pcard__meta">
-              {!product.in_stock ? <span className="bad-text">Out of stock</span> : product.low_stock ? <span className="warn-text">Few left</span> : null}
-            </div>
+          <Price price={product.price_paise} mrp={product.mrp_paise} />
+          <div className="pcard__meta">
+            {!product.in_stock ? <span className="bad-text">Out of stock</span> : product.low_stock ? <span className="warn-text">Few left</span> : null}
           </div>
-          <Button variant="primary" size="sm" icon={LuShoppingCart} busy={busy} disabled={!product.in_stock} onClick={addToCart} aria-label={`Add ${product.title} to cart`} />
         </div>
+        <Button variant="buy" size="sm" block icon={LuShoppingCart} busy={busy} disabled={!product.in_stock} onClick={addToCart} className="pcard__buy" aria-label={`Add ${product.title} to cart`}>
+          {product.in_stock ? "Add to cart" : "Out of stock"}
+        </Button>
         <div className="pcard__seller small muted">Sold by {product.seller.name}, {product.seller.city}</div>
       </div>
     </article>

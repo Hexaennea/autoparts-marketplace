@@ -1,4 +1,4 @@
-// Shopper orders: checkout, payment confirmation (test gateway), history, cancel, return.
+// Shopper orders: checkout, payment confirmation (Razorpay or the test gateway), history, cancel, return.
 
 import { z } from "zod";
 import { type Db, type Row, utcnow } from "../db.js";
@@ -19,6 +19,7 @@ import {
   transition,
   withinReturnWindow,
 } from "../services/commerce.js";
+import { type PaymentGateway, paymentGateway } from "../services/payments.js";
 import { LongText, Text, optional } from "../util.js";
 
 /** Integer field (accepts numeric strings like pydantic's lax mode; missing → "Field required"). */
@@ -137,6 +138,17 @@ export async function orderOut(db: Db, order: Row, { returnDays }: { returnDays:
     fulfilments.some((f) => f.status === "pending_payment");
   const fulfilmentsOut = [];
   for (const f of fulfilments) fulfilmentsOut.push(await fulfilmentOut(db, f, { returnDays, perspective: "buyer" }));
+  // Which lines of this order the buyer has reviewed (one review per order line, so buying the same
+  // part again can be reviewed again): the order page shows "Write a review" or "You reviewed this".
+  const itemIds = fulfilmentsOut.flatMap((f) => (f.items as { id: number }[]).map((i) => i.id));
+  const reviewed = new Set<number>(
+    itemIds.length
+      ? (await db.all("SELECT order_item_id FROM reviews WHERE order_item_id = ANY(?::bigint[])", [itemIds])).map((r) => Number(r.order_item_id))
+      : [],
+  );
+  for (const f of fulfilmentsOut) {
+    for (const item of f.items as { id: number; reviewed?: boolean }[]) item.reviewed = reviewed.has(item.id);
+  }
   return {
     id: order.id,
     number: order.number,
@@ -158,7 +170,15 @@ export async function orderOut(db: Db, order: Row, { returnDays }: { returnDays:
       state: order.ship_state,
       pincode: order.ship_pincode,
     },
-    payment: paymentOwed && payment ? { intent_id: payment.intent_id, status: payment.status, provider: payment.provider } : null,
+    payment: paymentOwed && payment
+      ? {
+          intent_id: payment.intent_id,
+          status: payment.status,
+          provider: payment.provider,
+          // What Razorpay Checkout needs in the browser (the key id is public by design).
+          ...(payment.provider === "razorpay" ? { key_id: paymentGateway()?.keyId ?? null } : {}),
+        }
+      : null,
     fulfilments: fulfilmentsOut,
   };
 }
@@ -248,7 +268,11 @@ api.route("GET", "/api/orders", { auth: "user", query: OrdersQuery }, async (ctx
     ctx.db.one(`SELECT COUNT(*) AS "all", ${countCols.join(", ")} FROM orders o WHERE ${base.join(" AND ")}`, baseParams),
     returnDays(ctx),
   ]);
-  const items = await Promise.all(rows.map((r) => orderOut(ctx.db, r, { returnDays: days })));
+  // Five orders at a time: each orderOut runs several queries, and reads share a pool of 20 connections.
+  const items: Awaited<ReturnType<typeof orderOut>>[] = [];
+  for (let i = 0; i < rows.length; i += 5) {
+    items.push(...(await Promise.all(rows.slice(i, i + 5).map((r) => orderOut(ctx.db, r, { returnDays: days })))));
+  }
   const countsOut: Record<string, number> = {};
   for (const [k, v] of Object.entries(counts ?? {})) countsOut[k] = Number(v);
   return { items, counts: countsOut, ...pageMeta(Number(total ?? 0), q.page, limit) };
@@ -273,6 +297,72 @@ api.route(
     return orderOut(ctx.db, await freshOrder(ctx, order.id), { returnDays: await returnDays(ctx) });
   },
 );
+
+const RazorpayConfirmIn = z.object({
+  razorpay_order_id: z.string().min(6).max(64),
+  razorpay_payment_id: z.string().min(6).max(64),
+  razorpay_signature: z.string().min(16).max(256),
+});
+
+/**
+ * Razorpay Checkout finished in the browser. Trust nothing it says until the signature checks out,
+ * then ask Razorpay for the payment itself (capturing it if it's only authorised) and mark the order
+ * paid. Safe to call twice; the webhook may also have settled it already.
+ */
+api.route(
+  "POST",
+  "/api/orders/{order_id:int}/payment/razorpay",
+  { auth: "user", body: RazorpayConfirmIn, rate: "checkout" },
+  async (ctx) => {
+    const gateway = paymentGateway();
+    if (!gateway) throw new ApiError(503, "payments_unavailable", "Online payment isn't set up right now.");
+    const order = await ownOrder(ctx, pathInt(ctx, "order_id"), { lock: true });
+    const b = ctx.body;
+    const payment = await ctx.db.one(
+      "SELECT id, status, amount_paise FROM payments WHERE order_id = ? AND intent_id = ? AND provider = 'razorpay' FOR UPDATE",
+      [order.id, b.razorpay_order_id],
+    );
+    if (!payment) throw new ApiError(400, "unknown_payment", "This payment doesn't belong to this order.");
+    if (!gateway.checkoutSignatureValid(b.razorpay_order_id, b.razorpay_payment_id, b.razorpay_signature)) {
+      throw new ApiError(400, "bad_signature", "We couldn't verify this payment. If money was taken, it will be refunded automatically.");
+    }
+    if (payment.status === "succeeded") {
+      return orderOut(ctx.db, await freshOrder(ctx, order.id), { returnDays: await returnDays(ctx) });
+    }
+    const owed =
+      payment.status === "created" &&
+      Boolean(await ctx.db.scalar("SELECT 1 FROM fulfilments WHERE order_id = ? AND status = 'pending_payment' LIMIT 1", [order.id]));
+    if (!owed) {
+      // Paid too late (the order was cancelled for non-payment, or a newer payment request replaced
+      // this one): give the money back. An uncaptured authorisation is released by Razorpay itself.
+      const p = await gateway.fetchPayment(b.razorpay_payment_id);
+      if (p.status === "captured" && p.order_id === b.razorpay_order_id && payment.status !== "refunded") {
+        await gateway.refund(p.id, Number(p.amount), { reason: "order_no_longer_payable", order_id: String(order.id) });
+        await ctx.db.execute("UPDATE payments SET status = 'refunded', updated_at = ? WHERE id = ?", [utcnow(), payment.id]);
+      }
+      throw new ApiError(409, "order_not_payable", "This order was cancelled before the payment finished, so the money is being refunded.", { commit: true });
+    }
+    await capturedPayment(gateway, b.razorpay_payment_id, b.razorpay_order_id, Number(payment.amount_paise));
+    await settlePayment(ctx.db, order.id, b.razorpay_order_id, true, ctx.requireUser().id, b.razorpay_payment_id);
+    await ctx.audit("payment.succeeded", "order", order.id, { provider: "razorpay", payment: b.razorpay_payment_id });
+    return orderOut(ctx.db, await freshOrder(ctx, order.id), { returnDays: await returnDays(ctx) });
+  },
+);
+
+/**
+ * Make sure a Razorpay payment really is for this Razorpay order and amount, and is captured
+ * (capturing it if it's only authorised). Throws if it failed or doesn't match.
+ */
+export async function capturedPayment(gateway: PaymentGateway, paymentId: string, rzpOrderId: string, amountPaise: number): Promise<void> {
+  let p = await gateway.fetchPayment(paymentId);
+  if (p.order_id !== rzpOrderId || Number(p.amount) !== amountPaise) {
+    throw new ApiError(400, "payment_mismatch", "This payment doesn't match the order. Please contact support.");
+  }
+  if (p.status === "authorized") p = await gateway.capture(paymentId, amountPaise);
+  if (p.status !== "captured") {
+    throw new ApiError(402, "payment_failed", "The payment didn't go through. You can try again.");
+  }
+}
 
 api.route("POST", "/api/orders/{order_id:int}/payment/retry", { auth: "user", rate: "checkout" }, async (ctx) => {
   const order = await ownOrder(ctx, pathInt(ctx, "order_id"), { lock: true });

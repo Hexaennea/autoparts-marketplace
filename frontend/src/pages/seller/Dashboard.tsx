@@ -5,7 +5,7 @@ import { Link } from "../../lib/router";
 import { useAuth } from "../../state/app";
 import { StatusBadge } from "../../ui/commerce";
 import { DailyBars } from "../../ui/chart";
-import { Button, Card, ErrorState, PageHeader, Skeleton } from "../../ui/core";
+import { Button, Card, ErrorState, PageHeader, SkeletonChart, SkeletonKpis, SkeletonList } from "../../ui/core";
 
 interface Dashboard {
   kpis: { sales_30d: number; orders_30d: number; to_ship: number; returns_open: number; active_listings: number; pending_listings: number; rejected_listings: number; low_stock: number };
@@ -26,7 +26,7 @@ export function SellerDashboard() {
         subtitle={`${user?.seller?.display_name ?? "Your shop"} · last 30 days`}
         actions={<Button to="/seller/listings/new" variant="primary" icon={LuPlus}>New listing</Button>}
       />
-      {!d ? <Skeleton height={96} /> : (
+      {!d ? <SkeletonKpis n={4} /> : (
         <div className="kpis" style={{ "--n": 4 }}>
           <div className="kpi"><span className="micro">Sales · 30 days</span><span className="kpi__value">{rupeesShort(d.kpis.sales_30d)}</span><span className="kpi__note">{d.kpis.orders_30d} orders</span></div>
           <Link to="/seller/orders?status=to_ship" className={`kpi ${d.kpis.to_ship ? "kpi--alert" : ""}`}><span className="micro">To pack &amp; ship</span><span className="kpi__value">{d.kpis.to_ship}</span><span className="kpi__note">Ship within 2 days</span></Link>
@@ -36,9 +36,10 @@ export function SellerDashboard() {
       )}
       <div className="grid-2" style={{ marginTop: 20 }}>
         <Card title="Sales, last 30 days">
-          {d ? <DailyBars points={d.series.map((s) => ({ day: s.day, value: s.sales_paise }))} format={rupeesShort} label="Sales" /> : <div className="card__body"><Skeleton height={200} /></div>}
+          {d ? <DailyBars points={d.series.map((s) => ({ day: s.day, value: s.sales_paise }))} format={rupeesShort} label="Sales" /> : <SkeletonChart />}
         </Card>
         <Card title="Needs your attention" actions={<Link to="/seller/orders" className="small">All orders</Link>}>
+          {!d && <SkeletonList rows={4} />}
           {d && d.queue.length === 0 && <p className="card__body muted">You're all caught up — no orders waiting.</p>}
           <ul className="queue">
             {d?.queue.map((o) => (
@@ -55,6 +56,7 @@ export function SellerDashboard() {
       </div>
       <div className="grid-2--even grid-2" style={{ marginTop: 20 }}>
         <Card title="Best sellers, 30 days">
+          {!d && <SkeletonList rows={5} lead />}
           {d && d.top_products.length === 0 && <p className="card__body muted">Sales will appear here.</p>}
           <ol className="rank">
             {d?.top_products.map((p) => (
@@ -63,6 +65,7 @@ export function SellerDashboard() {
           </ol>
         </Card>
         <Card title="Listing health">
+          {!d && <SkeletonList rows={3} />}
           {d && (
             <ul className="queue">
               <li><Link to="/seller/listings?status=rejected"><span className="grow">Need changes after review</span><StatusBadge status={d.kpis.rejected_listings ? "rejected" : "active"} label={String(d.kpis.rejected_listings)} /></Link></li>

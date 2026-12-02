@@ -216,6 +216,48 @@ test("cannot buy own listing", () =>
     assert.ok(res.status === 400 && res.body.error.code === "own_listing");
   }));
 
+test("buying the same part again: each delivered order gets its own review", () =>
+  withEnv(async (env) => {
+    const db = env.db;
+    const buyer = await env.client(BUYER);
+    const seller = await env.client(SELLER_A);
+    const product = await productFor(db, SELLER_A[0]);
+    let n = 0;
+    const deliveredOrder = async () => {
+      await add(buyer, product.id, 1);
+      const order = (await checkout(buyer, "cod", `again-key-${Date.now()}-${++n}-abcdefgh`)).body.data;
+      const fid = order.fulfilments[0].id;
+      assert.equal((await seller.post(`/api/seller/orders/${fid}/pack`, {})).status, 200);
+      assert.equal((await seller.post(`/api/seller/orders/${fid}/ship`, { carrier: "Delhivery", tracking_number: `DL${fid}0000000` })).status, 200);
+      assert.equal((await seller.post(`/api/seller/orders/${fid}/deliver`, {})).status, 200);
+      return order;
+    };
+    const reviews = async () => (await buyer.get(`/api/products/${product.id}/reviews`)).body.data;
+    const before = Number(await db.scalar("SELECT COUNT(*) FROM reviews WHERE product_id = ? AND user_id = (SELECT id FROM users WHERE email = ?)", [product.id, BUYER[0]]));
+
+    const first = await deliveredOrder();
+    const second = await deliveredOrder();
+    const open = (await reviews()).reviewable_orders.map((o: { order_id: number }) => o.order_id);
+    assert.ok(open.includes(first.id) && open.includes(second.id), "both delivered orders can be reviewed");
+
+    const post = (orderId?: number) =>
+      buyer.post(`/api/products/${product.id}/reviews`, { rating: 4, title: "Bought it again", body: "Same good fit on the second order.", ...(orderId ? { order_id: orderId } : {}) });
+    assert.equal((await post(second.id)).status, 201, "review the second order");
+    assert.equal((await post(second.id)).status, 409, "the same order can't be reviewed twice");
+    assert.equal((await post(first.id)).status, 201, "the first order still can be");
+    assert.equal((await post()).status, (await reviews()).reviewable_orders.length ? 201 : 409);
+
+    const after = Number(await db.scalar("SELECT COUNT(*) FROM reviews WHERE product_id = ? AND user_id = (SELECT id FROM users WHERE email = ?)", [product.id, BUYER[0]]));
+    assert.ok(after >= before + 2, "two new reviews from the same buyer on the same part");
+    assert.equal(Number(await db.scalar("SELECT rating_count FROM products WHERE id = ?", [product.id])), Number(await db.scalar("SELECT COUNT(*) FROM reviews WHERE product_id = ?", [product.id])));
+
+    // The order page marks each order's line separately.
+    const firstPage = (await buyer.get(`/api/orders/${first.id}`)).body.data;
+    assert.equal(firstPage.fulfilments[0].items[0].reviewed, true);
+    assert.equal((await reviews()).review_status, "reviewed");
+    assert.equal((await buyer.post(`/api/products/${product.id}/reviews`, { rating: 5, title: "Not mine", body: "Trying to review someone else's order.", order_id: 999999 })).status, 403);
+  }));
+
 test("full fulfilment lifecycle returns reviews and payouts", () =>
   withEnv(async (env) => {
     const db = env.db;
@@ -242,11 +284,16 @@ test("full fulfilment lifecycle returns reviews and payouts", () =>
     );
 
     const review = { rating: 5, title: "Perfect fit", body: "Fitted in ten minutes, exact match." };
+    const reviewStatus = async () => (await buyer.get(`/api/products/${product.id}/reviews`)).body.data.review_status;
+    assert.equal(await reviewStatus(), "not_delivered");
     assert.equal((await buyer.post(`/api/products/${product.id}/reviews`, review)).status, 403); // not delivered yet
     assert.equal((await seller.post(`/api/seller/orders/${fid}/deliver`, {})).body.data.status, "delivered");
     assert.equal(await db.scalar("SELECT payment_status FROM orders WHERE id = ?", [order.id]), "cod_collected");
+    assert.equal(await reviewStatus(), "can_review");
     assert.equal((await buyer.post(`/api/products/${product.id}/reviews`, review)).status, 201);
+    assert.equal(await reviewStatus(), "reviewed");
     assert.equal((await buyer.post(`/api/products/${product.id}/reviews`, review)).status, 409);
+    assert.equal((await env.client().then((c) => c.get(`/api/products/${product.id}/reviews`))).body.data.review_status, "signed_out");
     assert.ok((await db.scalar("SELECT rating_count FROM products WHERE id = ?", [product.id])) >= 1);
 
     // Not yet payable: still inside the return window.

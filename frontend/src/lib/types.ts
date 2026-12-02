@@ -139,6 +139,8 @@ export interface Review {
   body: string;
   vehicle_label: string | null;
   created_at: string;
+  /** When the order this review is about was placed (a buyer can review each order of a part). */
+  purchased_at: string | null;
   author: string;
   verified: boolean;
 }
@@ -212,6 +214,8 @@ export interface OrderItem {
   gst_rate_bps: number;
   hsn_code: string;
   image: string | null;
+  /** Buyer order pages only: this buyer already reviewed the part (one review per part). */
+  reviewed?: boolean;
 }
 
 export interface Fulfilment {
@@ -250,7 +254,8 @@ export interface Order {
   gst_paise: number;
   vehicle_label: string | null;
   address: Omit<Address, "id" | "is_default">;
-  payment: { intent_id: string; status: string; provider: string } | null;
+  /** While an online payment is owed. provider "razorpay": intent_id is the Razorpay order id, key_id the public key. */
+  payment: { intent_id: string; status: string; provider: string; key_id?: string | null } | null;
   fulfilments: Fulfilment[];
   buyer?: { id: number; email: string; name: string };
   payments?: { provider: string; intent_id: string; amount_paise: number; status: string; created_at: string }[];
@@ -258,7 +263,8 @@ export interface Order {
 
 export interface GarageEntry { id: number; year: number; nickname: string | null; variant: Variant; label: string }
 
-export interface AppConfig { app_name: string; demo_mode: boolean; payments_test_mode: boolean }
+export type { ThemeName, ThemeSettings } from "./theme";
+export interface AppConfig { app_name: string; demo_mode: boolean; payments_test_mode: boolean; max_addresses: number; theme: import("./theme").ThemeSettings }
 
 export interface AppNotification {
   id: number;

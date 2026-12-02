@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LuCar, LuInfo, LuSlidersHorizontal, LuX } from "react-icons/lu";
+import { LuCar, LuChevronLeft, LuInfo, LuSlidersHorizontal, LuX } from "react-icons/lu";
 import searchArt from "../../assets/art/oil-filter.svg";
 import { rupees } from "../../lib/format";
 import { useQuery } from "../../lib/query";
@@ -7,7 +7,7 @@ import { useSearchParams } from "../../lib/router";
 import type { Category, SearchResult } from "../../lib/types";
 import { useVehicle } from "../../state/app";
 import { ProductGrid } from "../../ui/commerce";
-import { Button, Dialog, Empty, ErrorState, Pagination } from "../../ui/core";
+import { Button, Dialog, Empty, ErrorState, Pagination, Skeleton } from "../../ui/core";
 import { MyCarDialog } from "../../ui/vehicle";
 import { useWishlist } from "./wishlist";
 
@@ -18,6 +18,15 @@ const SORTS = [
   { value: "rating", label: "Top rated" },
   { value: "newest", label: "Newest" },
 ];
+
+/** Grey placeholder rows for a filter group while the first results load. */
+function FilterSkeleton({ rows }: { rows: number }) {
+  return (
+    <div className="stack" style={{ "--gap": "12px", padding: "6px 0" }} aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => <Skeleton key={i} height={12} width={`${[78, 62, 70, 55, 66][i % 5]}%`} />)}
+    </div>
+  );
+}
 
 function Filters({ result, params, update }: { result: SearchResult | undefined; params: URLSearchParams; update: (n: Record<string, string | null>) => void }) {
   const brands = (params.get("brand") ?? "").split(",").filter(Boolean);
@@ -41,7 +50,8 @@ function Filters({ result, params, update }: { result: SearchResult | undefined;
       )}
       <fieldset className="filters__group">
         <legend className="micro">Category</legend>
-        {current && <button type="button" className="filters__cat" onClick={() => update({ category: null, page: null })}>All categories</button>}
+        {current && <button type="button" className="filters__cat filters__cat--all" onClick={() => update({ category: null, page: null })}><LuChevronLeft aria-hidden="true" size={16} />All categories</button>}
+        {!facets && <FilterSkeleton rows={4} />}
         {facets?.categories.map((c) => (
           <button key={c.slug} type="button" className={`filters__cat ${current === c.slug ? "is-active" : ""}`} aria-pressed={current === c.slug} onClick={() => update({ category: c.slug, page: null })}>
             <span className="grow">{c.name}</span>
@@ -51,6 +61,7 @@ function Filters({ result, params, update }: { result: SearchResult | undefined;
       </fieldset>
       <fieldset className="filters__group">
         <legend className="micro">Brand</legend>
+        {!facets && <FilterSkeleton rows={5} />}
         {facets?.brands.length === 0 && <span className="small muted">No brands match.</span>}
         {facets?.brands.map((b) => (
           <label key={b.slug} className="check check--row">

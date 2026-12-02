@@ -91,6 +91,23 @@ if ($fcmFile -and (Test-Path $fcmFile)) {
 } else {
   Write-Host "  Firebase key not found: push notifications will be off on the test site" -ForegroundColor Yellow
 }
+# Razorpay online payments: the key id is public (plain setting); the key secret and webhook secret
+# go to Secret Manager. All empty = online payment uses the built-in test gateway.
+$rzpKeyId = $cfg["RAZORPAY_KEY_ID"]
+$rzpKeySecret = $cfg["RAZORPAY_KEY_SECRET"]
+$rzpWebhookSecret = $cfg["RAZORPAY_WEBHOOK_SECRET"]
+if ($rzpKeyId -and $rzpKeySecret) {
+  Set-Secret "pp-razorpay-key-secret" $rzpKeySecret
+  $secretNames += "pp-razorpay-key-secret"
+  if ($rzpWebhookSecret) {
+    Set-Secret "pp-razorpay-webhook-secret" $rzpWebhookSecret
+    $secretNames += "pp-razorpay-webhook-secret"
+  } else {
+    Write-Host "  RAZORPAY_WEBHOOK_SECRET is empty: payments work, but the webhook backup is off" -ForegroundColor Yellow
+  }
+} else {
+  Write-Host "  Razorpay keys not set: online payment uses the test gateway" -ForegroundColor Yellow
+}
 foreach ($s in $secretNames) {
   Invoke-Gcloud secrets add-iam-policy-binding $s "--member=serviceAccount:$runAccount" --role=roles/secretmanager.secretAccessor | Out-Null
 }
@@ -106,9 +123,13 @@ $envVars = @(
   "PARTPILOT_DB_POOL_MAX=5",
   "SUPABASE_URL=$supabaseUrl",
   "PARTPILOT_MEDIA_BUCKET=$bucket"
-) -join ","
+)
+if ($secretNames -contains "pp-razorpay-key-secret") { $envVars += "RAZORPAY_KEY_ID=$rzpKeyId" }
+$envVars = $envVars -join ","
 $secrets = "DATABASE_URL=pp-database-url:latest,SUPABASE_SECRET_KEY=pp-supabase-secret-key:latest,PARTPILOT_SECRET_KEY=pp-session-secret:latest"
 if ($secretNames -contains "pp-fcm-service-account") { $secrets += ",FCM_SERVICE_ACCOUNT=pp-fcm-service-account:latest" }
+if ($secretNames -contains "pp-razorpay-key-secret") { $secrets += ",RAZORPAY_KEY_SECRET=pp-razorpay-key-secret:latest" }
+if ($secretNames -contains "pp-razorpay-webhook-secret") { $secrets += ",RAZORPAY_WEBHOOK_SECRET=pp-razorpay-webhook-secret:latest" }
 Invoke-Gcloud run deploy $Service --source . --region=$Region --port=8000 --allow-unauthenticated `
   --memory=512Mi --cpu=1 --min-instances=0 --max-instances=1 `
   "--set-env-vars=$envVars" "--set-secrets=$secrets"

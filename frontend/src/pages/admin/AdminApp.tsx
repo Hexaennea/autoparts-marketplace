@@ -1,13 +1,15 @@
-import { LuArrowRight, LuCar, LuChartColumn, LuClipboardCheck, LuHistory, LuPackage, LuSettings, LuShieldCheck, LuStore, LuUsers, LuWallet } from "react-icons/lu";
+import { LuArrowRight, LuBell, LuCar, LuChartColumn, LuClipboardCheck, LuHistory, LuPackage, LuPalette, LuSettings, LuShieldCheck, LuStore, LuUsers, LuWallet } from "react-icons/lu";
 import { PortalLayout } from "../../layouts/PortalLayout";
 import { rupees, rupeesShort } from "../../lib/format";
 import { useQuery } from "../../lib/query";
 import { Link, Routes } from "../../lib/router";
 import { useAuth } from "../../state/app";
 import { DailyBars } from "../../ui/chart";
-import { Card, ErrorState, PageHeader, Skeleton } from "../../ui/core";
+import { Card, ErrorState, PageHeader, SkeletonChart, SkeletonKpis, SkeletonList } from "../../ui/core";
 import { NotFound } from "../store/NotFound";
+import { NotificationsPage, useUnreadCount } from "../../ui/notifications";
 import { CatalogPage } from "./Catalog";
+import { ThemePage } from "./Theme";
 import { AdminListingPage, AdminOrderPage, AdminOrdersPage, ModerationPage, PayoutsAdminPage, SettingsPage } from "./Operations";
 import { AuditPage, SellerReviewPage, SellersPage, UsersPage } from "./People";
 import { AdminsPage, ChoosePasswordPage } from "./Admins";
@@ -32,7 +34,7 @@ function Dashboard() {
   return (
     <>
       <PageHeader title="Marketplace overview" subtitle="Last 30 days" />
-      {!d ? <Skeleton height={96} /> : (
+      {!d ? <SkeletonKpis n={4} /> : (
         <div className="kpis" style={{ "--n": 4 }}>
           <div className="kpi"><span className="micro">GMV</span><span className="kpi__value">{rupeesShort(d.kpis.gmv_30d)}</span><span className="kpi__note">{d.kpis.orders_30d} orders</span></div>
           <div className="kpi"><span className="micro">Commission earned</span><span className="kpi__value">{rupeesShort(d.kpis.commission_30d)}</span><span className="kpi__note">Before refunds</span></div>
@@ -42,9 +44,10 @@ function Dashboard() {
       )}
       <div className="grid-2" style={{ marginTop: 20 }}>
         <Card title="Gross merchandise value per day">
-          {d ? <DailyBars points={d.series.map((s) => ({ day: s.day, value: s.gmv_paise }))} format={rupeesShort} label="GMV" /> : <div className="card__body"><Skeleton height={200} /></div>}
+          {d ? <DailyBars points={d.series.map((s) => ({ day: s.day, value: s.gmv_paise }))} format={rupeesShort} label="GMV" /> : <SkeletonChart />}
         </Card>
         <Card title="Work queues">
+          {!d && <SkeletonList rows={4} />}
           <ul className="queue">
             {queues.map((x) => (
               <li key={x.to}><Link to={x.to}><span className="grow">{x.label}</span><span className={`kpi__value ${x.n ? "warn-text" : "muted"}`} style={{ fontSize: "1.25rem" }}>{x.n}</span><LuArrowRight aria-hidden="true" size={16} /></Link></li>
@@ -54,9 +57,11 @@ function Dashboard() {
       </div>
       <div className="grid-2 grid-2--even" style={{ marginTop: 20 }}>
         <Card title="Top sellers">
+          {!d && <SkeletonList rows={5} lead />}
           <ol className="rank">{d?.top_sellers.map((s) => <li key={s.id}><span className="grow"><Link to={`/admin/sellers/${s.id}`} className="table-title">{s.display_name}</Link><span className="cell-sub">{s.city} · {s.orders} orders</span></span><strong>{rupees(s.sales)}</strong></li>)}</ol>
         </Card>
         <Card title="Top categories">
+          {!d && <SkeletonList rows={5} lead trail={false} />}
           <ol className="rank">{d?.top_categories.map((c) => <li key={c.name}><span className="grow">{c.name}</span><strong>{rupees(c.sales)}</strong></li>)}</ol>
         </Card>
       </div>
@@ -74,6 +79,7 @@ export default function AdminApp() {
 function AdminPortal({ superAdmin }: { superAdmin: boolean }) {
   const q = useQuery<Dash>("/api/admin/dashboard");
   const k = q.data?.kpis;
+  const unread = useUnreadCount();
   return (
     <PortalLayout
       area="Admin"
@@ -82,12 +88,14 @@ function AdminPortal({ superAdmin }: { superAdmin: boolean }) {
         { to: "/admin/sellers", label: "Sellers", icon: LuStore, badge: k?.pending_sellers },
         { to: "/admin/listings", label: "Listing review", icon: LuClipboardCheck, badge: k?.pending_listings },
         { to: "/admin/orders", label: "Orders", icon: LuPackage, badge: k?.open_returns },
+        { to: "/admin/notifications", label: "Notifications", icon: LuBell, badge: unread || undefined },
         { to: "/admin/payouts", label: "Payouts", icon: LuWallet },
         { to: "/admin/catalog", label: "Vehicles & catalogue", icon: LuCar },
         { to: "/admin/users", label: "Users", icon: LuUsers },
         ...(superAdmin ? [{ to: "/admin/admins", label: "Admins", icon: LuShieldCheck }] : []),
         { to: "/admin/audit", label: "Audit log", icon: LuHistory },
         { to: "/admin/settings", label: "Settings", icon: LuSettings },
+        ...(superAdmin ? [{ to: "/admin/theme", label: "Theme", icon: LuPalette }] : []),
       ]}
     >
       <Routes
@@ -100,12 +108,14 @@ function AdminPortal({ superAdmin }: { superAdmin: boolean }) {
           { path: "/admin/listings/:id", render: (p) => <AdminListingPage id={Number(p.id)} /> },
           { path: "/admin/orders", render: () => <AdminOrdersPage /> },
           { path: "/admin/orders/:id", render: (p) => <AdminOrderPage id={Number(p.id)} /> },
+          { path: "/admin/notifications", render: () => <NotificationsPage /> },
           { path: "/admin/payouts", render: () => <PayoutsAdminPage /> },
           { path: "/admin/catalog", render: () => <CatalogPage /> },
           { path: "/admin/users", render: () => <UsersPage /> },
           ...(superAdmin ? [{ path: "/admin/admins", render: () => <AdminsPage /> }] : []),
           { path: "/admin/audit", render: () => <AuditPage /> },
           { path: "/admin/settings", render: () => <SettingsPage /> },
+          ...(superAdmin ? [{ path: "/admin/theme", render: () => <ThemePage /> }] : []),
         ]}
       />
     </PortalLayout>

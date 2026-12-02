@@ -7,6 +7,7 @@ import { VARIANT_SELECT, mediaUrl, variantOut } from "../services/catalog.js";
 import { STATUS_LABEL, ensureCan, getSettings, refundFulfilment, restock, transition } from "../services/commerce.js";
 import { COLUMNS, applyImport, parseImport, toCsv } from "../services/csv_import.js";
 import { type ListingData, listingEditable, saveListing, setStatus } from "../services/listings.js";
+import { listingSubmittedNotice, sellerApplicationNotice } from "../services/notify.js";
 import { storeImage } from "../services/media.js";
 import { GSTIN, IFSC, Int, LongText, PAN, Phone, Pincode, QueryBool, State, Text, optional } from "../util.js";
 import { userPayload } from "./auth.js";
@@ -90,6 +91,7 @@ api.route("POST", "/api/seller/apply", { auth: "user", body: ApplyIn, rate: "reg
     ],
   );
   await ctx.db.execute("UPDATE users SET role = 'seller', updated_at = ? WHERE id = ?", [utcnow(), user.id]);
+  await sellerApplicationNotice(ctx.db, sellerId);
   await ctx.audit("seller.applied", "seller", sellerId, { gstin: body.gstin });
   return userPayload(ctx.db, user.id);
 });
@@ -211,11 +213,14 @@ const SpecIn = z.object({
 
 const GST_RATES = new Set([0, 500, 1200, 1800, 2800]);
 
+/** Photos per listing. Each is stored as WebP (1600 px max + a 480 px thumbnail) by services/media.ts. */
+export const MAX_LISTING_PHOTOS = 5;
+
 /** Positive ids, de-duplicated keeping the first occurrence. */
-function uniquePositive(max: number) {
+function uniquePositive(max: number, tooMany?: string) {
   return z
     .array(Int)
-    .max(max)
+    .max(max, tooMany)
     .default([])
     .transform((v, ctx) => {
       if (v.some((i) => i <= 0)) {
@@ -247,7 +252,7 @@ export const ListingIn = z.object({
   specs: z.array(SpecIn).max(20).default([]),
   is_universal: z.boolean().default(false),
   variant_ids: uniquePositive(600),
-  image_ids: uniquePositive(8),
+  image_ids: uniquePositive(MAX_LISTING_PHOTOS, `Keep ${MAX_LISTING_PHOTOS} photos at most. Remove the extra ones.`),
   submit: z.boolean().default(false),
 });
 type ListingInT = z.output<typeof ListingIn>;
@@ -357,6 +362,7 @@ api.route(
     const body = ctx.body;
     const sellerId = body.submit ? ctx.approvedSellerId() : ctx.sellerId();
     const [productId, status] = await saveListing(ctx.db, sellerId, toData(body), null, { submit: body.submit });
+    if (status === "pending") await listingSubmittedNotice(ctx.db, productId, false);
     await ctx.audit("listing.created", "product", productId, { status });
     return listingEditable(ctx.db, productId);
   },
@@ -370,7 +376,10 @@ api.route(
     const body = ctx.body;
     const sellerId = body.submit ? ctx.approvedSellerId() : ctx.sellerId();
     const productId = await ownProduct(ctx, sellerId);
+    const before = await ctx.db.scalar<string>("SELECT status FROM products WHERE id = ?", [productId]);
     const [, status] = await saveListing(ctx.db, sellerId, toData(body), productId, { submit: body.submit });
+    // Only when it starts waiting: saving a listing that is already in review doesn't alert again.
+    if (status === "pending" && before !== "pending") await listingSubmittedNotice(ctx.db, productId, before !== "draft");
     await ctx.audit("listing.updated", "product", productId, { status });
     return listingEditable(ctx.db, productId);
   },
@@ -439,6 +448,7 @@ api.route("POST", "/api/seller/products/{product_id:int}/{action}", { auth: "sel
       });
     }
     await setStatus(ctx.db, productId, "pending");
+    await listingSubmittedNotice(ctx.db, productId, status === "rejected");
   } else if (action === "archive") {
     if (status === "archived") throw conflict("This listing is already archived.", "invalid_state");
     await setStatus(ctx.db, productId, "archived");
@@ -576,9 +586,15 @@ api.route("GET", "/api/seller/orders", { auth: "seller", query: SellerOrdersQuer
     where[1] = "f.status = ?";
     params.push(q.status);
   }
+  // The search box narrows the tab counts too, so each tab's number matches what it would show.
+  const countWhere = ["f.seller_id = ?"];
+  const countParams: unknown[] = [sellerId];
   if (q.q.trim()) {
+    const like = `%${q.q.trim().replace(/[^A-Za-z0-9-]/g, "")}%`;
     where.push("o.number ILIKE ?");
-    params.push(`%${q.q.trim().replace(/[^A-Za-z0-9-]/g, "")}%`);
+    params.push(like);
+    countWhere.push("o.number ILIKE ?");
+    countParams.push(like);
   }
   const clause = where.join(" AND ");
   const { limit, offset } = paginate(q.page, q.per_page);
@@ -595,9 +611,11 @@ api.route("GET", "/api/seller/orders", { auth: "seller", query: SellerOrdersQuer
     [...params, limit, offset],
   );
   const counts: Record<string, number> = {};
-  for (const r of await ctx.db.all("SELECT status, COUNT(*) AS n FROM fulfilments WHERE seller_id = ? GROUP BY status", [
-    sellerId,
-  ])) {
+  for (const r of await ctx.db.all(
+    `SELECT f.status, COUNT(*) AS n FROM fulfilments f JOIN orders o ON o.id = f.order_id
+     WHERE ${countWhere.join(" AND ")} GROUP BY f.status`,
+    countParams,
+  )) {
     counts[r.status] = r.n;
   }
   // Tabs: To ship + Shipped + Delivered + Returns + Cancelled = All (unpaid online orders are never shown).

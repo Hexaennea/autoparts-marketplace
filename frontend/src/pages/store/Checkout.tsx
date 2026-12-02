@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { LuBanknote, LuCircleCheck, LuCreditCard, LuFlaskConical, LuMapPin, LuPlus } from "react-icons/lu";
+import { LuBanknote, LuCircleCheck, LuCreditCard, LuFlaskConical, LuLock, LuMapPin, LuPlus } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
+import { openRazorpay } from "../../lib/razorpay";
 import { rupees, rupeesRounded } from "../../lib/format";
 import { invalidate, useQuery } from "../../lib/query";
 import { Link, Redirect, useRouter } from "../../lib/router";
 import type { Address, Order } from "../../lib/types";
 import { useCart, useConfig, useToast, useVehicle } from "../../state/app";
 import { SummaryRows } from "../../ui/commerce";
-import { Alert, Button, Dialog, ErrorState, Skeleton } from "../../ui/core";
+import { Alert, Button, Dialog, ErrorState, Skeleton, SkeletonCards, SkeletonDetail } from "../../ui/core";
 import { AddressForm } from "./AddressForm";
 
 function newKey(): string {
@@ -22,6 +23,8 @@ export function CheckoutPage() {
   const toast = useToast();
   const { navigate } = useRouter();
   const addresses = useQuery<Address[]>("/api/me/addresses");
+  const { max_addresses } = useConfig();
+  const atLimit = (addresses.data?.length ?? 0) >= max_addresses;
   const [addressId, setAddressId] = useState<number | null>(null);
   const [method, setMethod] = useState<"cod" | "online">("cod");
   const [adding, setAdding] = useState(false);
@@ -64,9 +67,11 @@ export function CheckoutPage() {
       <div className="cart-layout">
         <div className="stack" style={{ "--gap": "16px" }}>
           <section className="card">
-            <header className="card__head"><h2><span className="step-n">1</span> Delivery address</h2><Button size="sm" icon={LuPlus} onClick={() => setAdding(true)}>Add address</Button></header>
+            <header className="card__head"><h2><span className="step-n">1</span> Delivery address</h2>{atLimit
+              ? <Link to="/account?tab=addresses" className="small">Manage addresses</Link>
+              : <Button size="sm" icon={LuPlus} onClick={() => setAdding(true)}>Add address</Button>}</header>
             <div className="card__body">
-              {addresses.loading && <Skeleton height={80} />}
+              {addresses.loading && <SkeletonCards count={2} grid />}
               {addresses.error && <ErrorState message={addresses.error.message} onRetry={addresses.reload} />}
               {addresses.data?.length === 0 && (
                 <div className="stack">
@@ -125,7 +130,7 @@ export function CheckoutPage() {
                 ]}
                 total={{ label: method === "cod" ? "Pay on delivery" : "Pay now", value: rupees(s.total_paise) }}
               />
-            ) : <Skeleton height={120} />}
+            ) : <div className="summary" role="status" aria-busy="true"><span className="sr-only">Loading</span>{[0, 1, 2].map((i) => <div key={i} className="row row--between"><Skeleton height={12} width="45%" /><Skeleton height={12} width={70} /></div>)}<Skeleton height={18} /></div>}
             {error && <Alert kind="bad">{error}</Alert>}
             <Button variant="primary" size="lg" block busy={busy} disabled={!quote || !addressId} onClick={() => void place()}>
               {method === "cod" ? "Place order" : "Continue to payment"}
@@ -141,18 +146,60 @@ export function CheckoutPage() {
   );
 }
 
-/** Test-mode payment step. In production this screen hands over to the payment provider's checkout. */
+/**
+ * Payment step for online orders: Razorpay Checkout when the server has Razorpay keys, otherwise the
+ * built-in test gateway (simulate success / failure).
+ */
 export function PaymentPage({ id }: { id: number }) {
   const order = useQuery<Order>(`/api/orders/${id}`);
-  const { payments_test_mode } = useConfig();
+  const { payments_test_mode, app_name } = useConfig();
   const { navigate } = useRouter();
   const toast = useToast();
-  const [busy, setBusy] = useState<"" | "success" | "failure" | "retry">("");
+  const [busy, setBusy] = useState<"" | "success" | "failure" | "retry" | "razorpay">("");
+  const [payError, setPayError] = useState<string | null>(null);
   const o = order.data;
 
   if (order.error) return <div className="container page"><ErrorState message={order.error.message} /></div>;
-  if (!o) return <div className="container page"><Skeleton height={300} /></div>;
+  if (!o) return <SkeletonDetail container />;
   if (!o.payment) return <Redirect to={`/orders/${o.id}`} />;
+
+  const razorpay = o.payment.provider === "razorpay";
+  const payWithRazorpay = async () => {
+    const p = o.payment!;
+    if (!p.key_id) { toast("Online payment isn't set up right now.", "bad"); return; }
+    setBusy("razorpay");
+    setPayError(null);
+    try {
+      await openRazorpay({
+        keyId: p.key_id,
+        rzpOrderId: p.intent_id,
+        amountPaise: o.total_paise,
+        shopName: app_name,
+        description: `Order ${o.number}`,
+        prefill: { name: o.address.full_name, contact: o.address.phone },
+        onSuccess: (r) => {
+          void (async () => {
+            try {
+              await api.post<Order>(`/api/orders/${o.id}/payment/razorpay`, r);
+              invalidate("/api/orders");
+              toast(`Payment received for ${o.number}.`);
+              navigate(`/orders/${o.id}?placed=1`, { replace: true });
+            } catch (err) {
+              setPayError(errorMessage(err));
+              order.reload();
+            } finally {
+              setBusy("");
+            }
+          })();
+        },
+        onFailure: (message) => setPayError(message),
+        onClose: () => setBusy(""),
+      });
+    } catch (err) {
+      setPayError(errorMessage(err));
+      setBusy("");
+    }
+  };
 
   const settle = async (outcome: "success" | "failure") => {
     setBusy(outcome);
@@ -176,16 +223,25 @@ export function PaymentPage({ id }: { id: number }) {
     <div className="container page page--narrow">
       <div className="card paybox">
         <div className="card__body stack" style={{ "--gap": "18px" }}>
-          {payments_test_mode && <Alert kind="warn" title="Test payment gateway">No money moves. Choose an outcome to simulate the bank's response.</Alert>}
+          {!razorpay && payments_test_mode && <Alert kind="warn" title="Test payment gateway">No money moves. Choose an outcome to simulate the bank's response.</Alert>}
+          {razorpay && o.payment.key_id?.startsWith("rzp_test_") && (
+            <Alert kind="warn" title="Razorpay test mode">No real money moves. Use card 4111 1111 1111 1111 (any future date, any CVV) or UPI ID success@razorpay.</Alert>
+          )}
           <div>
             <div className="micro">Order {o.number}</div>
             <h1 className="paybox__amount">{rupees(o.total_paise)}</h1>
-            <p className="small muted">Reference <span className="pn">{o.payment.intent_id.slice(0, 22)}…</span></p>
+            <p className="small muted">Reference <span className="pn">{o.payment.intent_id.slice(0, 22)}{o.payment.intent_id.length > 22 ? "…" : ""}</span></p>
           </div>
+          {payError && <Alert kind="bad" title="Payment didn't go through">{payError}</Alert>}
           {o.payment_status === "failed" || o.payment.status !== "created" ? (
             <>
               <Alert kind="bad" title="Payment didn't go through">Your order is saved. Try again, or cancel it from your orders.</Alert>
               <Button variant="primary" busy={busy === "retry"} onClick={() => void retry()}>Try payment again</Button>
+            </>
+          ) : razorpay ? (
+            <>
+              <Button variant="buy" size="lg" icon={LuLock} busy={busy === "razorpay"} onClick={() => void payWithRazorpay()}>Pay {rupees(o.total_paise)} securely</Button>
+              <p className="xs muted">UPI, cards, net banking and wallets through Razorpay. We never see your card details.</p>
             </>
           ) : (
             <div className="row row--wrap">

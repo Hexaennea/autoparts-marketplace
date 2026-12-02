@@ -7,7 +7,6 @@ import { PRODUCT_CARD_SELECT, cardOut, getVariant, vehicleLabel } from "../servi
 import { Phone, Pincode, QueryBool, State, Text, optional } from "../util.js";
 import { userPayload } from "./auth.js";
 
-const MAX_ADDRESSES = 10;
 const MAX_GARAGE = 8;
 
 /** Integer field (accepts numeric strings like pydantic's lax mode; missing → "Field required"). */
@@ -83,8 +82,9 @@ async function saveAddress(ctx: Ctx<z.output<typeof AddressIn>>, addressId: numb
   await lockUserAddresses(ctx, user.id);
   const count = Number(await ctx.db.scalar("SELECT COUNT(*) FROM addresses WHERE user_id = ?", [user.id]));
   const makeDefault = body.is_default || count === 0;
-  if (addressId === null && count >= MAX_ADDRESSES) {
-    throw badRequest(`You can save up to ${MAX_ADDRESSES} addresses.`, "limit_reached");
+  const max = ctx.settings.maxAddresses;
+  if (addressId === null && count >= max) {
+    throw badRequest(`You can save up to ${max} addresses. Remove one to add another.`, "limit_reached");
   }
   if (makeDefault) {
     await ctx.db.execute("UPDATE addresses SET is_default = false WHERE user_id = ?", [user.id]);
