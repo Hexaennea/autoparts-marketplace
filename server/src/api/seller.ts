@@ -483,6 +483,90 @@ api.route("POST", "/api/seller/media", { auth: "seller", upload: "image", rate: 
   };
 });
 
+// ---- bulk photos: file name = SKU ---------------------------------------------------------------------------
+// "SKU-BD-0001-1.jpg" -> listing SKU-BD-0001, photo 1 (main). "SKU-BD-0001.jpg" -> that listing, next free
+// spot. The page first asks for a preview (nothing uploaded), then, after the seller confirms, uploads
+// each listing's files through POST /api/seller/media and attaches them here, one listing at a time.
+
+const MAX_PHOTOS = MAX_LISTING_PHOTOS;
+
+const PhotoMatchIn = z.object({ names: z.array(z.string().min(1).max(200)).min(1).max(500) });
+
+/** "SKU-BD-0001-2.jpg" -> candidates: whole name as SKU, or SKU + photo number 1-5. */
+function photoNameParts(name: string): { base: string; split: { sku: string; position: number } | null } {
+  const base = name.replace(/\.[A-Za-z0-9]{2,5}$/, "").trim();
+  const m = /^(.+?)[-_ ]([1-5])$/.exec(base);
+  return { base, split: m ? { sku: m[1]!, position: Number(m[2]) } : null };
+}
+
+api.route("POST", "/api/seller/photos/match", { auth: "seller", body: PhotoMatchIn, rate: "write" }, async (ctx) => {
+  const sellerId = ctx.sellerId();
+  const names = ctx.body.names;
+  const parts = names.map(photoNameParts);
+  const wanted = [...new Set(parts.flatMap((p) => [p.base, p.split?.sku ?? ""]).filter(Boolean).map((s) => s.toLowerCase()))];
+  const rows = await ctx.db.all(
+    `SELECT p.id, p.sku, p.title, p.status, (SELECT COUNT(*) FROM media m WHERE m.product_id = p.id) AS photos
+     FROM products p WHERE p.seller_id = ? AND lower(p.sku) = ANY(?::text[])`,
+    [sellerId, wanted],
+  );
+  const bySku = new Map(rows.map((r) => [String(r.sku).toLowerCase(), r]));
+  const items = names.map((name, i) => {
+    const p = parts[i]!;
+    // The whole name wins when it is a SKU itself (so a SKU ending in "-2" isn't read as photo 2).
+    const exact = bySku.get(p.base.toLowerCase());
+    const hit = exact ?? (p.split ? bySku.get(p.split.sku.toLowerCase()) : undefined);
+    const position = exact ? null : p.split?.position ?? null;
+    if (!hit) return { name, status: "no_match" as const, sku: p.split?.sku ?? p.base };
+    if (hit.status === "archived") return { name, status: "archived" as const, sku: hit.sku, product_id: Number(hit.id), title: hit.title };
+    return { name, status: "ok" as const, sku: hit.sku, product_id: Number(hit.id), title: hit.title, position, existing_photos: Number(hit.photos), listing_status: hit.status };
+  });
+  return { items, max_photos: MAX_PHOTOS };
+});
+
+const PhotoAttachIn = z.object({
+  media_ids: z.array(Int.pipe(z.number().gt(0))).min(1).max(MAX_PHOTOS),
+  mode: z.enum(["add", "replace"]).default("add"),
+});
+
+api.route(
+  "POST",
+  "/api/seller/photos/{product_id:int}/attach",
+  { auth: "seller", body: PhotoAttachIn, rate: "write" },
+  async (ctx) => {
+    const sellerId = ctx.sellerId();
+    const productId = await ownProduct(ctx, sellerId);
+    const status = await ctx.db.scalar<string>("SELECT status FROM products WHERE id = ? FOR UPDATE", [productId]);
+    if (status === "archived") throw conflict("Restore this listing before adding photos.", "archived");
+    const fresh = [...new Set(ctx.body.media_ids)];
+    // Only this seller's own photos that aren't on another listing yet.
+    const own = new Set(
+      (await ctx.db.all("SELECT id FROM media WHERE seller_id = ? AND product_id IS NULL AND id = ANY(?::bigint[])", [sellerId, fresh])).map(
+        (r) => Number(r.id),
+      ),
+    );
+    const usable = fresh.filter((id) => own.has(id));
+    if (!usable.length) throw new ApiError(422, "validation_error", "None of these photos can be used. Upload them again.");
+    const existing = (await ctx.db.all("SELECT id FROM media WHERE product_id = ? ORDER BY position, id", [productId])).map((r) => Number(r.id));
+    const keep = ctx.body.mode === "replace" ? [] : existing;
+    const room = Math.max(0, MAX_PHOTOS - keep.length);
+    const added = usable.slice(0, room);
+    const skipped = usable.length - added.length;
+    if (ctx.body.mode === "replace") await ctx.db.execute("UPDATE media SET product_id = NULL WHERE product_id = ?", [productId]);
+    for (const [position, mediaId] of [...keep, ...added].entries()) {
+      await ctx.db.execute("UPDATE media SET product_id = ?, position = ? WHERE id = ? AND seller_id = ?", [productId, position, mediaId, sellerId]);
+    }
+    // New photos on a live listing go back to review, like any edit of a reviewed field in the editor.
+    let newStatus = status;
+    if (added.length && status === "active") {
+      await setStatus(ctx.db, productId, "pending");
+      await listingSubmittedNotice(ctx.db, productId, true);
+      newStatus = "pending";
+    }
+    await ctx.audit("listing.photos", "product", productId, { added: added.length, mode: ctx.body.mode });
+    return { product_id: productId, added: added.length, skipped, photos: keep.length + added.length, status: newStatus };
+  },
+);
+
 // ---- CSV import -----------------------------------------------------------------------------------------
 
 function csvResponse(name: string, body: string): RawResponse {

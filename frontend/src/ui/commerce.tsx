@@ -190,7 +190,7 @@ export function ProductCard({ product, wished, onWish }: { product: Card; wished
       </Link>
       {onWish && (
         <button type="button" className={`pcard__wish ${wished ? "is-on" : ""}`} onClick={() => { if (!wished) fly(); onWish(product.id, !wished); }} aria-pressed={wished} aria-label={wished ? "Remove from wishlist" : "Save to wishlist"}>
-          <LuHeart fill={wished ? "currentColor" : "none"} />
+          {wished ? <LuHeart fill="currentColor" /> : <HeartPlusIcon />}
           {hearts}
         </button>
       )}
@@ -306,5 +306,16 @@ export function SummaryRows({ rows, total }: { rows: { label: ReactNode; value: 
         <dd>{total.value}</dd>
       </div>
     </dl>
+  );
+}
+
+/** "Save to wishlist" icon: a heart with a plus (same 24px stroke style as the other icons). */
+export function HeartPlusIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M13.5 19.5 12 21l-7-7c-1.5-1.45-3-3.2-3-5.5A5.5 5.5 0 0 1 7.5 3c1.76 0 3 .5 4.5 2 1.5-1.5 2.74-2 4.5-2a5.5 5.5 0 0 1 5.4 6.5" />
+      <path d="M15 15h6" />
+      <path d="M18 12v6" />
+    </svg>
   );
 }

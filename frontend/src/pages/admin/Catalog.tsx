@@ -67,7 +67,7 @@ function Vehicles() {
   if (q.error) return <ErrorState message={q.error.message} onRetry={q.reload} />;
   return (
     <div className="stack">
-      <div className="row row--between"><p className="small muted">Sellers attach parts to these variants. Deactivate rather than delete — existing fitment keeps working.</p><Button variant="primary" icon={LuPlus} onClick={() => setEdit({ kind: "make", name: "", country: "", is_active: true })}>Add make</Button></div>
+      <div className="row row--between row--wrap-sm"><p className="small muted">Sellers attach parts to these variants. Deactivate rather than delete — existing fitment keeps working.</p><Button variant="primary" icon={LuPlus} onClick={() => setEdit({ kind: "make", name: "", country: "", is_active: true })}>Add make</Button></div>
       {!q.data && <Card><SkeletonList rows={6} /></Card>}
       <div className="vehicle-tree">
         {q.data?.map((mk) => (

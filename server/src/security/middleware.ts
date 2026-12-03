@@ -8,14 +8,16 @@ function contentSecurityPolicy(imageOrigin: string | null): string {
   return [
     "default-src 'self'",
     // Razorpay Checkout: its script, and the payment window it opens in a frame (pages/store/Checkout.tsx).
-    "script-src 'self' https://checkout.razorpay.com",
-    "frame-src https://api.razorpay.com https://checkout.razorpay.com",
+    // Google sign-in (lib/google-auth.ts): Firebase Auth loads Google's API script and a helper frame
+    // from the project's auth domain (*.firebaseapp.com), then exchanges tokens with the two auth APIs.
+    "script-src 'self' https://checkout.razorpay.com https://apis.google.com",
+    "frame-src https://api.razorpay.com https://checkout.razorpay.com https://*.firebaseapp.com",
     "style-src 'self'",
     `img-src 'self' data: blob: https://cdn.razorpay.com${imageOrigin ? ` ${imageOrigin}` : ""}`,
     "font-src 'self'",
     // Web push: the Firebase SDK registers the browser with these two Google endpoints (lib/push.ts).
     // Razorpay Checkout talks to its API and logging endpoint.
-    "connect-src 'self' https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com",
+    "connect-src 'self' https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -32,7 +34,8 @@ export function securityHeaders(hsts: boolean, imageOrigin: string | null = null
     res.setHeader("x-frame-options", "DENY");
     res.setHeader("referrer-policy", "strict-origin-when-cross-origin");
     res.setHeader("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(self)");
-    res.setHeader("cross-origin-opener-policy", "same-origin");
+    // allow-popups: the Google sign-in popup must keep its link back to this page.
+    res.setHeader("cross-origin-opener-policy", "same-origin-allow-popups");
     res.setHeader("cross-origin-resource-policy", "same-origin");
     res.setHeader("content-security-policy", CSP);
     if (hsts) res.setHeader("strict-transport-security", "max-age=63072000; includeSubDomains");

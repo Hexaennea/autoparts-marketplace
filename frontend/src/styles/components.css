@@ -130,7 +130,7 @@
 .card__head h2, .card__head h3 { font-size: var(--fs-lg); font-weight: 600; }
 .card__body { padding: var(--s6); }
 .card__foot { padding: var(--s4) var(--s6); border-top: 1px solid var(--rule); background: var(--label-sunk); border-radius: 0 0 var(--r-lg) var(--r-lg); }
-@media (max-width: 640px) { .card--pad { padding: var(--s4); } .card__body { padding: var(--s4); } .card__head { padding: var(--s4); } }
+@media (max-width: 640px) { .card--pad { padding: var(--s4); } .card__body { padding: var(--s4); } .card__head { padding: var(--s4); flex-wrap: wrap; } }
 
 /* ---------- Spec label (part facts + barcode) ---------- */
 .spec-label { background: var(--label); border: 1px solid var(--rule); border-radius: var(--r-lg); overflow: hidden; }
@@ -224,12 +224,41 @@
   .table td .clamp-2 { white-space: normal; min-width: 10rem; }
   .table td .clamp-2 + .cell-sub { white-space: normal; }
 }
+
+/* Seller/admin portals: when a table's own space is too narrow for its columns (phones, tablets,
+   or a laptop with the sidebar open) each row becomes a card instead of scrolling sideways. The
+   first cell (order, part or person) is the card title; every other cell shows its column name,
+   copied onto data-label by ui/stackTables.ts. Wider cards lay the fields out in two columns. */
+.portal .table-wrap { container: table / inline-size; }
+@container table (max-width: 760px) {
+  .portal .table, .portal .table tbody, .portal .table tr { display: block; width: 100%; }
+  .portal .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .portal .table tbody tr { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--rule); }
+  .portal .table tbody tr:last-child { border-bottom: 0; }
+  .portal .table td { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); column-gap: var(--s3); align-items: center; padding: 4px 0; border: 0; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+  .portal .table td > * { grid-column: 2; justify-self: start; }
+  .portal .table td::before { content: attr(data-label); grid-column: 1; grid-row: 1 / span 9; align-self: start; padding-top: 2px; font-size: var(--fs-micro); font-weight: 600; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--ink-3); }
+  .portal .table td:first-child, .portal .table td[data-label=""] { display: block; }
+  .portal .table td:first-child { padding-bottom: var(--s2); }
+  .portal .table td:first-child::before, .portal .table td[data-label=""]::before { content: none; }
+  .portal .table td:empty { display: none; }
+  .portal .table td .clamp-2 { min-width: 0; }
+}
+@container table (min-width: 500px) and (max-width: 760px) {
+  .portal .table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--s6); padding: var(--s4) var(--s5); }
+  .portal .table td:first-child, .portal .table td[data-label=""] { grid-column: 1 / -1; }
+}
+.table .pn, .table-title.pn { white-space: nowrap; }
 .table-title { font-weight: 500; color: var(--ink); }
 .table-title:hover { text-decoration: underline; }
 
 /* ---------- Tabs ---------- */
 .tabs { display: flex; gap: var(--s6); padding: 0 var(--s6); border-bottom: 1px solid var(--rule); overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
+/* Narrow screens: fade the right edge so a tab row that continues off-screen reads as scrollable. */
+@media (max-width: 900px) {
+  .tabs { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); padding-right: var(--s8); }
+}
 .tab { display: inline-flex; align-items: center; gap: 8px; padding: 14px 0; border: 0; background: none; color: var(--ink-3); font-weight: 500; font-size: var(--fs-sm); white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none; transition: color var(--t-fast), border-color var(--t-fast); }
 .tab:hover { color: var(--ink); }
 .tab[aria-selected="true"], .tab.is-active { color: var(--ink); border-bottom-color: var(--ink); }
@@ -325,6 +354,9 @@ a.kpi:hover { background: var(--label-sunk); }
 .kpi--alert .kpi__value { color: var(--warn); }
 .kpi--alert::after { content: ""; position: absolute; top: 26px; right: 24px; width: 7px; height: 7px; border-radius: 50%; background: var(--sticker); }
 @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpi { padding: var(--s4); } }
+/* Landscape tablets / small laptops: the portal sidebar is open, leaving too little room for four
+   large figures such as "₹16,796.38" in a row, so they pair up instead of being cut off. */
+@media (min-width: 1001px) and (max-width: 1320px) { .portal .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Two KPIs share a phone row, so amounts like ₹16,179.50 shrink to fit instead of being clipped. */
 @media (max-width: 480px) { .kpi__value { font-size: clamp(1.25rem, 6.4vw, 2.25rem); } }
 

@@ -14,6 +14,7 @@ import type { Database, Db } from "./db.js";
 import { utcnow } from "./db.js";
 import type { Settings } from "./config.js";
 import type { RateLimiter } from "./security/ratelimit.js";
+import type { GoogleVerifier } from "./security/google.js";
 import { type SessionUser, loadSession } from "./security/sessions.js";
 import { kickOutboxIfDirty } from "./services/notify.js";
 
@@ -67,6 +68,8 @@ export interface AppState {
   settings: Settings;
   database: Database;
   limiter: RateLimiter;
+  /** Verifies Google ID tokens; null when Google sign-in is not configured. */
+  google: GoogleVerifier | null;
 }
 
 export class Ctx<B = any, Q = any> {

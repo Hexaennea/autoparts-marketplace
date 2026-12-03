@@ -264,7 +264,7 @@ export interface Order {
 export interface GarageEntry { id: number; year: number; nickname: string | null; variant: Variant; label: string }
 
 export type { ThemeName, ThemeSettings } from "./theme";
-export interface AppConfig { app_name: string; demo_mode: boolean; payments_test_mode: boolean; max_addresses: number; theme: import("./theme").ThemeSettings }
+export interface AppConfig { app_name: string; demo_mode: boolean; payments_test_mode: boolean; max_addresses: number; google_sign_in?: boolean; theme: import("./theme").ThemeSettings }
 
 export interface AppNotification {
   id: number;

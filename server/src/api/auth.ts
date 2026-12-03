@@ -1,6 +1,8 @@
 // Authentication: session bootstrap, register, login, logout, password change.
 
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { type GoogleIdentity, InvalidGoogleToken } from "../security/google.js";
 import { type Db, MINUTE, addMs, utcnow } from "../db.js";
 import { ApiError, type Ctx, api, badRequest } from "../http.js";
 import { dummyHash, hashPassword, needsRehash, passwordProblems, verifyPassword } from "../security/passwords.js";
@@ -17,6 +19,10 @@ const RegisterIn = z.object({
 const LoginIn = z.object({
   email: z.string().max(254),
   password: z.string().max(256),
+});
+
+const GoogleIn = z.object({
+  id_token: z.string().min(20).max(4096),
 });
 
 const PasswordIn = z.object({
@@ -150,7 +156,63 @@ api.route("POST", "/api/auth/login", { body: LoginIn, rate: "login" }, async (ct
   return { user: await userPayload(ctx.db, row.id), csrf };
 });
 
-api.route("POST", "/api/auth/logout", { auth: "user" }, async (ctx) => {
+// "Continue with Google": signs in, links an existing account with the same (Google-verified)
+// email, or creates a shopper account. See security/google.ts for the token checks.
+api.route("POST", "/api/auth/google", { body: GoogleIn, rate: "login" }, async (ctx) => {
+  const verify = ctx.app.google;
+  if (!verify) throw new ApiError(404, "google_disabled", "Google sign-in isn't available here.");
+  let identity: GoogleIdentity;
+  try {
+    identity = await verify(ctx.body.id_token);
+  } catch (err) {
+    if (err instanceof InvalidGoogleToken) {
+      throw new ApiError(401, "invalid_google_token", "Google sign-in failed. Please try again.");
+    }
+    console.error("google sign-in: verification failed", err);
+    throw new ApiError(503, "google_unavailable", "Couldn't reach Google just now. Please try again.");
+  }
+
+  let row = await ctx.db.one("SELECT id, status, google_uid FROM users WHERE google_uid = ?", [identity.uid]);
+  let linked = false;
+  let created = false;
+  if (!row) {
+    row = await ctx.db.one("SELECT id, status, google_uid FROM users WHERE email = ?", [identity.email]);
+    if (row?.google_uid) {
+      throw new ApiError(409, "google_mismatch", "This email is linked to a different Google account.");
+    }
+    if (row) {
+      await ctx.db.execute("UPDATE users SET google_uid = ?, updated_at = ? WHERE id = ?", [identity.uid, utcnow(), row.id]);
+      linked = true;
+    } else {
+      const now = utcnow();
+      const fallbackName = identity.email.split("@")[0] ?? "";
+      let name = (identity.name ?? fallbackName).trim().slice(0, 80);
+      if (name.length < 2) name = "PartPilot shopper";
+      const id = await ctx.db.insert(
+        `INSERT INTO users (email, password_hash, full_name, role, google_uid, created_at, updated_at)
+         VALUES (?, ?, ?, 'buyer', ?, ?, ?)`,
+        [identity.email, await hashPassword(randomBytes(32).toString("base64url")), name, identity.uid, now, now],
+      );
+      row = { id, status: "active", google_uid: identity.uid };
+      created = true;
+    }
+  }
+  if (row.status !== "active") {
+    throw new ApiError(403, "account_suspended", "This account is suspended. Contact support for help.", { commit: linked });
+  }
+  if (linked) {
+    // Someone could have registered this address with a password before its owner arrived; the
+    // owner has now proved control of the mailbox, so end every other session on the account.
+    await destroyUserSessions(ctx.db, row.id);
+    await ctx.audit("user.google_linked", "user", row.id);
+  }
+  if (ctx.user) await destroySession(ctx.db, ctx.user.sessionId);
+  const csrf = await startSession(ctx, row.id);
+  ctx.status = created ? 201 : 200;
+  return { user: await userPayload(ctx.db, row.id), csrf, created };
+});
+
+api.route("POST", "/api/auth/logout",{ auth: "user" }, async (ctx) => {
   const user = ctx.requireUser();
   await destroySession(ctx.db, user.sessionId);
   ctx.clearCookies.push(ctx.settings.sessionCookie);

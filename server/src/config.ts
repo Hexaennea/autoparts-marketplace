@@ -50,6 +50,9 @@ export interface Settings {
   freeShippingThresholdPaise: number;
   returnWindowDays: number;
 
+  /** Firebase project whose Google sign-ins are accepted (FIREBASE_PROJECT_ID); null = off. */
+  googleProjectId: string | null;
+
   demoMode: boolean;
   paymentsTestMode: boolean;
 }
@@ -171,6 +174,8 @@ export function loadSettings(overrides: Partial<Settings> = {}): Settings {
     shippingFeePaise: 7900,
     freeShippingThresholdPaise: 99900,
     returnWindowDays: 7,
+
+    googleProjectId: process.env.FIREBASE_PROJECT_ID?.trim() || null,
 
     demoMode: bool(process.env.PARTPILOT_DEMO_MODE, env !== "production"),
     paymentsTestMode: bool(process.env.PARTPILOT_PAYMENTS_TEST_MODE, env !== "production"),

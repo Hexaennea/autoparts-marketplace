@@ -198,6 +198,49 @@ test("listing validation", () =>
     assert.match(six.body.error.fields.image_ids, /5 photos at most/);
   }));
 
+test("bulk photos: file names map to the seller's own SKUs; attach adds, replaces and caps at 5", () =>
+  withEnv(async (env) => {
+    const seller = await env.client(SELLER_A);
+    const mine = await env.db.one(
+      "SELECT p.id, p.sku, p.status FROM products p JOIN sellers s ON s.id = p.seller_id JOIN users u ON u.id = s.user_id WHERE u.email = ? AND p.status = 'active' ORDER BY p.id LIMIT 1",
+      [SELLER_A[0]],
+    );
+    const others = await env.db.one(
+      "SELECT p.sku FROM products p JOIN sellers s ON s.id = p.seller_id JOIN users u ON u.id = s.user_id WHERE u.email <> ? ORDER BY p.id LIMIT 1",
+      [SELLER_A[0]],
+    );
+    const sku = String(mine!.sku);
+    const m = await seller.post("/api/seller/photos/match", {
+      names: [`${sku.toLowerCase()}-2.JPG`, `${sku}.png`, "NOPE-123-1.jpg", `${others!.sku}-1.jpg`],
+    });
+    assert.equal(m.status, 200, m.text);
+    const [a, b, c, d] = m.body.data.items;
+    assert.equal(a.status, "ok"); assert.equal(a.product_id, Number(mine!.id)); assert.equal(a.position, 2, "case-insensitive, photo 2");
+    assert.equal(b.status, "ok"); assert.equal(b.position, null, "no number: next free spot");
+    assert.equal(c.status, "no_match");
+    assert.equal(d.status, "no_match", "another seller's SKU never matches");
+
+    // Replace with 2 new photos, then add 4 more: only 3 fit (5 max).
+    const up = async () => (await upload(seller, await pngBytes())).body.data.id as number;
+    const two = [await up(), await up()];
+    const rep = await seller.post(`/api/seller/photos/${mine!.id}/attach`, { media_ids: two, mode: "replace" });
+    assert.equal(rep.status, 200, rep.text);
+    assert.equal(rep.body.data.photos, 2);
+    assert.equal(rep.body.data.status, "pending", "new photos on a live listing go back to review");
+    const ordered = (await env.db.all("SELECT id FROM media WHERE product_id = ? ORDER BY position", [mine!.id])).map((r) => Number(r.id));
+    assert.deepEqual(ordered, two, "photo order kept, first is main");
+
+    const four = [await up(), await up(), await up(), await up()];
+    const add = await seller.post(`/api/seller/photos/${mine!.id}/attach`, { media_ids: four, mode: "add" });
+    assert.equal(add.body.data.added, 3);
+    assert.equal(add.body.data.skipped, 1);
+    assert.equal(add.body.data.photos, 5);
+
+    // Someone else's listing, or someone else's photo, is refused.
+    const otherProduct = await env.db.scalar("SELECT id FROM products WHERE sku = ?", [others!.sku]);
+    assert.equal((await seller.post(`/api/seller/photos/${otherProduct}/attach`, { media_ids: [four[3]!] })).status, 404);
+  }));
+
 test("image upload sanitises", () =>
   withEnv(async (env) => {
     const seller = await newSeller(await env.client());

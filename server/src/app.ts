@@ -7,6 +7,7 @@ import { type Settings, isProduction, loadSettings } from "./config.js";
 import { Database } from "./db.js";
 import { type AppState, api, errorBody } from "./http.js";
 import { cookies, requestContext, securityHeaders } from "./security/middleware.js";
+import { firebaseVerifier } from "./security/google.js";
 import { RateLimiter } from "./security/ratelimit.js";
 import { sweep } from "./jobs.js";
 import { DEFAULT_THEME, getTheme } from "./services/theme.js";
@@ -26,7 +27,9 @@ export async function createApp(settings: Settings = loadSettings(), database?: 
   await db.migrate();
   configureStorage(settings);
   fs.mkdirSync(settings.uploadDir, { recursive: true });
-  const state: AppState = { settings, database: db, limiter: new RateLimiter(settings.rateLimitEnabled) };
+  const state: AppState = { settings, database: db, limiter: new RateLimiter(settings.rateLimitEnabled),
+    google: settings.googleProjectId ? firebaseVerifier(settings.googleProjectId) : null,
+  };
 
   const app = express();
   app.disable("x-powered-by");
@@ -50,6 +53,7 @@ export async function createApp(settings: Settings = loadSettings(), database?: 
         demo_mode: settings.demoMode,
         payments_test_mode: settings.paymentsTestMode,
         max_addresses: settings.maxAddresses,
+        google_sign_in: state.google !== null,
         theme,
       },
     });

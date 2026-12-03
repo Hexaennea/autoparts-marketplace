@@ -125,6 +125,13 @@ $envVars = @(
   "PARTPILOT_MEDIA_BUCKET=$bucket"
 )
 if ($secretNames -contains "pp-razorpay-key-secret") { $envVars += "RAZORPAY_KEY_ID=$rzpKeyId" }
+# "Continue with Google": the Firebase project id is public (plain setting). Unset = button hidden.
+$firebaseProject = $cfg["FIREBASE_PROJECT_ID"]
+if ($firebaseProject) {
+  $envVars += "FIREBASE_PROJECT_ID=$firebaseProject"
+} else {
+  Write-Host "  FIREBASE_PROJECT_ID not set: Google sign-in will be off on the test site" -ForegroundColor Yellow
+}
 $envVars = $envVars -join ","
 $secrets = "DATABASE_URL=pp-database-url:latest,SUPABASE_SECRET_KEY=pp-supabase-secret-key:latest,PARTPILOT_SECRET_KEY=pp-session-secret:latest"
 if ($secretNames -contains "pp-fcm-service-account") { $secrets += ",FCM_SERVICE_ACCOUNT=pp-fcm-service-account:latest" }

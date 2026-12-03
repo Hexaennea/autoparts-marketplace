@@ -10,8 +10,10 @@ import "./styles/components.css";
 import "./styles/store.css";
 import { PushBridge } from "./ui/notifications";
 import "./styles/portal.css";
+import { stackTablesOnPhones } from "./ui/stackTables";
 
 restoreTheme();
+stackTablesOnPhones();
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(

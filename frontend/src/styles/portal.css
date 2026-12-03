@@ -118,6 +118,11 @@
 .spec-rows__row { display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 8px; }
 .import-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
 @media (max-width: 900px) { .import-steps { grid-template-columns: 1fr; } }
+/* Bulk photos (Import.tsx): a wide drop area instead of the square photo tile. */
+.dropzone--wide { aspect-ratio: auto; width: 100%; padding: var(--s8) var(--s4); font-size: var(--fs-sm); }
+.dropzone--wide svg { width: 28px; height: 28px; }
+.dropzone:disabled { cursor: progress; opacity: 0.7; }
+.import-steps + * , .import-steps ~ .card { margin-top: var(--s5); }
 .packing-slip { max-width: 760px; }
 .vehicle-tree { display: flex; flex-direction: column; gap: var(--s3); }
 .tree-make > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--s3); padding: 14px var(--s4); font-weight: 600; }

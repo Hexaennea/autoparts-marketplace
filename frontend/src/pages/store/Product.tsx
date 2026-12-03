@@ -1,20 +1,37 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { LuChevronRight, LuCircleCheck, LuHeart, LuRotateCcw, LuShieldCheck, LuShoppingCart, LuStar, LuStore, LuTruck, LuZap } from "react-icons/lu";
+import { LuChevronRight, LuCircleCheck, LuHeart, LuRotateCcw, LuSend, LuShieldCheck, LuShoppingCart, LuStar, LuStore, LuTruck, LuZap } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { date, gstPercent, percentOff, rupees, warranty } from "../../lib/format";
 import { invalidate, useQuery } from "../../lib/query";
 import { Link, useRouter, useSearchParams } from "../../lib/router";
 import type { Paged, ProductDetail, Review } from "../../lib/types";
 import { useCart, useConfig, useToast, useVehicle } from "../../state/app";
-import { FALLBACK_ART, FitStamp, PartNumber, Price, ProductGrid, SpecLabel, Stars, useHeartFly } from "../../ui/commerce";
+import { FALLBACK_ART, FitStamp, HeartPlusIcon, PartNumber, Price, ProductGrid, SpecLabel, Stars, useHeartFly } from "../../ui/commerce";
 import { Badge, Button, ErrorState, Field, Quantity, Skeleton } from "../../ui/core";
 import { MyCarDialog } from "../../ui/vehicle";
 import { NotFound } from "./NotFound";
 import { useWishlist } from "./wishlist";
 
-function Gallery({ product }: { product: ProductDetail }) {
+/** Share this part: the phone's share sheet where there is one (WhatsApp etc.), else copy the link. */
+async function shareProduct(product: ProductDetail, toast: (m: string, kind?: "bad") => void) {
+  const url = window.location.origin + window.location.pathname;
+  const text = `${product.brand.name} ${product.title} (${product.part_number})`;
+  if (navigator.share) {
+    try { await navigator.share({ title: product.title, text, url }); } catch { /* closed the share sheet */ }
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("Link copied. Paste it anywhere to share this part.");
+  } catch {
+    toast("Couldn't copy the link. Copy it from the address bar.", "bad");
+  }
+}
+
+function Gallery({ product, wished, onWish, hearts }: { product: ProductDetail; wished: boolean; onWish: () => void; hearts: ReactNode }) {
   const [index, setIndex] = useState(0);
+  const toast = useToast();
   const images = product.images.length ? product.images : [{ id: 0, url: FALLBACK_ART, thumb: FALLBACK_ART, width: 800, height: 800 }];
   const current = images[Math.min(index, images.length - 1)]!;
   return (
@@ -22,6 +39,15 @@ function Gallery({ product }: { product: ProductDetail }) {
       <div className="gallery__main">
         <img src={current.url} alt={product.title} width={800} height={800} />
         {product.brand.is_oem && <span className="pcard__oem">Genuine</span>}
+        <div className="gallery__actions">
+          <button type="button" className={`photo-action ${wished ? "is-on" : ""}`} onClick={onWish} aria-pressed={wished} aria-label={wished ? "Remove from wishlist" : "Save to wishlist"} title={wished ? "Saved to wishlist" : "Save to wishlist"}>
+            {wished ? <LuHeart fill="currentColor" /> : <HeartPlusIcon />}
+            {hearts}
+          </button>
+          <button type="button" className="photo-action" onClick={() => void shareProduct(product, toast)} aria-label="Share this part" title="Share">
+            <LuSend />
+          </button>
+        </div>
       </div>
       {images.length > 1 && (
         <div className="gallery__thumbs" role="tablist" aria-label="Photos">
@@ -249,7 +275,12 @@ export function ProductPage({ id }: { id: number }) {
       {p.status !== "active" && <div className="alert alert--warn" role="status"><p>This listing is <strong>{p.status}</strong> and isn't visible to shoppers yet.</p></div>}
 
       <div className="pdp__top">
-        <Gallery product={p} />
+        <Gallery
+          product={p}
+          wished={wish.ids.has(p.id)}
+          onWish={() => { const on = !wish.ids.has(p.id); if (on) heart.fly(); void wish.toggle(p.id, on); }}
+          hearts={heart.hearts}
+        />
         <div className="pdp__info">
           <div className="row row--wrap">
             <Link to={`/search?brand=${p.brand.slug}`} className="micro pdp__brand">{p.brand.name}</Link>
@@ -284,10 +315,6 @@ export function ProductPage({ id }: { id: number }) {
                 <Quantity value={qty} max={Math.max(1, Math.min(20, p.stock))} onChange={(n) => setQty(Math.max(1, n))} />
                 <Button variant="primary" icon={LuShoppingCart} disabled={!p.in_stock} busy={busy === "add"} onClick={() => void buy(false)}>Add to cart</Button>
                 <Button variant="ink" icon={LuZap} disabled={!p.in_stock} busy={busy === "buy"} onClick={() => void buy(true)}>Buy now</Button>
-                <span className={`heart-anchor ${wish.ids.has(p.id) ? "is-on" : ""}`}>
-                  <Button variant="ghost" icon={LuHeart} aria-label={wish.ids.has(p.id) ? "Remove from wishlist" : "Save to wishlist"} onClick={() => { const on = !wish.ids.has(p.id); if (on) heart.fly(); void wish.toggle(p.id, on); }} />
-                  {heart.hearts}
-                </span>
               </div>
             </div>
             <ul className="buybox__facts">

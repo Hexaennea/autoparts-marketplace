@@ -1,7 +1,10 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { FcGoogle } from "react-icons/fc";
 import { LuEye, LuEyeOff } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
+import { GoogleSignInCancelled, signInWithGoogle } from "../../lib/google-auth";
+import { isNativeApp } from "../../lib/push";
 import { invalidate } from "../../lib/query";
 import { Link, Redirect, useRouter, useSearchParams } from "../../lib/router";
 import type { Session } from "../../lib/types";
@@ -45,6 +48,33 @@ function AuthShell({ title, children, aside }: { title: string; children: ReactN
   );
 }
 
+/** "Continue with Google" plus an "or" divider. Hidden when the server has it off, and in the
+ *  Android/iOS app, where Google refuses sign-in popups inside an embedded web view. */
+function GoogleSignIn({ onDone, onError }: { onDone: (session: Session) => void; onError: (message: string | null) => void }) {
+  const { google_sign_in } = useConfig();
+  const [busy, setBusy] = useState(false);
+  if (!google_sign_in || isNativeApp()) return null;
+  const start = async () => {
+    setBusy(true);
+    onError(null);
+    try {
+      const session = await signInWithGoogle();
+      invalidate("/api/");
+      onDone(session);
+    } catch (err) {
+      if (err instanceof GoogleSignInCancelled) return;
+      // Server errors come back as ApiError; popup problems are plain Errors with a message for people.
+      onError(err instanceof ApiError || !(err instanceof Error) ? errorMessage(err) : err.message);
+    } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <div className="auth__or" role="separator"><span>or</span></div>
+      <Button size="lg" block icon={FcGoogle} busy={busy} onClick={() => void start()}>Continue with Google</Button>
+    </>
+  );
+}
+
 function DemoAccounts({ fill }: { fill: (email: string, password: string) => void }) {
   const { demo_mode } = useConfig();
   if (!demo_mode) return null;
@@ -74,14 +104,18 @@ export function LoginPage() {
   const next = safeNext(params.get("next"));
   if (user) return <Redirect to={next === "/" ? (user.role === "admin" ? "/admin" : user.role === "seller" ? "/seller" : "/") : next} />;
 
+  const finish = (session: Session) => {
+    setSession(session);
+    navigate(next === "/" ? (session.user?.role === "admin" ? "/admin" : session.user?.role === "seller" ? "/seller" : "/") : next, { replace: true });
+  };
+
   const submit = async () => {
     setBusy(true);
     setError(null);
     try {
       const session = await api.post<Session>("/api/auth/login", { email, password });
       invalidate("/api/");
-      setSession(session);
-      navigate(next === "/" ? (session.user?.role === "admin" ? "/admin" : session.user?.role === "seller" ? "/seller" : "/") : next, { replace: true });
+      finish(session);
     } catch (err) {
       setError(errorMessage(err));
     } finally { setBusy(false); }
@@ -98,6 +132,7 @@ export function LoginPage() {
         <Field label="Password">{(p) => <PasswordInput {...p} value={password} onChange={setPassword} autoComplete="current-password" />}</Field>
         <Button type="submit" variant="primary" size="lg" block busy={busy}>Sign in</Button>
       </form>
+      <GoogleSignIn onDone={finish} onError={setError} />
       <p className="small">New to PartPilot? <Link to={`/register${params.get("next") ? `?next=${encodeURIComponent(next)}` : ""}`}>Create an account</Link></p>
       <DemoAccounts fill={(e, p) => { setEmail(e); setPassword(p); }} />
     </AuthShell>
@@ -140,6 +175,7 @@ export function RegisterPage() {
         </Field>
         <Button type="submit" variant="primary" size="lg" block busy={busy}>Create account</Button>
       </form>
+      <GoogleSignIn onDone={(session) => { setSession(session); navigate(next, { replace: true }); }} onError={setError} />
       <p className="small">Already have an account? <Link to="/login">Sign in</Link></p>
     </AuthShell>
   );

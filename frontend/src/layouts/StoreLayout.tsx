@@ -181,6 +181,9 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   const { count } = useCart();
   const [carOpen, setCarOpen] = useState(false);
   const categories = useQuery<Category[]>("/api/categories");
+  const { pathname, search } = useRouter();
+  // The category being browsed, so the menu can mark it as selected (distinct from hover).
+  const activeCategory = pathname === "/search" ? new URLSearchParams(search).get("category") : null;
 
   return (
     <>
@@ -207,10 +210,13 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         <nav className="catnav" aria-label="Categories">
           <div className="container catnav__row">
             {!categories.data && [72, 56, 64, 140, 150, 82, 66, 60, 110, 92].map((w, i) => <Skeleton key={i} onDark width={w} height={12} style={{ flex: "none" }} />)}
-            {categories.data?.map((c) => (
-              <Link key={c.id} to={`/search?category=${c.slug}`} className="catnav__link">{c.name}</Link>
-            ))}
-            <Link to="/sell" className="catnav__link catnav__sell">Sell on PartPilot</Link>
+            {categories.data?.map((c) => {
+              const active = c.slug === activeCategory;
+              return (
+                <Link key={c.id} to={`/search?category=${c.slug}`} className={`catnav__link${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined} data-label={c.name}>{c.name}</Link>
+              );
+            })}
+            <Link to="/sell" className={`catnav__link catnav__sell${pathname === "/sell" ? " is-active" : ""}`} aria-current={pathname === "/sell" ? "page" : undefined} data-label="Sell on PartPilot">Sell on PartPilot</Link>
           </div>
         </nav>
       </header>
