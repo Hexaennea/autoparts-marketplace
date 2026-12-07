@@ -64,6 +64,8 @@ export interface Category {
   icon: string;
   position: number;
   is_active: boolean;
+  /** Picture uploaded by an admin for the home page tile; null = the built-in drawing. */
+  image: string | null;
   product_count: number;
   total_count: number;
   children: Category[];

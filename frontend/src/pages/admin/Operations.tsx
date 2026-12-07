@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { LuCircleCheck, LuDownload, LuExternalLink, LuWallet } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
-import { date, dateTime, paiseToInput, parseRupees, percentOff, relative, rupees, warranty, rupeesRounded } from "../../lib/format";
+import { date, dateTime, matchesSearch, paiseToInput, parseRupees, percentOff, relative, rupees, warranty, rupeesRounded } from "../../lib/format";
 import { invalidate, useQuery } from "../../lib/query";
 import { Link } from "../../lib/router";
 import type { Order, Paged, Variant } from "../../lib/types";
 import { useToast } from "../../state/app";
 import { FALLBACK_ART, StatusBadge, SummaryRows, TrackingRoute } from "../../ui/commerce";
-import { Alert, Badge, Button, Card, Dialog, ErrorState, Field, PageHeader, Pagination, SkeletonDetail, SkeletonForm, SkeletonTable, Tabs } from "../../ui/core";
+import { Alert, Badge, Button, Card, Dialog, ErrorState, Field, FilterBox, NoMatches, PageHeader, Pagination, SkeletonDetail, SkeletonForm, SkeletonTable, Tabs } from "../../ui/core";
 import { RefreshButton } from "../../ui/refresh";
 import { SearchBar, useSearchText } from "./People";
 
@@ -255,18 +255,23 @@ export function PayoutsAdminPage() {
     try { const r = await api.post<{ reference: string; net_paise: number }>("/api/admin/payouts", { seller_id: sellerId }); toast(`Payout ${r.reference} created for ${rupees(r.net_paise)}.`); q.reload(); }
     catch (err) { toast(errorMessage(err), "bad"); } finally { setBusy(null); }
   };
+  const [find, setFind] = useState("");
   const d = q.data;
+  const sellers = d?.sellers.filter((s) => matchesSearch(find, s.display_name, s.bank_ifsc, s.bank_account_last4));
+  const history = d?.history.filter((p) => matchesSearch(find, p.reference, p.seller));
   return (
     <>
       <PageHeader title="Payouts" subtitle="Settle delivered orders that are past the return window. Each settlement records commission and TCS for GSTR-8." />
       <div className="stack-lg">
+        <FilterBox value={find} onChange={setFind} placeholder="Search seller, IFSC or payout reference" />
         <Card title="Due to sellers">
           {!d && <SkeletonTable rows={3} cols={6} />}
           {d && d.sellers.length === 0 && <p className="card__body muted">Nothing is due right now.</p>}
-          {d && d.sellers.length > 0 && (
+          {d && d.sellers.length > 0 && sellers?.length === 0 && <NoMatches query={find} />}
+          {sellers && sellers.length > 0 && (
             <div className="table-wrap"><table className="table">
               <thead><tr><th>Seller</th><th>Bank</th><th className="right">Orders ready</th><th className="right">Ready to pay</th><th className="right">In return window</th><th /></tr></thead>
-              <tbody>{d.sellers.map((s) => (
+              <tbody>{sellers.map((s) => (
                 <tr key={s.id}><td><Link to={`/admin/sellers/${s.id}`} className="table-title">{s.display_name}</Link></td><td className="pn">••••{s.bank_account_last4} · {s.bank_ifsc}</td><td className="right">{s.eligible_count}</td><td className="right strong">{rupees(s.eligible_paise)}</td><td className="right muted">{rupees(s.holding_paise)}</td>
                   <td>{s.eligible_paise > 0 && <Button size="sm" variant="primary" icon={LuWallet} busy={busy === s.id} onClick={() => void settle(s.id)}>Settle</Button>}</td></tr>
               ))}</tbody>
@@ -276,10 +281,11 @@ export function PayoutsAdminPage() {
         <Card title="Settlement history">
           {!d && <SkeletonTable rows={3} cols={8} />}
           {d && d.history.length === 0 && <p className="card__body muted">No settlements yet.</p>}
-          {d && d.history.length > 0 && (
+          {d && d.history.length > 0 && history?.length === 0 && <NoMatches query={find} />}
+          {history && history.length > 0 && (
             <div className="table-wrap"><table className="table">
               <thead><tr><th>Reference</th><th>Seller</th><th>Date</th><th className="right">Orders</th><th className="right">Gross</th><th className="right">Commission</th><th className="right">TCS</th><th className="right">Net paid</th></tr></thead>
-              <tbody>{d.history.map((p) => <tr key={p.id}><td className="pn strong">{p.reference}</td><td>{p.seller}</td><td>{date(p.created_at)}</td><td className="right">{p.fulfilment_count}</td><td className="right">{rupees(p.gross_paise)}</td><td className="right">{rupees(p.commission_paise)}</td><td className="right">{rupees(p.tcs_paise)}</td><td className="right strong">{rupees(p.net_paise)}</td></tr>)}</tbody>
+              <tbody>{history.map((p) => <tr key={p.id}><td className="pn strong">{p.reference}</td><td>{p.seller}</td><td>{date(p.created_at)}</td><td className="right">{p.fulfilment_count}</td><td className="right">{rupees(p.gross_paise)}</td><td className="right">{rupees(p.commission_paise)}</td><td className="right">{rupees(p.tcs_paise)}</td><td className="right strong">{rupees(p.net_paise)}</td></tr>)}</tbody>
             </table></div>
           )}
         </Card>

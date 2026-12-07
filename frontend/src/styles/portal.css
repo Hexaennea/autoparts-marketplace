@@ -261,3 +261,20 @@
 .boxed { border: 1px solid var(--rule); border-radius: var(--r); }
 .events--pad { padding: var(--s2) var(--s5); }
 .select.select--compact { width: auto; height: 36px; }
+
+/* Category picture (Admin -> Vehicles & catalogue -> Categories) */
+.catpic { display: flex; flex-direction: column; gap: var(--s2); padding-top: var(--s4); border-top: 1px solid var(--rule); }
+.catpic__label { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+.catpic__row { display: flex; gap: var(--s4); align-items: flex-start; }
+.catpic__img { width: 128px; aspect-ratio: 4 / 3; flex: none; object-fit: contain; background: var(--art-ground); border: 1px solid var(--rule); border-radius: var(--r); padding: 6px; }
+.catpic__side { --gap: 10px; min-width: 0; }
+.catpic__title { display: flex; align-items: center; gap: var(--s3); }
+.catpic__mini { width: 40px; height: 30px; flex: none; object-fit: contain; background: var(--art-ground); border-radius: var(--r-xs); padding: 2px; }
+@media (max-width: 480px) { .catpic__row { flex-direction: column; } }
+
+/* Search box above a list that is already on the page */
+.filter-box { width: 100%; max-width: 380px; }
+.filter-box .input { height: 40px; background: var(--label); }
+.list-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.list-tools > p { flex: 1 1 260px; margin: 0; }
+@media (max-width: 768px) { .filter-box { max-width: none; } }

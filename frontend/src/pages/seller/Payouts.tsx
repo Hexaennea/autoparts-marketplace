@@ -1,6 +1,7 @@
-import { date, rupees } from "../../lib/format";
+import { useState } from "react";
+import { date, matchesSearch, rupees } from "../../lib/format";
 import { useQuery } from "../../lib/query";
-import { Card, ErrorState, PageHeader, SkeletonKpis, SkeletonTable } from "../../ui/core";
+import { Card, ErrorState, FilterBox, NoMatches, PageHeader, SkeletonKpis, SkeletonTable } from "../../ui/core";
 
 interface Line { id: number; number: string; items_paise: number; shipping_paise: number; commission_paise: number; tcs_paise: number; net_paise: number; delivered_at: string }
 interface Payouts {
@@ -9,8 +10,10 @@ interface Payouts {
   history: { id: number; reference: string; gross_paise: number; commission_paise: number; tcs_paise: number; net_paise: number; fulfilment_count: number; created_at: string }[];
 }
 
-function Lines({ lines, empty }: { lines: Line[]; empty: string }) {
+function Lines({ lines, empty, find }: { lines: Line[]; empty: string; find: string }) {
   if (!lines.length) return <p className="card__body muted">{empty}</p>;
+  lines = lines.filter((l) => matchesSearch(find, l.number));
+  if (!lines.length) return <NoMatches query={find} />;
   return (
     <div className="table-wrap">
       <table className="table">
@@ -25,7 +28,9 @@ function Lines({ lines, empty }: { lines: Line[]; empty: string }) {
 
 export function PayoutsPage() {
   const q = useQuery<Payouts>("/api/seller/payouts");
+  const [find, setFind] = useState("");
   const d = q.data;
+  const history = d?.history.filter((p) => matchesSearch(find, p.reference));
   if (q.error) return <ErrorState message={q.error.message} onRetry={q.reload} />;
   return (
     <>
@@ -39,15 +44,17 @@ export function PayoutsPage() {
         </div>
       )}
       <div className="stack-lg mt-5">
-        <Card title="Ready for the next payout">{d ? <Lines lines={d.eligible} empty="Nothing is past the return window yet." /> : <SkeletonTable rows={3} cols={6} />}</Card>
-        <Card title="Waiting out the return window">{d ? <Lines lines={d.holding} empty="No delivered orders are inside the return window." /> : <SkeletonTable rows={3} cols={6} />}</Card>
+        <FilterBox value={find} onChange={setFind} placeholder="Search order number or payout reference" />
+        <Card title="Ready for the next payout">{d ? <Lines lines={d.eligible} find={find} empty="Nothing is past the return window yet." /> : <SkeletonTable rows={3} cols={6} />}</Card>
+        <Card title="Waiting out the return window">{d ? <Lines lines={d.holding} find={find} empty="No delivered orders are inside the return window." /> : <SkeletonTable rows={3} cols={6} />}</Card>
         <Card title="Settlements">
           {!d && <SkeletonTable rows={3} cols={7} />}
           {d && d.history.length === 0 && <p className="card__body muted">Your settlements will be listed here with their bank reference.</p>}
-          {d && d.history.length > 0 && (
+          {d && d.history.length > 0 && history?.length === 0 && <NoMatches query={find} />}
+          {history && history.length > 0 && (
             <div className="table-wrap"><table className="table">
               <thead><tr><th>Reference</th><th>Date</th><th className="right">Orders</th><th className="right">Gross</th><th className="right">Commission</th><th className="right">TCS</th><th className="right">Paid</th></tr></thead>
-              <tbody>{d.history.map((p) => <tr key={p.id}><td className="pn strong">{p.reference}</td><td>{date(p.created_at)}</td><td className="right">{p.fulfilment_count}</td><td className="right">{rupees(p.gross_paise)}</td><td className="right">− {rupees(p.commission_paise)}</td><td className="right">− {rupees(p.tcs_paise)}</td><td className="right strong">{rupees(p.net_paise)}</td></tr>)}</tbody>
+              <tbody>{history.map((p) => <tr key={p.id}><td className="pn strong">{p.reference}</td><td>{date(p.created_at)}</td><td className="right">{p.fulfilment_count}</td><td className="right">{rupees(p.gross_paise)}</td><td className="right">− {rupees(p.commission_paise)}</td><td className="right">− {rupees(p.tcs_paise)}</td><td className="right strong">{rupees(p.net_paise)}</td></tr>)}</tbody>
             </table></div>
           )}
         </Card>

@@ -1,11 +1,13 @@
-import { useState } from "react";
-import { LuPencil, LuPlus } from "react-icons/lu";
+import { useRef, useState } from "react";
+import { LuImageUp, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { invalidate, useQuery } from "../../lib/query";
 import { useSearchParams } from "../../lib/router";
 import type { Brand, Category, Variant } from "../../lib/types";
 import { useToast } from "../../state/app";
-import { Badge, Button, Card, Dialog, ErrorState, Field, PageHeader, SkeletonList, SkeletonTable, Tabs } from "../../ui/core";
+import { CATEGORY_ART, FALLBACK_ART } from "../../ui/commerce";
+import { matchesSearch } from "../../lib/format";
+import { Badge, Button, Card, Dialog, ErrorState, Field, FilterBox, NoMatches, PageHeader, SkeletonList, SkeletonTable, Tabs } from "../../ui/core";
 
 interface MakeNode { id: number; name: string; slug: string; country: string | null; is_active: boolean; models: { id: number; make_id: number; name: string; body_type: string; is_active: boolean; variants: Variant[] }[] }
 
@@ -28,6 +30,19 @@ function Vehicles() {
   const [edit, setEdit] = useState<Editing | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [find, setFind] = useState("");
+  // Search: a matching make shows all its models, a matching model all its variants; otherwise
+  // only the variants that match (by name, code, generation, engine or fuel) are kept.
+  const tree = q.data?.flatMap((mk) => {
+    if (matchesSearch(find, mk.name)) return [mk];
+    const models = mk.models.flatMap((mo) => {
+      if (matchesSearch(find, mk.name, mo.name)) return [mo];
+      const variants = mo.variants.filter((v) => matchesSearch(find, mk.name, mo.name, v.name, v.code, v.generation, v.engine_code, v.fuel_label, v.transmission_label));
+      return variants.length ? [{ ...mo, variants }] : [];
+    });
+    return models.length ? [{ ...mk, models }] : [];
+  });
+  const searching = find.trim() !== "";
 
   const save = async () => {
     if (!edit) return;
@@ -68,10 +83,12 @@ function Vehicles() {
   return (
     <div className="stack">
       <div className="row row--between row--wrap-sm"><p className="small muted">Sellers attach parts to these variants. Deactivate rather than delete — existing fitment keeps working.</p><Button variant="primary" icon={LuPlus} onClick={() => setEdit({ kind: "make", name: "", country: "", is_active: true })}>Add make</Button></div>
+      <FilterBox value={find} onChange={setFind} placeholder="Search make, model, variant or engine code" />
       {!q.data && <Card><SkeletonList rows={6} /></Card>}
+      {tree && tree.length === 0 && <Card><NoMatches query={find} /></Card>}
       <div className="vehicle-tree">
-        {q.data?.map((mk) => (
-          <details key={mk.id} className="card tree-make">
+        {tree?.map((mk) => (
+          <details key={mk.id} className="card tree-make" open={searching ? true : undefined}>
             <summary>
               <span className="grow">{mk.name} <span className="small muted">· {mk.models.length} models · {mk.models.reduce((s, m) => s + m.variants.length, 0)} variants</span></span>
               {!mk.is_active && <Badge>Inactive</Badge>}
@@ -130,10 +147,49 @@ function Vehicles() {
   );
 }
 
+/**
+ * Home page tile picture for a top-level category: shows the uploaded picture (or the built-in
+ * drawing), with Upload / Remove. Saves straight away, separately from the form's Save button.
+ */
+function CategoryPicture({ id, slug, image, onChange }: { id: number; slug: string; image: string | null; onChange: (image: string | null) => void }) {
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
+  const done = (next: string | null, message: string) => { invalidate("/api/categories"); invalidate("/api/home"); onChange(next); toast(message); };
+  const upload = async (file: File) => {
+    setBusy("upload");
+    try {
+      const r = await api.upload<{ image: string }>(`/api/admin/categories/${id}/image`, file);
+      done(r.image, "Picture updated.");
+    } catch (err) { toast(errorMessage(err), "bad"); } finally { setBusy(null); if (input.current) input.current.value = ""; }
+  };
+  const remove = async () => {
+    setBusy("remove");
+    try { await api.del(`/api/admin/categories/${id}/image`); done(null, "Picture removed. The built-in drawing is back."); }
+    catch (err) { toast(errorMessage(err), "bad"); } finally { setBusy(null); }
+  };
+  return (
+    <div className="catpic">
+      <span className="catpic__label">Home page picture</span>
+      <div className="catpic__row">
+        <img className="catpic__img" src={image ?? CATEGORY_ART[slug] ?? FALLBACK_ART} alt="" />
+        <div className="stack catpic__side">
+          <span className="small muted">{image ? "Your picture." : "Built-in drawing."} JPEG, PNG or WebP, at least 300 × 300 pixels. A 4:3 picture fits the tile best.</span>
+          <div className="row" style={{ "--gap": "8px" }}>
+            <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
+            <Button size="sm" icon={LuImageUp} busy={busy === "upload"} disabled={busy !== null} onClick={() => input.current?.click()}>{image ? "Change picture" : "Upload picture"}</Button>
+            {image && <Button size="sm" variant="ghost" icon={LuTrash2} busy={busy === "remove"} disabled={busy !== null} onClick={() => void remove()}>Remove</Button>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Categories() {
   const q = useQuery<Category[]>("/api/admin/categories");
   const toast = useToast();
-  const [edit, setEdit] = useState<{ id?: number; name: string; parent_id: string; position: string; is_active: boolean; icon: string } | null>(null);
+  const [edit, setEdit] = useState<{ id?: number; name: string; parent_id: string; position: string; is_active: boolean; icon: string; slug: string; image: string | null } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = async () => {
     if (!edit) return;
@@ -142,14 +198,23 @@ function Categories() {
     try { await (edit.id ? api.patch(`/api/admin/categories/${edit.id}`, body) : api.post("/api/admin/categories", body)); invalidate("/api/categories"); q.reload(); toast("Saved."); setEdit(null); }
     catch (err) { if (err instanceof ApiError) setErrors(err.fields); toast(errorMessage(err), "bad"); }
   };
-  const open = (c?: Category, parent?: number) => setEdit({ id: c?.id, name: c?.name ?? "", parent_id: String(c?.parent_id ?? parent ?? ""), position: String(c?.position ?? 0), is_active: c?.is_active ?? true, icon: c?.icon ?? "box" });
+  const [find, setFind] = useState("");
+  // A matching group shows all its types; otherwise only the types that match.
+  const groups = q.data?.flatMap((c) => {
+    if (matchesSearch(find, c.name)) return [c];
+    const children = c.children.filter((ch) => matchesSearch(find, c.name, ch.name));
+    return children.length ? [{ ...c, children }] : [];
+  });
+  const open = (c?: Category, parent?: number) => setEdit({ id: c?.id, name: c?.name ?? "", parent_id: String(c?.parent_id ?? parent ?? ""), position: String(c?.position ?? 0), is_active: c?.is_active ?? true, icon: c?.icon ?? "box", slug: c?.slug ?? "", image: c?.image ?? null });
   return (
     <div className="stack">
       <div className="row row--between"><p className="small muted">Two levels: a group (Brakes) and its part types (Brake Pads).</p><Button variant="primary" icon={LuPlus} onClick={() => open()}>Add group</Button></div>
+      <FilterBox value={find} onChange={setFind} placeholder="Search group or part type" />
+      {groups && groups.length === 0 && <Card><NoMatches query={find} /></Card>}
       <div className="grid-2 grid-2--even">
         {!q.data && [0, 1, 2, 3].map((i) => <Card key={i}><SkeletonList rows={4} trail={false} /></Card>)}
-        {q.data?.map((c) => (
-          <Card key={c.id} title={<h2>{c.name} {!c.is_active && <Badge>Inactive</Badge>}</h2>} actions={<><Button size="sm" variant="ghost" icon={LuPencil} onClick={() => open(c)}>Edit</Button><Button size="sm" icon={LuPlus} onClick={() => open(undefined, c.id)}>Type</Button></>}>
+        {groups?.map((c) => (
+          <Card key={c.id} title={<h2 className="catpic__title"><img className="catpic__mini" src={c.image ?? CATEGORY_ART[c.slug] ?? FALLBACK_ART} alt="" />{c.name} {!c.is_active && <Badge>Inactive</Badge>}</h2>} actions={<><Button size="sm" variant="ghost" icon={LuPencil} onClick={() => open(c)}>Edit</Button><Button size="sm" icon={LuPlus} onClick={() => open(undefined, c.id)}>Type</Button></>}>
             <ul className="queue">{c.children.map((ch) => <li key={ch.id}><a href="#edit" onClick={(e) => { e.preventDefault(); open(ch); }}><span className="grow">{ch.name} {!ch.is_active && <Badge>Inactive</Badge>}</span><span className="small muted">{ch.product_count} live</span><LuPencil size={14} aria-hidden="true" /></a></li>)}</ul>
           </Card>
         ))}
@@ -161,6 +226,9 @@ function Categories() {
             <Field label="Group" error={errors.parent_id}>{(p) => <select className="select" {...p} value={edit.parent_id} onChange={(e) => setEdit({ ...edit, parent_id: e.target.value })}><option value="">Top-level group</option>{q.data?.filter((c) => c.id !== edit.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</Field>
             <Field label="Sort position" error={errors.position}>{(p) => <input className="input" {...p} inputMode="numeric" value={edit.position} onChange={(e) => setEdit({ ...edit, position: e.target.value.replace(/\D/g, "") })} />}</Field>
             <label className="toggle"><input type="checkbox" checked={edit.is_active} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} />Active</label>
+            {edit.id && !edit.parent_id && (
+              <CategoryPicture id={edit.id} slug={edit.slug} image={edit.image} onChange={(image) => { setEdit((e) => (e ? { ...e, image } : e)); q.reload(); }} />
+            )}
           </div>
         )}
       </Dialog>
@@ -173,6 +241,8 @@ function Brands() {
   const toast = useToast();
   const [edit, setEdit] = useState<{ id?: number; name: string; is_oem: boolean; is_active: boolean } | null>(null);
   const [error, setError] = useState<string | undefined>();
+  const [find, setFind] = useState("");
+  const brands = q.data?.filter((b) => matchesSearch(find, b.name, b.is_oem ? "oem" : "aftermarket"));
   const save = async () => {
     if (!edit) return;
     setError(undefined);
@@ -184,10 +254,12 @@ function Brands() {
     <div className="stack">
       <div className="row row--between"><p className="small muted">Only vehicle-maker (OEM) brands can be listed as “OEM genuine”.</p><Button variant="primary" icon={LuPlus} onClick={() => setEdit({ name: "", is_oem: false, is_active: true })}>Add brand</Button></div>
       <Card>
+        <div className="toolbar"><FilterBox value={find} onChange={setFind} placeholder="Search brand" /></div>
         {!q.data && <SkeletonTable rows={6} cols={5} />}
-        {q.data && <div className="table-wrap"><table className="table">
+        {brands && brands.length === 0 && <NoMatches query={find} />}
+        {brands && brands.length > 0 && <div className="table-wrap"><table className="table">
           <thead><tr><th>Brand</th><th>Type</th><th className="right">Listings</th><th>Status</th><th /></tr></thead>
-          <tbody>{q.data.map((b) => <tr key={b.id}><td className="strong">{b.name}</td><td>{b.is_oem ? <Badge kind="oem">OEM</Badge> : "Aftermarket"}</td><td className="right">{b.product_count}</td><td>{b.is_active ? <Badge kind="ok">Active</Badge> : <Badge>Inactive</Badge>}</td><td><Button size="sm" variant="ghost" icon={LuPencil} onClick={() => setEdit({ id: b.id, name: b.name, is_oem: b.is_oem, is_active: b.is_active ?? true })}>Edit</Button></td></tr>)}</tbody>
+          <tbody>{brands.map((b) => <tr key={b.id}><td className="strong">{b.name}</td><td>{b.is_oem ? <Badge kind="oem">OEM</Badge> : "Aftermarket"}</td><td className="right">{b.product_count}</td><td>{b.is_active ? <Badge kind="ok">Active</Badge> : <Badge>Inactive</Badge>}</td><td><Button size="sm" variant="ghost" icon={LuPencil} onClick={() => setEdit({ id: b.id, name: b.name, is_oem: b.is_oem, is_active: b.is_active ?? true })}>Edit</Button></td></tr>)}</tbody>
         </table></div>}
       </Card>
       <Dialog open={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? "Edit brand" : "Add brand"} footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" onClick={() => void save()}>Save</Button></>}>

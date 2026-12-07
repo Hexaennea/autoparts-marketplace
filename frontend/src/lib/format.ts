@@ -91,3 +91,14 @@ export function warranty(months: number): string {
 export function rupeesRounded(paise: number): string {
   return rupees(Math.round(paise / 100) * 100);
 }
+
+/**
+ * Quick search for lists already on the page: true when every word typed appears somewhere in the
+ * given fields (any order, any case). An empty search matches everything.
+ */
+export function matchesSearch(query: string, ...fields: (string | number | null | undefined)[]): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = fields.filter((f) => f !== null && f !== undefined).join(" ").toLowerCase();
+  return words.every((w) => text.includes(w));
+}

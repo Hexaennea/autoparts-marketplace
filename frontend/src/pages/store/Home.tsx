@@ -138,7 +138,7 @@ export function HomePage() {
           {(data?.categories ?? []).map((c) => (
             <div key={c.id} className="cat-tile">
               <Link to={`/search?category=${c.slug}${scope}`} className="cat-tile__main">
-                <span className="cat-tile__art"><img src={CATEGORY_ART[c.slug] ?? FALLBACK_ART} alt="" width={320} height={240} loading="lazy" /></span>
+                <span className="cat-tile__art"><img src={c.image ?? CATEGORY_ART[c.slug] ?? FALLBACK_ART} alt="" width={320} height={240} loading="lazy" /></span>
                 <span>
                   <span className="cat-tile__name">{c.name}</span>
                   <span className="cat-tile__count">{c.total_count} parts</span>

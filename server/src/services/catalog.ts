@@ -92,11 +92,13 @@ export async function categoryDescendants(db: Db, categoryId: number): Promise<n
 
 export async function categoryTree(db: Db, opts: { includeInactive?: boolean } = {}) {
   const where = opts.includeInactive ? "" : "WHERE c.is_active";
-  const rows = await db.all(`SELECT c.id, c.parent_id, c.name, c.slug, c.icon, c.position, c.is_active,
+  const rows = await db.all(`SELECT c.id, c.parent_id, c.name, c.slug, c.icon, c.position, c.is_active, c.image_path,
                  (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.status = 'active') AS product_count
           FROM categories c ${where} ORDER BY c.position, c.name`);
   const byId = new Map<number, Row>();
-  for (const r of rows) byId.set(r.id, { ...r, is_active: Boolean(r.is_active), children: [] as Row[] });
+  for (const { image_path, ...r } of rows) {
+    byId.set(r.id, { ...r, is_active: Boolean(r.is_active), image: mediaUrl(image_path), children: [] as Row[] });
+  }
   const roots: Row[] = [];
   for (const node of byId.values()) {
     const parent = node.parent_id ? byId.get(node.parent_id) : undefined;

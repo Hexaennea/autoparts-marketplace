@@ -2,11 +2,11 @@
 import { useState } from "react";
 import { LuUserPlus } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
-import { date, relative } from "../../lib/format";
+import { date, matchesSearch, relative } from "../../lib/format";
 import { useQuery } from "../../lib/query";
 import { useAuth, useToast } from "../../state/app";
 import { Logo } from "../../layouts/StoreLayout";
-import { Alert, Badge, Button, Card, Dialog, ErrorState, Field, PageHeader, SkeletonTable } from "../../ui/core";
+import { Alert, Badge, Button, Card, Dialog, ErrorState, Field, FilterBox, NoMatches, PageHeader, SkeletonTable } from "../../ui/core";
 import { StatusBadge } from "../../ui/commerce";
 
 interface AdminRow {
@@ -99,7 +99,9 @@ export function AdminsPage() {
   const [resetting, setResetting] = useState<AdminRow | null>(null);
   const [confirm, setConfirm] = useState<{ admin: AdminRow; kind: "block" | "demote" | "promote" } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [find, setFind] = useState("");
   const rows = q.data?.items;
+  const shown = rows?.filter((a) => matchesSearch(find, a.full_name, a.email, a.phone));
   const replace = (a: AdminRow) => q.mutate((prev) => ({ items: (prev?.items ?? []).some((x) => x.id === a.id) ? prev!.items.map((x) => (x.id === a.id ? a : x)) : [...(prev?.items ?? []), a] }));
 
   const act = async (a: AdminRow, kind: "block" | "unblock" | "demote" | "promote") => {
@@ -121,12 +123,14 @@ export function AdminsPage() {
         actions={<Button variant="primary" icon={LuUserPlus} onClick={() => setAdding(true)}>Add admin</Button>} />
       {supers === 1 && <Alert kind="warn" title="Only one super admin">Consider making a second, trusted person a super admin so the marketplace is never locked out.</Alert>}
       <Card>
+        <div className="toolbar"><FilterBox value={find} onChange={setFind} placeholder="Search name, email or phone" /></div>
         {q.error && <ErrorState message={q.error.message} onRetry={q.reload} />}
         {!rows && !q.error && <SkeletonTable rows={4} cols={6} />}
-        {rows && (
+        {shown && shown.length === 0 && <NoMatches query={find} />}
+        {shown && shown.length > 0 && (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Admin</th><th>Role</th><th>Status</th><th>Added</th><th>Last active</th><th /></tr></thead>
-            <tbody>{rows.map((a) => {
+            <tbody>{shown.map((a) => {
               const self = a.id === me?.id;
               return (
                 <tr key={a.id}>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseRupees, paiseToInput, percentOff, plural, rupees, rupeesShort, warranty } from "./format.ts";
+import { matchesSearch, parseRupees, paiseToInput, percentOff, plural, rupees, rupeesShort, warranty } from "./format.ts";
 
 test("rupees formats Indian grouping and paise", () => {
   assert.equal(rupees(124900), "₹1,249");
@@ -38,4 +38,13 @@ test("text helpers", () => {
   assert.equal(warranty(12), "1 year");
   assert.equal(warranty(24), "2 years");
   assert.equal(warranty(6), "6 months");
+});
+
+test("matchesSearch needs every word, in any order and case", () => {
+  assert.equal(matchesSearch("", "anything"), true);
+  assert.equal(matchesSearch("  ", "anything"), true);
+  assert.equal(matchesSearch("swift vxi", "Maruti Suzuki", "Swift", "VXi"), true);
+  assert.equal(matchesSearch("VXI swift", "Swift VXi"), true);
+  assert.equal(matchesSearch("swift zxi", "Swift", "VXi"), false);
+  assert.equal(matchesSearch("1197", null, undefined, 1197), true);
 });

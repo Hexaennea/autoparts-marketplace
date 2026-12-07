@@ -10,6 +10,7 @@ import { TRANSMISSION_LABEL, VARIANT_SELECT, categoryTree, mediaUrl, variantOut 
 import { SETTING_KEYS, STATUS_LABEL, cancelUnpaidOrder, getSettings } from "../services/commerce.js";
 import { ThemeSchema, getTheme, saveTheme } from "../services/theme.js";
 import { listingEditable, setStatus } from "../services/listings.js";
+import { storeImage } from "../services/media.js";
 import { listingDecisionNotice, sellerReviewNotice } from "../services/notify.js";
 import { publish } from "../realtime.js";
 import { Int, LongText, Text, optional, slugify } from "../util.js";
@@ -593,6 +594,30 @@ api.route(
     return { id: cid };
   },
 );
+
+// Category picture for the store home page tiles. Stored like listing photos (re-encoded WebP,
+// random name); the 480 px version is plenty for a tile. Removing it brings back the built-in drawing.
+api.route(
+  "POST",
+  "/api/admin/categories/{category_id:int}/image",
+  { auth: "admin", upload: "image", rate: "upload" },
+  async (ctx) => {
+    const cid = pathInt(ctx, "category_id");
+    if (!ctx.upload) throw new Error("upload missing");
+    if (!(await ctx.db.scalar("SELECT 1 FROM categories WHERE id = ?", [cid]))) throw notFound("Category");
+    const stored = await storeImage(ctx.upload.data, ctx.settings, "categories");
+    await ctx.db.execute("UPDATE categories SET image_path = ? WHERE id = ?", [stored.thumbPath, cid]);
+    await ctx.audit("category.image_set", "category", cid, {});
+    return { id: cid, image: mediaUrl(stored.thumbPath) };
+  },
+);
+
+api.route("DELETE", "/api/admin/categories/{category_id:int}/image", { auth: "admin", rate: "write" }, async (ctx) => {
+  const cid = pathInt(ctx, "category_id");
+  if (!(await ctx.db.execute("UPDATE categories SET image_path = NULL WHERE id = ?", [cid]))) throw notFound("Category");
+  await ctx.audit("category.image_removed", "category", cid, {});
+  return { id: cid, image: null };
+});
 
 api.route("GET", "/api/admin/brands", { auth: "admin" }, async (ctx) => {
   const rows = await ctx.db.all(`SELECT b.*, (SELECT COUNT(*) FROM products p WHERE p.brand_id = b.id) AS product_count

@@ -1,7 +1,7 @@
 // Core UI primitives. Every interactive component has hover, focus, disabled and loading states.
 import { useEffect, useId, useRef } from "react";
 import type { ReactNode } from "react";
-import { LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuInfo, LuMinus, LuPlus, LuTriangleAlert, LuX } from "react-icons/lu";
+import { LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuInfo, LuMinus, LuPlus, LuSearch, LuTriangleAlert, LuX } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import { Link } from "../lib/router";
 
@@ -385,4 +385,19 @@ export function PageHeader({ title, subtitle, actions, back }: { title: ReactNod
       {actions && <div className="page-head__actions">{actions}</div>}
     </header>
   );
+}
+
+/** Search box for lists already loaded on the page (filters as you type, nothing is fetched). */
+export function FilterBox({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
+  return (
+    <div className="input-group filter-box">
+      <LuSearch aria-hidden="true" />
+      <input className="input" type="search" placeholder={placeholder} aria-label={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+/** "Nothing matches" line under a FilterBox. */
+export function NoMatches({ query }: { query: string }) {
+  return <p className="card__body muted">Nothing matches “{query.trim()}”.</p>;
 }

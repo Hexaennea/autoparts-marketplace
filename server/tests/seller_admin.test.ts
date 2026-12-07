@@ -350,6 +350,40 @@ test("admin master data", () =>
     assert.ok(audit.total >= 6 && ["make", "model", "variant"].every((e) => audit.entities.includes(e)));
   }));
 
+test("admin sets and removes a category picture", () =>
+  withEnv(async (env) => {
+    const admin = await env.client(ADMIN);
+    const seller = await env.client(SELLER_A);
+    const cid = Number(await env.db.scalar("SELECT id FROM categories WHERE slug = 'brakes'"));
+    const send = (client: Client, id: number) =>
+      client.agent
+        .post(`/api/admin/categories/${id}/image`)
+        .set("Host", "testserver")
+        .set("X-CSRF-Token", client.csrf)
+        .attach("file", Buffer.from([]), { filepath: "x.png", contentType: "image/png" } as any);
+    const sendPng = async (client: Client, id: number) =>
+      client.agent
+        .post(`/api/admin/categories/${id}/image`)
+        .set("Host", "testserver")
+        .set("X-CSRF-Token", client.csrf)
+        .attach("file", await pngBytes(), { filepath: "tile.png", contentType: "image/png" } as any);
+
+    assert.equal((await sendPng(seller, cid)).status, 403);
+    assert.equal((await sendPng(admin, 999999)).status, 404);
+    assert.notEqual((await send(admin, cid)).status, 200);
+
+    const ok = await sendPng(admin, cid);
+    assert.equal(ok.status, 200);
+    assert.match(ok.body.data.image, /\/categories\/[^/]+\.webp$/);
+    const tree = (await (await env.client()).get("/api/categories")).body.data as { slug: string; image: string | null }[];
+    assert.equal(tree.find((c) => c.slug === "brakes")?.image, ok.body.data.image);
+    assert.equal(tree.find((c) => c.slug === "filters")?.image, null);
+
+    assert.equal((await admin.delete(`/api/admin/categories/${cid}/image`)).status, 200);
+    const after = (await (await env.client()).get("/api/categories")).body.data as { slug: string; image: string | null }[];
+    assert.equal(after.find((c) => c.slug === "brakes")?.image, null);
+  }));
+
 test("admin cannot suspend admins", () =>
   withEnv(async (env) => {
     const admin = await env.client(ADMIN);
