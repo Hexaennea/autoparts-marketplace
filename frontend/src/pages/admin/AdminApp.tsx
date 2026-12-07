@@ -42,7 +42,7 @@ function Dashboard() {
           <Link to="/admin/users" className="kpi"><span className="micro">New shoppers</span><span className="kpi__value">{d.kpis.new_buyers_30d}</span><span className="kpi__note">Registered accounts</span></Link>
         </div>
       )}
-      <div className="grid-2" style={{ marginTop: 20 }}>
+      <div className="grid-2 mt-5">
         <Card title="Gross merchandise value per day">
           {d ? <DailyBars points={d.series.map((s) => ({ day: s.day, value: s.gmv_paise }))} format={rupeesShort} label="GMV" /> : <SkeletonChart />}
         </Card>
@@ -50,12 +50,12 @@ function Dashboard() {
           {!d && <SkeletonList rows={4} />}
           <ul className="queue">
             {queues.map((x) => (
-              <li key={x.to}><Link to={x.to}><span className="grow">{x.label}</span><span className={`kpi__value ${x.n ? "warn-text" : "muted"}`} style={{ fontSize: "1.25rem" }}>{x.n}</span><LuArrowRight aria-hidden="true" size={16} /></Link></li>
+              <li key={x.to}><Link to={x.to}><span className="grow">{x.label}</span><span className={`kpi__value kpi__value--sm ${x.n ? "warn-text" : "muted"}`}>{x.n}</span><LuArrowRight aria-hidden="true" size={16} /></Link></li>
             ))}
           </ul>
         </Card>
       </div>
-      <div className="grid-2 grid-2--even" style={{ marginTop: 20 }}>
+      <div className="grid-2 grid-2--even mt-5">
         <Card title="Top sellers">
           {!d && <SkeletonList rows={5} lead />}
           <ol className="rank">{d?.top_sellers.map((s) => <li key={s.id}><span className="grow"><Link to={`/admin/sellers/${s.id}`} className="table-title">{s.display_name}</Link><span className="cell-sub">{s.city} · {s.orders} orders</span></span><strong>{rupees(s.sales)}</strong></li>)}</ol>

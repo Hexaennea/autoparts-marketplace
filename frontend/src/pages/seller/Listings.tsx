@@ -38,7 +38,7 @@ function InlineInventory({ row, onSaved }: { row: Row; onSaved: (r: Partial<Row>
   return (
     <form className="inline-edit" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <span className="input-prefix"><span>₹</span><input className="input" aria-label={`Price for ${row.title}`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></span>
-      <input className="input" style={{ width: 64 }} aria-label={`Stock for ${row.title}`} inputMode="numeric" value={stock} onChange={(e) => setStock(e.target.value.replace(/\D/g, ""))} />
+      <input className="input input--stock" aria-label={`Stock for ${row.title}`} inputMode="numeric" value={stock} onChange={(e) => setStock(e.target.value.replace(/\D/g, ""))} />
       {dirty && <Button type="submit" size="sm" variant="primary" icon={LuCheck} busy={busy} aria-label="Save price and stock" />}
     </form>
   );
@@ -91,7 +91,7 @@ export function ListingsPage() {
                     <td>
                       <div className="row" style={{ "--gap": "12px" }}>
                         <img className="thumb" src={r.image ?? FALLBACK_ART} alt="" />
-                        <div style={{ minWidth: 0 }}>
+                        <div className="min-w-0">
                           <Link to={`/seller/listings/${r.id}`} className="table-title clamp-2">{r.title}</Link>
                           <span className="cell-sub"><span className="pn">{r.part_number}</span> · {r.brand} · SKU {r.sku}</span>
                         </div>

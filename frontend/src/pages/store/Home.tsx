@@ -67,8 +67,8 @@ function HeroVideo() {
     <>
       <div className="vhero__media" aria-hidden="true">
         <video ref={ref} className="vhero__video" muted loop playsInline preload={reduce ? "none" : "auto"} poster={heroPoster}>
-          <source src={heroSmallWebm} type="video/webm" media="(max-width: 760px)" />
-          <source src={heroSmall} type="video/mp4" media="(max-width: 760px)" />
+          <source src={heroSmallWebm} type="video/webm" media="(max-width: 768px)" />
+          <source src={heroSmall} type="video/mp4" media="(max-width: 768px)" />
           <source src={heroLargeWebm} type="video/webm" />
           <source src={heroLarge} type="video/mp4" />
         </video>

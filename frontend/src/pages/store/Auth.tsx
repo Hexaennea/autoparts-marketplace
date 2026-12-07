@@ -3,8 +3,7 @@ import type { ReactNode } from "react";
 import { FcGoogle } from "react-icons/fc";
 import { LuEye, LuEyeOff } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
-import { GoogleSignInCancelled, signInWithGoogle } from "../../lib/google-auth";
-import { isNativeApp } from "../../lib/push";
+import { GoogleSignInCancelled, googleSignInAvailable, signInWithGoogle } from "../../lib/google-auth";
 import { invalidate } from "../../lib/query";
 import { Link, Redirect, useRouter, useSearchParams } from "../../lib/router";
 import type { Session } from "../../lib/types";
@@ -48,12 +47,12 @@ function AuthShell({ title, children, aside }: { title: string; children: ReactN
   );
 }
 
-/** "Continue with Google" plus an "or" divider. Hidden when the server has it off, and in the
- *  Android/iOS app, where Google refuses sign-in popups inside an embedded web view. */
+/** "Continue with Google" plus an "or" divider. Hidden when the server has it off, and in an
+ *  older Android/iOS app build that lacks the native Google sign-in plugin. */
 function GoogleSignIn({ onDone, onError }: { onDone: (session: Session) => void; onError: (message: string | null) => void }) {
   const { google_sign_in } = useConfig();
   const [busy, setBusy] = useState(false);
-  if (!google_sign_in || isNativeApp()) return null;
+  if (!google_sign_in || !googleSignInAvailable()) return null;
   const start = async () => {
     setBusy(true);
     onError(null);

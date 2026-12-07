@@ -66,7 +66,7 @@ export async function openRazorpay(o: CheckoutOptions): Promise<void> {
     name: o.shopName,
     description: o.description,
     prefill: o.prefill,
-    theme: { color: "#0b4aa2" },
+    theme: { color: "#1e3a8a" },
     handler: o.onSuccess,
     modal: { ondismiss: o.onClose, confirm_close: true },
   });

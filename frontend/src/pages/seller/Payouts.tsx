@@ -38,7 +38,7 @@ export function PayoutsPage() {
           <div className="kpi"><span className="micro">Paid to date</span><span className="kpi__value">{rupees(d.paid_paise)}</span><span className="kpi__note">{d.history.length} settlements</span></div>
         </div>
       )}
-      <div className="stack-lg" style={{ marginTop: 20 }}>
+      <div className="stack-lg mt-5">
         <Card title="Ready for the next payout">{d ? <Lines lines={d.eligible} empty="Nothing is past the return window yet." /> : <SkeletonTable rows={3} cols={6} />}</Card>
         <Card title="Waiting out the return window">{d ? <Lines lines={d.holding} empty="No delivered orders are inside the return window." /> : <SkeletonTable rows={3} cols={6} />}</Card>
         <Card title="Settlements">

@@ -118,7 +118,7 @@ export function SellerReviewPage({ id }: { id: number }) {
           </div>
           <Card title="Decision history">
             {s.history.length === 0 ? <p className="card__body muted">No decisions recorded yet.</p> : (
-              <ul className="events" style={{ padding: "8px 20px" }}>{s.history.map((h, i) => <li key={i}><span className="muted">{dateTime(h.created_at)}</span><span><strong>{h.action.replace("seller.", "")}</strong>{h.detail ? ` — ${JSON.parse(h.detail).note ?? ""}` : ""}</span></li>)}</ul>
+              <ul className="events events--pad">{s.history.map((h, i) => <li key={i}><span className="muted">{dateTime(h.created_at)}</span><span><strong>{h.action.replace("seller.", "")}</strong>{h.detail ? ` — ${JSON.parse(h.detail).note ?? ""}` : ""}</span></li>)}</ul>
             )}
           </Card>
         </div>
@@ -126,7 +126,7 @@ export function SellerReviewPage({ id }: { id: number }) {
       <Dialog open={decision !== ""} onClose={() => setDecision("")} title={`${decision.charAt(0).toUpperCase()}${decision.slice(1)} this seller?`}
         footer={<><Button variant="ghost" onClick={() => setDecision("")}>Back</Button><Button variant={decision === "reject" || decision === "suspend" ? "danger" : "primary"} busy={busy} onClick={() => void decide()}>Confirm</Button></>}>
         <Field label={decision === "reject" || decision === "suspend" ? "Note to the seller (required)" : "Note (optional)"} error={error}>{(p) => <textarea className="textarea" {...p} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
-        {decision === "suspend" && <p className="xs muted" style={{ marginTop: 8 }}>All of this seller's listings disappear from search immediately. Open orders stay visible to buyers.</p>}
+        {decision === "suspend" && <p className="xs muted mt-2">All of this seller's listings disappear from search immediately. Open orders stay visible to buyers.</p>}
       </Dialog>
     </>
   );
@@ -197,7 +197,7 @@ export function AuditPage() {
       <Card>
         <div className="toolbar">
           <div className="input-group"><LuSearch aria-hidden="true" /><input className="input" type="search" placeholder="Action, email or record ID" aria-label="Search audit log" value={text} onChange={(e) => setText(e.target.value)} /></div>
-          <select className="select" style={{ width: "auto", height: 36 }} aria-label="Record type" value={entity} onChange={(e) => update({ entity: e.target.value || null, page: null })}>
+          <select className="select select--compact" aria-label="Record type" value={entity} onChange={(e) => update({ entity: e.target.value || null, page: null })}>
             <option value="">All records</option>{d?.entities.map((e) => <option key={e}>{e}</option>)}
           </select>
         </div>
@@ -211,7 +211,7 @@ export function AuditPage() {
                 <td>{a.actor ?? "system"}<span className="cell-sub">{a.actor_role}</span></td>
                 <td className="pn">{a.action}</td>
                 <td className="nowrap">{a.entity}{a.entity_id ? ` #${a.entity_id}` : ""}</td>
-                <td className="xs" style={{ maxWidth: 320 }}>{a.detail ? Object.entries(a.detail).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`).join(" · ") : "—"}</td>
+                <td className="xs cell-narrow">{a.detail ? Object.entries(a.detail).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`).join(" · ") : "—"}</td>
                 <td className="xs muted">{a.ip}</td>
               </tr>
             ))}</tbody>

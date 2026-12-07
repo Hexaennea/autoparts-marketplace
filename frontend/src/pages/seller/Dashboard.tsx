@@ -34,7 +34,7 @@ export function SellerDashboard() {
           <Link to="/seller/listings" className="kpi"><span className="micro">Live listings</span><span className="kpi__value">{d.kpis.active_listings}</span><span className="kpi__note">{d.kpis.pending_listings} in review · {d.kpis.low_stock} low stock</span></Link>
         </div>
       )}
-      <div className="grid-2" style={{ marginTop: 20 }}>
+      <div className="grid-2 mt-5">
         <Card title="Sales, last 30 days">
           {d ? <DailyBars points={d.series.map((s) => ({ day: s.day, value: s.sales_paise }))} format={rupeesShort} label="Sales" /> : <SkeletonChart />}
         </Card>
@@ -54,7 +54,7 @@ export function SellerDashboard() {
           </ul>
         </Card>
       </div>
-      <div className="grid-2--even grid-2" style={{ marginTop: 20 }}>
+      <div className="grid-2--even grid-2 mt-5">
         <Card title="Best sellers, 30 days">
           {!d && <SkeletonList rows={5} lead />}
           {d && d.top_products.length === 0 && <p className="card__body muted">Sales will appear here.</p>}

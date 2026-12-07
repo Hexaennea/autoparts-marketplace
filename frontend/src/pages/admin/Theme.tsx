@@ -16,7 +16,7 @@ import { useConfig, useToast } from "../../state/app";
 import { Badge, Button, Card, ErrorState, PageHeader, SkeletonForm } from "../../ui/core";
 
 const PRESET_INFO: { id: ThemeSettings["preset"]; name: string; note: string }[] = [
-  { id: "classic", name: "Classic Blue", note: "Blue header, black buttons, green Add to cart" },
+  { id: "classic", name: "Navy", note: "Navy header, navy buttons, slate grey panels" },
   { id: "midnight", name: "Midnight", note: "Black header, black buttons, green Add to cart" },
   { id: "forest", name: "Forest Green", note: "Green header and buttons, orange Add to cart" },
   { id: "crimson", name: "Crimson", note: "Red header and buttons, black Add to cart" },
@@ -181,7 +181,7 @@ export function ThemePage() {
       <div className="theme-layout">
         <div className="stack-lg">
           <Card title="Starting palette" pad>
-            <p className="small muted" style={{ marginBottom: 14 }}>Pick a ready-made palette. Choosing one clears any custom colours below.</p>
+            <p className="small muted mb-3">Pick a ready-made palette. Choosing one clears any custom colours below.</p>
             <div className="theme-grid" role="radiogroup" aria-label="Starting palette">
               {PRESET_INFO.map((t) => (
                 <button key={t.id} type="button" role="radio" aria-checked={draft.preset === t.id} data-brand-theme={t.id}
@@ -200,7 +200,7 @@ export function ThemePage() {
           </Card>
 
           <Card title="Colours" pad>
-            <p className="small muted" style={{ marginBottom: 14 }}>Fine-tune any colour. White text is used on header and button colours, so keep them dark enough to read.</p>
+            <p className="small muted mb-3">Fine-tune any colour. White text is used on header and button colours, so keep them dark enough to read.</p>
             <div className="stack" style={{ "--gap": "18px" }}>
               {COLOR_INFO.map((c) => <ColorRow key={c.key} info={c} theme={draft} onChange={(hex) => setColor(c.key, hex)} />)}
             </div>
@@ -214,8 +214,8 @@ export function ThemePage() {
           <Card title="Fonts & text size" pad>
             <Choices label="Font" value={draft.font} options={FONT_INFO} onChange={(v) => set("font", v)}
               render={(id) => <span data-font={id} className="theme-font-sample"><span className="theme-font-sample__h">Brake pads</span><span className="theme-font-sample__p">Fits your car</span></span>} />
-            <div style={{ marginTop: 18 }}>
-              <div className="micro" style={{ marginBottom: 8 }}>Text size</div>
+            <div className="mt-4">
+              <div className="micro mb-2">Text size</div>
               <Choices label="Text size" value={draft.text_size} onChange={(v) => set("text_size", v)}
                 options={[{ id: "default", name: "Default", note: "Standard reading size" }, { id: "large", name: "Large", note: "About 6% bigger everywhere" }]} />
             </div>
@@ -233,9 +233,9 @@ export function ThemePage() {
         </div>
 
         <aside className="theme-side">
-          <div className="micro" style={{ marginBottom: 8 }}>Preview</div>
+          <div className="micro mb-2">Preview</div>
           <Preview theme={draft} />
-          <p className="xs muted" style={{ marginTop: 8 }}>Text size applies to the real site only.</p>
+          <p className="xs muted mt-2">Text size applies to the real site only.</p>
         </aside>
       </div>
 

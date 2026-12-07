@@ -12,7 +12,20 @@
           "package_name": "com.harsivautotech.partpilot"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "597855628000-0l28hukk2ga6h8u5u7893quav6eifapf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.harsivautotech.partpilot",
+            "certificate_hash": "84fa5ae939a2c70e4340a46f01e8f0214f8cbe8d"
+          }
+        },
+        {
+          "client_id": "597855628000-f1p023ic70mq84hsiesiirjfc92e60ll.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDrlf_5MuF8L5qMBrlQMuynVda5DeBVqvw"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "597855628000-f1p023ic70mq84hsiesiirjfc92e60ll.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

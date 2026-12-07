@@ -61,6 +61,26 @@ In Android Studio: **Build -> Build App Bundle(s) / APK(s) -> Build APK(s)**. Co
 Android phone and install it to test (allow "install unknown apps" once). The Play Store needs a
 signed **App Bundle** (`.aab`) and a Google Play Developer account (one-time USD 25).
 
+## Google sign-in in the app
+
+Google blocks its sign-in popup inside an app's web view, so the app uses the native plugin
+`@capacitor-firebase/authentication` (Android: `rgcfaIncludeGoogle = true` in
+`android/variables.gradle`; `FirebaseAuthentication` in `capacitor.config.json`). It shows the
+phone's Google account picker, signs in to the same Firebase project and hands the website a
+Firebase ID token for `POST /api/auth/google` (`frontend/src/lib/google-auth.ts`). App builds
+without the plugin hide the button.
+
+Firebase must know every key that signs the app, or sign-in fails:
+
+1. Get the SHA-1 of each signing key:
+   * debug builds: `keytool -list -v -keystore %USERPROFILE%\.android\debug.keystore -alias androiddebugkey -storepass android`
+   * your upload key: `keytool -list -v -keystore C:\Users\Admin\Documents\partpilot-keys\partpilot-upload.jks` (asks for the keystore password)
+   * Play Store installs: Play Console -> App integrity -> App signing key certificate.
+2. Firebase console -> Project settings -> General -> *PartPilot Android* -> **Add fingerprint**,
+   paste each SHA-1.
+3. Download **google-services.json** again and replace `mobile/android/app/google-services.json`.
+4. `npx cap sync android`, then build a new APK.
+
 ## iOS (later)
 
 Needs an Apple Developer account (USD 99/year), a Mac with Xcode, `npx cap add ios`, and an APNs

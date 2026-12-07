@@ -57,7 +57,7 @@ export function SellerOrdersPage() {
                 {d.items.map((r) => (
                   <tr key={r.id}>
                     <td><Link to={`/seller/orders/${r.id}`} className="table-title pn">{r.number}</Link><span className="cell-sub">{dateTime(r.created_at)}</span></td>
-                    <td><span className="clamp-2" style={{ maxWidth: 280 }}>{r.first_item}</span><span className="cell-sub">{r.units} unit{r.units === 1 ? "" : "s"}</span></td>
+                    <td><span className="clamp-2 cell-narrow">{r.first_item}</span><span className="cell-sub">{r.units} unit{r.units === 1 ? "" : "s"}</span></td>
                     <td>{r.ship_city}<span className="cell-sub">{r.ship_state}</span></td>
                     <td>{r.payment_method === "cod" ? "COD" : "Prepaid"}</td>
                     <td className="right strong">{rupees(r.items_paise + r.shipping_paise)}</td>
@@ -132,13 +132,13 @@ export function SellerOrderPage({ id }: { id: number }) {
           </>
         }
       />
-      {d.status === "return_requested" && <div style={{ marginBottom: 16 }}><Alert kind="warn" title="The buyer wants to return this">{d.return_reason}</Alert></div>}
-      {d.order.vehicle_label && <div style={{ marginBottom: 16 }}><Alert kind="info">Buyer's car: <strong>{d.order.vehicle_label}</strong></Alert></div>}
+      {d.status === "return_requested" && <div className="mb-4"><Alert kind="warn" title="The buyer wants to return this">{d.return_reason}</Alert></div>}
+      {d.order.vehicle_label && <div className="mb-4"><Alert kind="info">Buyer's car: <strong>{d.order.vehicle_label}</strong></Alert></div>}
       <div className="grid-2">
         <div className="stack-lg">
           <Card title="Progress" actions={<StatusBadge status={d.status} />} pad>
             {d.status === "cancelled" ? <Alert kind="bad" title="Cancelled">{d.cancel_reason}</Alert> : <TrackingRoute status={d.status} events={d.events} />}
-            {d.tracking_number && <p className="small" style={{ marginTop: 16 }}>{d.carrier} · <span className="pn strong">{d.tracking_number}</span></p>}
+            {d.tracking_number && <p className="small mt-4">{d.carrier} · <span className="pn strong">{d.tracking_number}</span></p>}
           </Card>
           <Card title={`Items (${d.items.reduce((s, i) => s + i.quantity, 0)})`}>
             <ul className="cart-lines">
@@ -158,7 +158,7 @@ export function SellerOrderPage({ id }: { id: number }) {
         <div className="stack-lg">
           <Card title="Ship to" pad>
             <p className="small"><strong>{a.full_name}</strong><br />{a.line1}{a.line2 ? `, ${a.line2}` : ""}{a.landmark ? ` (near ${a.landmark})` : ""}<br />{a.city}, {a.state} <span className="pn">{a.pincode}</span><br />{a.phone}</p>
-            {d.cod_amount_paise > 0 && <p className="small" style={{ marginTop: 10 }}>Collect <strong>{rupees(d.cod_amount_paise)}</strong> in cash on delivery.</p>}
+            {d.cod_amount_paise > 0 && <p className="small mt-2">Collect <strong>{rupees(d.cod_amount_paise)}</strong> in cash on delivery.</p>}
           </Card>
           <Card title="Your earnings" pad>
             <SummaryRows
@@ -171,7 +171,7 @@ export function SellerOrderPage({ id }: { id: number }) {
               ]}
               total={{ label: "You receive", value: rupees(d.status === "cancelled" || d.status === "returned" ? 0 : d.net_paise) }}
             />
-            <p className="xs muted" style={{ marginTop: 10 }}>Paid out after delivery and the 7-day return window.</p>
+            <p className="xs muted mt-2">Paid out after delivery and the 7-day return window.</p>
           </Card>
         </div>
       </div>
@@ -184,7 +184,7 @@ export function SellerOrderPage({ id }: { id: number }) {
       </Dialog>
       <Dialog open={dialog === "cancel" || dialog === "reject_return"} onClose={() => setDialog("")} title={dialog === "cancel" ? "Cancel this order?" : "Decline the return?"} footer={<><Button variant="ghost" onClick={() => setDialog("")}>Back</Button><Button variant="danger" busy={busy === dialog} onClick={() => void act(dialog, { reason: form.reason })}>{dialog === "cancel" ? "Cancel order" : "Decline return"}</Button></>}>
         <Field label={dialog === "cancel" ? "Reason the buyer will see" : "Why is the return declined?"} error={errors.reason}>{(p) => <textarea className="textarea" {...p} maxLength={500} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />}</Field>
-        {dialog === "cancel" && <p className="xs muted" style={{ marginTop: 8 }}>Stock is restored and any online payment is refunded. Frequent cancellations lower your seller rating.</p>}
+        {dialog === "cancel" && <p className="xs muted mt-2">Stock is restored and any online payment is refunded. Frequent cancellations lower your seller rating.</p>}
       </Dialog>
       <Dialog open={dialog === "slip"} onClose={() => setDialog("")} title="Packing slip" wide footer={<Button variant="primary" icon={LuPrinter} onClick={() => window.print()}>Print</Button>}>
         <div className="packing-slip spec-label">

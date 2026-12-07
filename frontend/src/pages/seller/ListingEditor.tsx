@@ -54,7 +54,7 @@ function ModelVariants({ model, selected, toggle, setMany }: { model: Model; sel
       {variants.loading && <div className="fitpick__variants" role="status" aria-busy="true"><span className="sr-only">Loading</span>{[70, 55, 62].map((x, i) => <Skeleton key={i} height={14} width={`${x}%`} />)}</div>}
       {generations.map((gen) => (
         <div key={gen}>
-          {generations.length > 1 && <div className="micro" style={{ padding: "8px 12px 0" }}>{gen || "Other"}</div>}
+          {generations.length > 1 && <div className="micro fitpick__gen">{gen || "Other"}</div>}
           <div className="fitpick__variants">
             {list.filter((v) => (v.generation ?? "") === gen).map((v) => (
               <label key={v.id} className="check">
@@ -364,7 +364,7 @@ export function ListingEditor({ id }: { id?: number }) {
   if (id && listing.error) return <ErrorState message={listing.error.message} onRetry={listing.reload} />;
   if (id && !l) return (
     <>
-      <div className="skel-text" style={{ marginBottom: 24 }} aria-hidden="true"><Skeleton height={10} width={90} /><Skeleton height={30} width="min(360px, 70%)" /></div>
+      <div className="skel-text mb-6" aria-hidden="true"><Skeleton height={10} width={90} /><Skeleton height={30} width="min(360px, 70%)" /></div>
       <div className="editor">
         <div className="stack-lg"><Card pad><SkeletonForm fields={6} /></Card><Card pad><SkeletonForm fields={4} /></Card></div>
         <Card pad><SkeletonText lines={4} heading /></Card>
@@ -383,9 +383,9 @@ export function ListingEditor({ id }: { id?: number }) {
         back={{ to: "/seller/listings", label: "Listings" }}
         actions={l && (status === "active" || status === "pending") ? <Button icon={LuExternalLink} to={`/p/${l.id}`}>View as buyer</Button> : undefined}
       />
-      {banner && <div style={{ marginBottom: 16 }}><Alert kind="bad">{banner}</Alert></div>}
-      {l?.status === "rejected" && l.moderation_note && <div style={{ marginBottom: 16 }}><Alert kind="warn" title="Changes requested by review">{l.moderation_note}</Alert></div>}
-      {status === "archived" && <div style={{ marginBottom: 16 }}><Alert kind="info" title="Archived" action={<Button size="sm" icon={LuRotateCcw} busy={busy === "archive"} onClick={() => void archive("restore")}>Restore</Button>}>Archived listings are hidden from buyers. Restore to edit.</Alert></div>}
+      {banner && <div className="mb-4"><Alert kind="bad">{banner}</Alert></div>}
+      {l?.status === "rejected" && l.moderation_note && <div className="mb-4"><Alert kind="warn" title="Changes requested by review">{l.moderation_note}</Alert></div>}
+      {status === "archived" && <div className="mb-4"><Alert kind="info" title="Archived" action={<Button size="sm" icon={LuRotateCcw} busy={busy === "archive"} onClick={() => void archive("restore")}>Restore</Button>}>Archived listings are hidden from buyers. Restore to edit.</Alert></div>}
 
       <form className="editor" onSubmit={(e) => { e.preventDefault(); void save(!live && approved); }} noValidate>
         <div className="stack-lg">
@@ -426,9 +426,9 @@ export function ListingEditor({ id }: { id?: number }) {
               <p className="muted">Universal parts (oils, fluids, bulbs) show to every car. Buyers see a “Universal fit” note instead of a fit check.</p>
             ) : (
               <>
-                <p className="small muted" style={{ marginBottom: 12 }}>Tick every variant this exact part number fits. Buyers who chose one of these cars see <span className="fit fit--yes"><span>Fits your car</span></span>.</p>
+                <p className="small muted mb-3">Tick every variant this exact part number fits. Buyers who chose one of these cars see <span className="fit fit--yes"><span>Fits your car</span></span>.</p>
                 <FitmentPicker selected={fitment} onChange={setFitment} />
-                {errors.variant_ids && <span className="field__error" style={{ marginTop: 8 }}>{errors.variant_ids}</span>}
+                {errors.variant_ids && <span className="field__error mt-2">{errors.variant_ids}</span>}
               </>
             )}
           </Card>
@@ -451,7 +451,7 @@ export function ListingEditor({ id }: { id?: number }) {
             <div className="stack">
               <Field label="Description" optional error={errors.description}>{(p) => <textarea className="textarea" {...p} rows={5} maxLength={4000} value={form.description} onChange={(e) => set("description", e.target.value)} />}</Field>
               <div>
-                <div className="field__label" style={{ marginBottom: 8 }}>Specifications</div>
+                <div className="field__label mb-2">Specifications</div>
                 <div className="spec-rows">
                   {form.specs.map((s, i) => (
                     <div key={i} className="spec-rows__row">
@@ -497,7 +497,7 @@ export function ListingEditor({ id }: { id?: number }) {
         </aside>
 
         {status !== "archived" && (
-          <div className="editor__bar" style={{ gridColumn: "1 / -1" }}>
+          <div className="editor__bar span-all">
             {live ? (
               <Button type="submit" variant="primary" busy={busy === "submit" || busy === "save"} icon={LuCheck}>Save changes</Button>
             ) : (

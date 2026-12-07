@@ -82,7 +82,7 @@ function Vehicles() {
             </summary>
             {mk.models.map((mo) => (
               <div key={mo.id} className="tree-model">
-                <div className="row row--between" style={{ marginBottom: 8 }}>
+                <div className="row row--between mb-2">
                   <span><strong>{mo.name}</strong> <span className="small muted">{mo.body_type}</span> {!mo.is_active && <Badge>Inactive</Badge>}</span>
                   <span className="row" style={{ "--gap": "4px" }}>
                     <Button size="sm" variant="ghost" icon={LuPencil} onClick={() => setEdit({ kind: "model", id: mo.id, make_id: mk.id, name: mo.name, body_type: mo.body_type, is_active: mo.is_active })}>Edit</Button>
@@ -208,7 +208,7 @@ export function CatalogPage() {
     <>
       <PageHeader title="Vehicles &amp; catalogue" />
       <Tabs label="Catalogue" value={tab} onChange={(t) => update({ tab: t === "vehicles" ? null : t })} items={[{ value: "vehicles", label: "Vehicles" }, { value: "categories", label: "Categories" }, { value: "brands", label: "Brands" }]} />
-      <div style={{ marginTop: 20 }}>
+      <div className="mt-5">
         {tab === "vehicles" && <Vehicles />}
         {tab === "categories" && <Categories />}
         {tab === "brands" && <Brands />}

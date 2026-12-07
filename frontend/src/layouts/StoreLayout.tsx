@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { LuCar, LuChevronDown, LuHeart, LuLogOut, LuPackage, LuPhone, LuSearch, LuShieldCheck, LuShoppingCart, LuStore, LuUser } from "react-icons/lu";
+import { LuBell, LuCar, LuChevronDown, LuChevronRight, LuEllipsis, LuHeart, LuHouse, LuLayoutGrid, LuLogIn, LuLogOut, LuPackage, LuPhone, LuSearch, LuShieldCheck, LuShoppingCart, LuStore, LuUser } from "react-icons/lu";
 import { rupees } from "../lib/format";
 import { useDebounced, useQuery } from "../lib/query";
 import { Link, useRouter } from "../lib/router";
 import type { Category, ProductCard } from "../lib/types";
 import { useAuth, useCart, useConfig, useToast, useVehicle } from "../state/app";
-import { Button, Skeleton } from "../ui/core";
+import { Button, Dialog, Skeleton } from "../ui/core";
 import { MyCarDialog } from "../ui/vehicle";
 import { NotificationBell } from "../ui/notifications";
 
@@ -176,6 +176,92 @@ function TopStrip() {
   );
 }
 
+/**
+ * Phone-only bottom menu (hidden above 768px by CSS): four main places plus "More", which opens
+ * a sheet with everything else. Categories opens a sheet listing the part categories.
+ */
+function BottomNav({ categories, onCar }: { categories: Category[] | undefined; onCar: () => void }) {
+  const { pathname, search } = useRouter();
+  const { user, logout } = useAuth();
+  const { count } = useCart();
+  const { vehicle } = useVehicle();
+  const toast = useToast();
+  const { navigate } = useRouter();
+  const [sheet, setSheet] = useState<"categories" | "more" | null>(null);
+  const close = () => setSheet(null);
+  // Close any open sheet when the page changes.
+  useEffect(() => setSheet(null), [pathname, search]);
+
+  const here = pathname + search;
+  const login = (to = here) => `/login${to && to !== "/" && !to.startsWith("/login") && !to.startsWith("/register") ? `?next=${encodeURIComponent(to)}` : ""}`;
+  const at = (path: string) => (path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`));
+  const signOut = async () => {
+    close();
+    await logout();
+    toast("You're signed out.");
+    navigate("/");
+  };
+  const tab = (active: boolean) => `bnav__item${active ? " is-active" : ""}`;
+
+  return (
+    <>
+      <nav className="bnav" aria-label="Main menu">
+        <Link to="/" className={tab(at("/") && !sheet)} aria-current={at("/") ? "page" : undefined}>
+          <LuHouse aria-hidden="true" /><span>Home</span>
+        </Link>
+        <button type="button" className={tab(sheet === "categories" || (pathname === "/search" && !sheet))} aria-haspopup="dialog" onClick={() => setSheet("categories")}>
+          <LuLayoutGrid aria-hidden="true" /><span>Categories</span>
+        </button>
+        <Link to={user ? "/orders" : login("/orders")} className={tab(at("/orders") && !sheet)} aria-current={at("/orders") ? "page" : undefined}>
+          <LuPackage aria-hidden="true" /><span>Orders</span>
+        </Link>
+        <Link to="/cart" className={tab(at("/cart") && !sheet)} aria-current={at("/cart") ? "page" : undefined} aria-label={`Cart, ${count} item${count === 1 ? "" : "s"}`}>
+          <span className="bnav__icon">
+            <LuShoppingCart aria-hidden="true" />
+            {count > 0 && <span className="bnav__count">{count > 99 ? "99+" : count}</span>}
+          </span>
+          <span>Cart</span>
+        </Link>
+        <button type="button" className={tab(sheet === "more")} aria-haspopup="dialog" onClick={() => setSheet("more")}>
+          <LuEllipsis aria-hidden="true" /><span>More</span>
+        </button>
+      </nav>
+
+      <Dialog open={sheet === "categories"} onClose={close} title="Categories" drawer>
+        <div className="sheet-list">
+          <Link to="/search" className="sheet-list__item">All parts<LuChevronRight aria-hidden="true" /></Link>
+          {!categories && [70, 55, 62, 80, 66].map((w, i) => <div key={i} className="sheet-list__item"><Skeleton height={14} width={`${w}%`} /></div>)}
+          {categories?.map((c) => (
+            <Link key={c.id} to={`/search?category=${c.slug}`} className="sheet-list__item">{c.name}<LuChevronRight aria-hidden="true" /></Link>
+          ))}
+        </div>
+      </Dialog>
+
+      <Dialog open={sheet === "more"} onClose={close} title={user ? `Hello, ${user.full_name.split(" ")[0]}` : "More"} drawer>
+        {!user && (
+          <div className="sheet-signin">
+            <Button to={login()} variant="primary" block icon={LuLogIn}>Sign in</Button>
+            <p className="small muted">New customer? <Link to="/register">Create an account</Link></p>
+          </div>
+        )}
+        <div className="sheet-list">
+          <button type="button" className="sheet-list__item" onClick={() => { close(); onCar(); }}>
+            <span className="sheet-list__label"><LuCar aria-hidden="true" />{vehicle ? `My car: ${vehicle.variant.model} · ${vehicle.year}` : "Select your car"}</span><LuChevronRight aria-hidden="true" />
+          </button>
+          <Link to={user ? "/account" : login("/account")} className="sheet-list__item"><span className="sheet-list__label"><LuUser aria-hidden="true" />Account &amp; garage</span><LuChevronRight aria-hidden="true" /></Link>
+          <Link to={user ? "/account?tab=wishlist" : login("/account?tab=wishlist")} className="sheet-list__item"><span className="sheet-list__label"><LuHeart aria-hidden="true" />Wishlist</span><LuChevronRight aria-hidden="true" /></Link>
+          {user && <Link to="/notifications" className="sheet-list__item"><span className="sheet-list__label"><LuBell aria-hidden="true" />Notifications</span><LuChevronRight aria-hidden="true" /></Link>}
+          <Link to="/sell" className="sheet-list__item"><span className="sheet-list__label"><LuStore aria-hidden="true" />Sell on PartPilot</span><LuChevronRight aria-hidden="true" /></Link>
+          {user?.role === "seller" && <Link to="/seller" className="sheet-list__item"><span className="sheet-list__label"><LuStore aria-hidden="true" />Seller portal</span><LuChevronRight aria-hidden="true" /></Link>}
+          {user?.role === "admin" && <Link to="/admin" className="sheet-list__item"><span className="sheet-list__label"><LuShieldCheck aria-hidden="true" />Admin portal</span><LuChevronRight aria-hidden="true" /></Link>}
+          {SUPPORT_PHONE && <a href={`tel:${SUPPORT_PHONE.replace(/\s+/g, "")}`} className="sheet-list__item"><span className="sheet-list__label"><LuPhone aria-hidden="true" />Call support · {SUPPORT_PHONE}</span><LuChevronRight aria-hidden="true" /></a>}
+          {user && <button type="button" className="sheet-list__item" onClick={() => void signOut()}><span className="sheet-list__label"><LuLogOut aria-hidden="true" />Sign out</span></button>}
+        </div>
+      </Dialog>
+    </>
+  );
+}
+
 export function StoreLayout({ children }: { children: ReactNode }) {
   const { vehicle } = useVehicle();
   const { count } = useCart();
@@ -222,6 +308,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
       </header>
       <MyCarDialog open={carOpen} onClose={() => setCarOpen(false)} />
       <main id="main" className="store-main">{children}</main>
+      <BottomNav categories={categories.data} onCar={() => setCarOpen(true)} />
       <footer className="ftr carton">
         <div className="container ftr__grid">
           <div className="ftr__brand">

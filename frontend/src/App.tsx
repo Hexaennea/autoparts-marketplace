@@ -56,6 +56,10 @@ function PortalSkeleton() {
         </div>
       </aside>
       <div className="portal__main">
+        <div className="portal__topbar">
+          <Skeleton height={14} width={160} />
+          <span className="portal__account"><Skeleton height={36} width={36} style={{ borderRadius: "50%" }} /><Skeleton height={14} width={140} /></span>
+        </div>
         <div className="portal__content stack" style={{ "--gap": "16px" }}>
           <Skeleton height={34} width={220} />
           <Skeleton height={96} />

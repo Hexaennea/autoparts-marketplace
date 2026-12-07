@@ -97,8 +97,8 @@ export function AdminListingPage({ id }: { id: number }) {
           {l.status === "pending" && <><Button variant="danger" onClick={() => setDecision("reject")}>Request changes</Button><Button variant="primary" busy={busy && decision === ""} onClick={() => void decide("approve")}>Approve</Button></>}
           {l.status === "active" && <Button variant="danger" onClick={() => setDecision("takedown")}>Take down</Button>}
         </>} />
-      {l.seller.kyc_status !== "approved" && <div style={{ marginBottom: 16 }}><Alert kind="warn">This seller is <strong>{l.seller.kyc_status}</strong>; the listing stays hidden until the seller is approved.</Alert></div>}
-      {l.moderation_note && <div style={{ marginBottom: 16 }}><Alert kind="info" title="Last review note">{l.moderation_note}</Alert></div>}
+      {l.seller.kyc_status !== "approved" && <div className="mb-4"><Alert kind="warn">This seller is <strong>{l.seller.kyc_status}</strong>; the listing stays hidden until the seller is approved.</Alert></div>}
+      {l.moderation_note && <div className="mb-4"><Alert kind="info" title="Last review note">{l.moderation_note}</Alert></div>}
       <div className="grid-2">
         <div className="stack-lg">
           <Card title="Part" actions={<StatusBadge status={l.status} />} pad>
@@ -112,7 +112,7 @@ export function AdminListingPage({ id }: { id: number }) {
               <dt>Tax</dt><dd>HSN <span className="pn">{l.hsn_code}</span> · GST {l.gst_rate_bps / 100}%</dd>
               <dt>Warranty · weight</dt><dd>{warranty(l.warranty_months)} · {l.weight_grams} g</dd>
             </dl>
-            {l.description && <p className="small" style={{ marginTop: 16, whiteSpace: "pre-line" }}>{l.description}</p>}
+            {l.description && <p className="small mt-4 pre-line">{l.description}</p>}
           </Card>
           <Card title={l.is_universal ? "Fitment: universal" : `Fitment (${l.fitment.length} variants)`} pad>
             {l.is_universal ? <p className="muted">Marked as universal — check that the category really is universal (oils, fluids, bulbs).</p> : (
@@ -126,7 +126,7 @@ export function AdminListingPage({ id }: { id: number }) {
         </div>
         <div className="stack-lg">
           <Card title={`Photos (${l.images.length})`} pad>
-            {l.images.length === 0 ? <p className="muted">No photos.</p> : <><img className="thumb-lg" src={l.images[0]!.url} alt="Main photo" /><div className="thumbs-row" style={{ marginTop: 8 }}>{l.images.slice(1).map((i) => <img key={i.id} className="thumb-lg" src={i.thumb} alt="" />)}</div></>}
+            {l.images.length === 0 ? <p className="muted">No photos.</p> : <><img className="thumb-lg" src={l.images[0]!.url} alt="Main photo" /><div className="thumbs-row mt-2">{l.images.slice(1).map((i) => <img key={i.id} className="thumb-lg" src={i.thumb} alt="" />)}</div></>}
           </Card>
           <Card title="Same part number elsewhere">
             {l.same_part_number.length === 0 ? <p className="card__body muted">No other listing uses these numbers.</p> : (
@@ -206,7 +206,7 @@ export function AdminOrderPage({ id }: { id: number }) {
             <Card key={f.id} title={<h2>{f.seller.name}</h2>} actions={<StatusBadge status={f.status} />} pad>
               <div className="stack" style={{ "--gap": "16px" }}>
                 {f.status !== "cancelled" && f.status !== "pending_payment" && <TrackingRoute status={f.status} events={f.events} />}
-                <ul className="review-lines" style={{ border: "1px solid var(--rule)", borderRadius: 6 }}>
+                <ul className="review-lines boxed">
                   {f.items.map((i) => <li key={i.id}><span className="grow"><span className="strong">{i.title}</span><span className="small muted"> · <span className="pn">{i.part_number}</span></span></span><span className="nowrap">{i.quantity} × {rupees(i.unit_price_paise)}</span></li>)}
                 </ul>
                 <div className="small muted">Items {rupees(f.items_paise)} · delivery {rupees(f.shipping_paise)} · commission {rupees(f.commission_paise ?? 0)} · TCS {rupees(f.tcs_paise ?? 0)}{f.payout_id ? ` · settled in payout #${f.payout_id}` : ""}{f.refund_paise ? ` · refunded ${rupees(f.refund_paise)}` : ""}</div>
@@ -226,10 +226,10 @@ export function AdminOrderPage({ id }: { id: number }) {
         <div className="stack-lg">
           <Card title="Payment" pad>
             <SummaryRows rows={[{ label: "Items", value: rupees(o.items_paise) }, { label: "Delivery", value: rupees(o.shipping_paise) }, { label: "GST included", value: rupeesRounded(o.gst_paise), muted: true }]} total={{ label: "Total", value: rupees(o.total_paise) }} />
-            <div style={{ marginTop: 12 }}><StatusBadge status={o.payment_status} /></div>
-            {o.payments && o.payments.length > 0 && <ul className="events" style={{ marginTop: 12 }}>{o.payments.map((p) => <li key={p.intent_id}><span className="muted">{dateTime(p.created_at)}</span><span>{p.provider} · {rupees(p.amount_paise)} · <strong>{p.status}</strong></span></li>)}</ul>}
+            <div className="mt-3"><StatusBadge status={o.payment_status} /></div>
+            {o.payments && o.payments.length > 0 && <ul className="events mt-3">{o.payments.map((p) => <li key={p.intent_id}><span className="muted">{dateTime(p.created_at)}</span><span>{p.provider} · {rupees(p.amount_paise)} · <strong>{p.status}</strong></span></li>)}</ul>}
           </Card>
-          <Card title="Ship to" pad><p className="small"><strong>{o.address.full_name}</strong><br />{o.address.line1}{o.address.line2 ? `, ${o.address.line2}` : ""}<br />{o.address.city}, {o.address.state} {o.address.pincode}<br />{o.address.phone}</p>{o.vehicle_label && <p className="small muted" style={{ marginTop: 8 }}>For {o.vehicle_label}</p>}</Card>
+          <Card title="Ship to" pad><p className="small"><strong>{o.address.full_name}</strong><br />{o.address.line1}{o.address.line2 ? `, ${o.address.line2}` : ""}<br />{o.address.city}, {o.address.state} {o.address.pincode}<br />{o.address.phone}</p>{o.vehicle_label && <p className="small muted mt-2">For {o.vehicle_label}</p>}</Card>
         </div>
       </div>
       <Dialog open={cancelId !== null} onClose={() => setCancelId(null)} title="Cancel shipment" footer={<><Button variant="ghost" onClick={() => setCancelId(null)}>Back</Button><Button variant="danger" busy={busy.endsWith("cancel")} onClick={() => cancelId && void act(cancelId, "cancel", { reason })}>Cancel shipment</Button></>}>
@@ -313,9 +313,9 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title="Marketplace settings" subtitle="Changes apply to orders placed after saving. Existing orders keep the rates they were placed with." />
-      {!q.data && <Card pad><div style={{ maxWidth: 720 }}><SkeletonForm fields={4} /></div></Card>}
+      {!q.data && <Card pad><div className="measure"><SkeletonForm fields={4} /></div></Card>}
       {q.data && <Card pad>
-        <form className="form-grid" style={{ maxWidth: 720 }} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <form className="form-grid measure" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <Field label="Commission (%)" error={errors.commission_bps} hint="Charged on item value, per seller shipment. Max 30%.">{(p) => <input className="input" {...p} inputMode="decimal" value={form.commission} onChange={(e) => setForm({ ...form, commission: e.target.value })} />}</Field>
           <Field label="Return window (days)" error={errors.return_window_days} hint="Also the hold period before payout.">{(p) => <input className="input" {...p} inputMode="numeric" value={form.days} onChange={(e) => setForm({ ...form, days: e.target.value.replace(/\D/g, "") })} />}</Field>
           <Field label="Delivery fee per shipment (₹)" error={errors.shipping_fee_paise}>{(p) => <input className="input" {...p} inputMode="decimal" value={form.fee} onChange={(e) => setForm({ ...form, fee: e.target.value })} />}</Field>

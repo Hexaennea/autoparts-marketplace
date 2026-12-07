@@ -11,6 +11,7 @@
     "test": "node --test --experimental-strip-types src/lib/*.test.ts"
   },
   "dependencies": {
+    "@capacitor-firebase/authentication": "7.5.0",
     "@capacitor/core": "7.6.10",
     "@capacitor/push-notifications": "7.0.7",
     "firebase": "11.10.0",

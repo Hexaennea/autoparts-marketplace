@@ -71,12 +71,12 @@ export function ImportPage() {
       </div>
 
       {report && (
-        <div style={{ marginTop: 20 }} className="stack">
+        <div className="stack mt-5">
           {report.ok && report.dry_run && <Alert kind="ok" title="Ready to import">{report.rows} rows checked: {report.new} new listings, {report.updates} updates.</Alert>}
           {report.ok && !report.dry_run && <Alert kind="ok" title="Import complete">{report.created} new drafts created and {report.updated} listings updated. Add their photos in Step 4 below, then submit the drafts for review.</Alert>}
           {!report.ok && (
             <Card title={`${report.error_count} problem${report.error_count === 1 ? "" : "s"} to fix`}>
-              <div className="table-wrap" style={{ maxHeight: 420 }}>
+              <div className="table-wrap table-wrap--tall">
                 <table className="table">
                   <thead><tr><th>Row</th><th>Column</th><th>Problem</th></tr></thead>
                   <tbody>{report.errors.map((e, i) => <tr key={i}><td className="strong">{e.row || "—"}</td><td className="pn">{e.field}</td><td>{e.message}</td></tr>)}</tbody>
@@ -243,7 +243,7 @@ function BulkPhotos() {
               <label className="check"><input type="radio" name="photo-mode" checked={mode === "add"} onChange={() => setMode("add")} /> Add after existing photos</label>
               <label className="check"><input type="radio" name="photo-mode" checked={mode === "replace"} onChange={() => setMode("replace")} /> Replace existing photos</label>
             </div>
-            <div className="table-wrap" style={{ maxHeight: 420 }}>
+            <div className="table-wrap table-wrap--tall">
               <table className="table">
                 <thead><tr><th>Photo file</th><th>Listing</th><th>Photo no.</th><th>Status</th></tr></thead>
                 <tbody>

@@ -55,7 +55,7 @@ export function SellerSettings() {
             <dt>Seller since</dt><dd>{date(p.created_at)}</dd>
             {p.reviewed_at && <><dt>Verified</dt><dd>{date(p.reviewed_at)}</dd></>}
           </dl>
-          <p className="xs muted" style={{ marginTop: 16 }}>To change GSTIN or bank details, contact seller support — changes are re-verified before the next payout.</p>
+          <p className="xs muted mt-4">To change GSTIN or bank details, contact seller support — changes are re-verified before the next payout.</p>
         </Card>
       </div>
     </>

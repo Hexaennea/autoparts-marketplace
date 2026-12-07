@@ -37,7 +37,7 @@ export const DEFAULT_THEME: ThemeSettings = {
 
 /** Each preset's base colours (mirrors tokens.css) — used to seed the colour pickers. */
 export const PRESET_COLORS: Record<ThemeName, Required<{ [K in keyof ThemeColors]: string }>> = {
-  classic: { brand: "#0b4aa2", button: "#0b0b0c", buy: "#1d8a3c", accent: "#1a6ed8" },
+  classic: { brand: "#0f2747", button: "#1e3a8a", buy: "#1e3a8a", accent: "#1d4ed8" },
   midnight: { brand: "#18181b", button: "#0b0b0c", buy: "#1d8a3c", accent: "#1a6ed8" },
   forest: { brand: "#0f5132", button: "#0f5132", buy: "#c2410c", accent: "#0e7a4f" },
   crimson: { brand: "#a11d2b", button: "#a11d2b", buy: "#0b0b0c", accent: "#b42335" },

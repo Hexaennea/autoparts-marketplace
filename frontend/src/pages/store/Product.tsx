@@ -313,7 +313,7 @@ export function ProductPage({ id }: { id: number }) {
               )}
               <div className="buybox__actions">
                 <Quantity value={qty} max={Math.max(1, Math.min(20, p.stock))} onChange={(n) => setQty(Math.max(1, n))} />
-                <Button variant="primary" icon={LuShoppingCart} disabled={!p.in_stock} busy={busy === "add"} onClick={() => void buy(false)}>Add to cart</Button>
+                <Button variant="buy" icon={LuShoppingCart} disabled={!p.in_stock} busy={busy === "add"} onClick={() => void buy(false)}>Add to cart</Button>
                 <Button variant="ink" icon={LuZap} disabled={!p.in_stock} busy={busy === "buy"} onClick={() => void buy(true)}>Buy now</Button>
               </div>
             </div>

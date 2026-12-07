@@ -172,7 +172,7 @@ export function SearchPage() {
               <div className="strong">Add your car to see what fits</div>
               <span className="small muted">Each result will be marked with a clear fit check for your variant.</span>
             </div>
-            <Button size="sm" variant="sticker" onClick={() => setCarOpen(true)}>Select your car</Button>
+            <Button size="sm" variant="primary" onClick={() => setCarOpen(true)}>Select your car</Button>
           </div>
         )}
 
