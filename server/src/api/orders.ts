@@ -20,7 +20,7 @@ import {
   withinReturnWindow,
 } from "../services/commerce.js";
 import { type PaymentGateway, paymentGateway } from "../services/payments.js";
-import { LongText, Text, optional } from "../util.js";
+import { LongText, Text, gstInShipment, optional } from "../util.js";
 
 /** Integer field (accepts numeric strings like pydantic's lax mode; missing → "Field required"). */
 const IntField = () =>
@@ -57,7 +57,8 @@ const ReasonIn = z.object({
 
 /** Shopper order filters: an order matches a status group when any of its shipments is in it. */
 const ORDER_GROUPS = {
-  active: ["pending_payment", "placed", "packed", "shipped"],
+  awaiting_payment: ["pending_payment"],
+  active: ["placed", "packed", "shipped"],
   delivered: ["delivered"],
   returns: ["return_requested", "returned"],
   cancelled: ["cancelled"],
@@ -69,7 +70,7 @@ const ORDER_PERIOD_DAYS = { "30d": 30, "6m": 183, "1y": 365 } as const;
 const blankToNull = (v: unknown) => (v === "" || v === undefined ? null : v);
 
 const OrdersQuery = z.object({
-  status: z.preprocess(blankToNull, z.enum(["active", "delivered", "returns", "cancelled"]).nullable()),
+  status: z.preprocess(blankToNull, z.enum(["awaiting_payment", "active", "delivered", "returns", "cancelled"]).nullable()),
   period: z.preprocess(blankToNull, z.enum(["30d", "6m", "1y"]).nullable()),
   q: z.string().max(60).default(""),
   page: IntField().pipe(z.number().gte(1).lte(1000)).default(1),
@@ -86,7 +87,7 @@ export async function fulfilmentOut(
 ): Promise<Record<string, unknown>> {
   const items = await db.all(
     `SELECT oi.id, oi.product_id, oi.title, oi.brand, oi.part_number, oi.sku, oi.unit_price_paise,
-            oi.quantity, oi.line_total_paise, oi.gst_rate_bps, oi.hsn_code,
+            oi.quantity, oi.line_total_paise, oi.gst_rate_bps, oi.hsn_code, oi.list_price_paise,
             (SELECT m.thumb_path FROM media m WHERE m.product_id = oi.product_id ORDER BY m.position, m.id LIMIT 1) AS thumb
      FROM order_items oi WHERE oi.fulfilment_id = ? ORDER BY oi.id`,
     [f.id],
@@ -102,6 +103,9 @@ export async function fulfilmentOut(
     seller: { id: f.seller_id, name: f.seller_name ?? null },
     items_paise: f.items_paise,
     shipping_paise: f.shipping_paise,
+    // What this shipment cost the buyer (parts plus its delivery charge).
+    subtotal_paise: Number(f.items_paise) + Number(f.shipping_paise),
+    item_count: items.reduce((n, i) => n + Number(i.quantity), 0),
     carrier: f.carrier,
     tracking_number: f.tracking_number,
     cancel_reason: f.cancel_reason,
@@ -110,7 +114,12 @@ export async function fulfilmentOut(
     shipped_at: f.shipped_at,
     delivered_at: f.delivered_at,
     invoice_number: f.invoice_number ?? null,
-    items: items.map(({ thumb, ...rest }) => ({ ...rest, image: mediaUrl(thumb) })),
+    items: items.map(({ thumb, list_price_paise, ...rest }) => ({
+      ...rest,
+      // The price before the mechanic trade discount; null when the line had no discount.
+      list_price_paise: list_price_paise === null || list_price_paise === undefined ? null : Number(list_price_paise),
+      image: mediaUrl(thumb),
+    })),
     events: events.map((e) => ({ ...e, label: STATUS_LABEL[e.status] ?? e.status })),
   };
   if (perspective === "buyer") {
@@ -149,6 +158,7 @@ export async function orderOut(db: Db, order: Row, { returnDays }: { returnDays:
   for (const f of fulfilmentsOut) {
     for (const item of f.items as { id: number; reviewed?: boolean }[]) item.reviewed = reviewed.has(item.id);
   }
+  const refundedPaise = fulfilments.reduce((sum, f) => sum + Number(f.refund_paise ?? 0), 0);
   return {
     id: order.id,
     number: order.number,
@@ -158,7 +168,25 @@ export async function orderOut(db: Db, order: Row, { returnDays }: { returnDays:
     items_paise: order.items_paise,
     shipping_paise: order.shipping_paise,
     total_paise: order.total_paise,
-    gst_paise: order.gst_paise,
+    // Money given back (cancelled or returned shipments) and what the buyer paid after that.
+    refunded_paise: refundedPaise,
+    net_paid_paise: Number(order.total_paise) - refundedPaise,
+    item_count: fulfilmentsOut.reduce((n, f) => n + Number(f.item_count), 0),
+    shipment_count: fulfilmentsOut.length,
+    // Set on a mechanic's order: their tier and what the trade discount took off.
+    mechanic_tier: order.mechanic_tier ?? null,
+    mechanic_discount_paise: Number(order.mechanic_discount_paise ?? 0),
+    // Worked out from the order lines rather than read from orders.gst_paise, so orders placed before
+    // delivery charges were counted show the same GST as their invoices.
+    gst_paise: fulfilmentsOut.reduce(
+      (sum, f) =>
+        sum +
+        gstInShipment(
+          (f.items as { line_total_paise: number; gst_rate_bps: number }[]).map((i) => ({ totalPaise: Number(i.line_total_paise), rateBps: Number(i.gst_rate_bps) })),
+          Number(f.shipping_paise),
+        ),
+      0,
+    ),
     vehicle_label: order.vehicle_label,
     address: {
       full_name: order.ship_name,

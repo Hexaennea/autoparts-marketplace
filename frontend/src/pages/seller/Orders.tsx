@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { LuArrowRight, LuDownload, LuPackageCheck, LuPrinter, LuSearch, LuTruck } from "react-icons/lu";
+import { LuDownload, LuPackageCheck, LuPrinter, LuSearch, LuTruck } from "react-icons/lu";
 import emptyArt from "../../assets/art/timing-belt.svg";
 import { api, ApiError, errorMessage } from "../../lib/api";
-import { date, dateTime, gstPercent, rupees } from "../../lib/format";
+import { date, dateTime, rupees } from "../../lib/format";
 import { invalidate, useDebounced, useQuery } from "../../lib/query";
 import { Link, useSearchParams } from "../../lib/router";
 import type { Fulfilment, Paged } from "../../lib/types";
@@ -10,19 +10,33 @@ import { useToast } from "../../state/app";
 import { Barcode, FALLBACK_ART, StatusBadge, SummaryRows, TrackingRoute } from "../../ui/commerce";
 import { RefreshButton } from "../../ui/refresh";
 import { refreshUnread } from "../../ui/notifications";
-import { Alert, Button, Card, Dialog, Empty, ErrorState, Field, PageHeader, Pagination, SkeletonDetail, SkeletonTable, Tabs } from "../../ui/core";
+import { Alert, Badge, Button, Card, Dialog, Empty, ErrorState, Field, PageHeader, Pagination, SkeletonDetail, SkeletonTable, Tabs } from "../../ui/core";
 
 interface Row {
   id: number; status: string; status_label: string; items_paise: number; shipping_paise: number; created_at: string;
   tracking_number: string | null; carrier: string | null; number: string; ship_city: string; ship_state: string;
   payment_method: string; units: number; first_item: string;
+  net_paise?: number; payout_state?: PayoutState | null; payable_at?: string | null; payout_hold_note?: string | null;
 }
 
-type Tab = "to_ship" | "shipped" | "delivered" | "returns" | "cancelled" | "all";
+type PayoutState = "paid" | "due" | "on_hold" | "in_window";
+
+type Tab = "placed" | "packed" | "shipped" | "delivered" | "returns" | "cancelled" | "all";
+
+/** Payout state of a delivered order, as a badge. */
+function PayoutBadge({ state, payableAt }: { state: PayoutState | null | undefined; payableAt?: string | null | undefined }) {
+  if (!state) return <span className="muted">—</span>;
+  if (state === "paid") return <Badge kind="ok">Paid</Badge>;
+  if (state === "due") return <Badge kind="info">Due</Badge>;
+  if (state === "on_hold") return <Badge kind="warn">On hold</Badge>;
+  return <><Badge>In return window</Badge>{payableAt && <span className="cell-sub">Payable {date(payableAt)}</span>}</>;
+}
 
 export function SellerOrdersPage() {
   const [params, update] = useSearchParams();
-  const status = (params.get("status") ?? "to_ship") as Tab;
+  // "to_ship" is the old combined tab (placed + packed); it now opens "To pack".
+  const raw = params.get("status");
+  const status = (!raw || raw === "to_ship" ? "placed" : raw) as Tab;
   const page = Number(params.get("page") ?? 1) || 1;
   const [text, setText] = useState(params.get("q") ?? "");
   const q = useDebounced(text, 300);
@@ -30,6 +44,7 @@ export function SellerOrdersPage() {
   const list = useQuery<Paged<Row> & { counts: Record<string, number> }>("/api/seller/orders", { status: status === "all" ? undefined : status, q: params.get("q") ?? "", page });
   const d = list.data;
   const c = d?.counts ?? {};
+  const showPayout = status === "delivered" || status === "all";
   return (
     <>
       <PageHeader title="Orders" subtitle="Pack within a day and ship within two. Buyers see every step."
@@ -38,31 +53,37 @@ export function SellerOrdersPage() {
         <Tabs<Tab>
           label="Order status"
           value={status}
-          onChange={(s) => update({ status: s === "to_ship" ? null : s, page: null })}
+          onChange={(s) => update({ status: s === "placed" ? null : s, page: null })}
           items={[
-            { value: "to_ship", label: "To ship", count: c.to_ship ?? 0 }, { value: "shipped", label: "Shipped", count: c.shipped ?? 0 },
+            { value: "placed", label: "To pack", count: c.placed ?? 0 }, { value: "packed", label: "To ship", count: c.packed ?? 0 },
+            { value: "shipped", label: "Shipped", count: c.shipped ?? 0 },
             { value: "delivered", label: "Delivered", count: c.delivered ?? 0 }, { value: "returns", label: "Returns", count: c.returns ?? 0 },
             { value: "cancelled", label: "Cancelled", count: c.cancelled ?? 0 }, { value: "all", label: "All", count: c.all ?? 0 },
           ]}
         />
         <div className="toolbar"><div className="input-group"><LuSearch aria-hidden="true" /><input className="input" type="search" placeholder="Order number" aria-label="Search by order number" value={text} onChange={(e) => setText(e.target.value)} /></div></div>
         {list.error && <ErrorState message={list.error.message} onRetry={list.reload} />}
-        {!d && <SkeletonTable rows={6} cols={7} />}
-        {d?.total === 0 && <Empty art={emptyArt} title={status === "to_ship" ? "Nothing to ship right now" : "No orders here"}>{status === "to_ship" ? "New orders appear here the moment they're paid or placed on COD." : "Try another tab."}</Empty>}
+        {!d && <SkeletonTable rows={6} cols={showPayout ? 8 : 7} />}
+        {d?.total === 0 && (status === "placed" && !q
+          ? <Empty art={emptyArt} title="Nothing to pack right now">New orders appear here the moment they're paid or placed on COD.</Empty>
+          : d.total === 0 && status === "packed" && !q
+          ? <Empty art={emptyArt} title="Nothing to ship right now">Orders you mark as packed wait here until you add the courier and tracking number.</Empty>
+          : <Empty art={emptyArt} title="No data found">{q ? "Try another tab or a different order number." : "Try another tab."}</Empty>)}
         {d && d.total > 0 && (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Order</th><th>Items</th><th>Ship to</th><th>Payment</th><th className="right">Amount</th><th>Status</th><th /></tr></thead>
+              <thead><tr><th>Order</th><th>Items</th><th>Ship to</th><th>Payment</th><th className="right">Amount</th><th className="right">You receive</th><th>Status</th>{showPayout && <th>Payout</th>}</tr></thead>
               <tbody>
                 {d.items.map((r) => (
                   <tr key={r.id}>
                     <td><Link to={`/seller/orders/${r.id}`} className="table-title pn">{r.number}</Link><span className="cell-sub">{dateTime(r.created_at)}</span></td>
                     <td><span className="clamp-2 cell-narrow">{r.first_item}</span><span className="cell-sub">{r.units} unit{r.units === 1 ? "" : "s"}</span></td>
-                    <td>{r.ship_city}<span className="cell-sub">{r.ship_state}</span></td>
+                    <td>{r.ship_city}</td>
                     <td>{r.payment_method === "cod" ? "COD" : "Prepaid"}</td>
-                    <td className="right strong">{rupees(r.items_paise + r.shipping_paise)}</td>
+                    <td className="right">{rupees(r.items_paise + r.shipping_paise)}</td>
+                    <td className="right strong">{r.net_paise === undefined ? "—" : rupees(r.net_paise)}</td>
                     <td><StatusBadge status={r.status} />{r.tracking_number && <span className="cell-sub pn">{r.tracking_number}</span>}</td>
-                    <td><Button size="sm" variant="ghost" to={`/seller/orders/${r.id}`} iconRight={LuArrowRight}>Open</Button></td>
+                    {showPayout && <td><PayoutBadge state={r.payout_state} payableAt={r.payable_at} /></td>}
                   </tr>
                 ))}
               </tbody>
@@ -76,11 +97,28 @@ export function SellerOrdersPage() {
 }
 
 interface Detail extends Fulfilment {
-  order: { id: number; number: string; created_at: string; payment_method: string; payment_status: string; vehicle_label: string | null };
+  order: { id: number; number: string; created_at: string; payment_method: string; payment_status: string; vehicle_label: string | null; mechanic_tier?: 1 | 2 | null };
   ship_to: { full_name: string; phone: string; line1: string; line2: string | null; landmark: string | null; city: string; state: string; pincode: string };
   ship_from: { display_name: string; business_name: string; gstin: string; address_line: string; city: string; state: string; pincode: string; phone: string };
   commission_paise: number; commission_bps: number; tcs_paise: number; net_paise: number; cod_amount_paise: number; actions: string[];
+  return_window_days?: number;
+  payout?: { payout_state: PayoutState | null; payable_at: string | null; reference: string | null; paid_at: string | null; hold_note: string | null };
 }
+
+/** Where this order's money stands: one sentence under "Your earnings". */
+function payoutText(d: Detail): string {
+  const days = d.return_window_days ?? 7;
+  const p = d.payout;
+  if (d.status === "cancelled" || d.status === "returned") return "Nothing is paid out for this order.";
+  if (d.status === "return_requested") return "Paid out once the return request is settled.";
+  if (!p || !p.payout_state) return `Paid out after delivery and the ${days}-day return window.`;
+  if (p.payout_state === "paid") return `Paid in payout ${p.reference ?? ""}${p.paid_at ? ` on ${date(p.paid_at)}` : ""}.`;
+  if (p.payout_state === "on_hold") return `On hold${p.hold_note ? `: ${p.hold_note}` : ""}. It is paid once this is sorted out.`;
+  if (p.payout_state === "due") return `Due in the next payout${p.payable_at ? ` (payable since ${date(p.payable_at)})` : ""}.`;
+  return `Due on ${p.payable_at ? date(p.payable_at) : "—"}, after the ${days}-day return window.`;
+}
+
+const ROUTE_STATUSES = new Set(["placed", "packed", "shipped", "delivered"]);
 
 const CARRIERS = ["Delhivery", "Blue Dart", "DTDC", "Ekart", "Xpressbees", "Shadowfax", "India Post"];
 
@@ -111,10 +149,16 @@ export function SellerOrderPage({ id }: { id: number }) {
   if (!d) return <SkeletonDetail />;
   const a = d.ship_to;
   const has = (x: string) => d.actions.includes(x);
+  // The route already shows placed/packed/shipped/delivered with their dates; list only what it can't show
+  // (shipping notes, returns, refunds), so nothing appears twice.
+  const extraEvents = d.events.filter((e) => !ROUTE_STATUSES.has(e.status) || (e.note && e.status !== "shipped"));
+  const isCod = d.order.payment_method === "cod";
+  const codCollected = isCod && (d.order.payment_status === "cod_collected" || ["delivered", "return_requested", "returned"].includes(d.status));
 
   return (
     <>
       <PageHeader
+        crumb={`Order ${d.order.number}`}
         title={<>Order <span className="pn">{d.order.number}</span></>}
         subtitle={`Placed ${dateTime(d.order.created_at)} · ${d.order.payment_method === "cod" ? "Cash on delivery" : "Prepaid"}`}
         back={{ to: "/seller/orders", label: "Orders" }}
@@ -134,31 +178,38 @@ export function SellerOrderPage({ id }: { id: number }) {
       />
       {d.status === "return_requested" && <div className="mb-4"><Alert kind="warn" title="The buyer wants to return this">{d.return_reason}</Alert></div>}
       {d.order.vehicle_label && <div className="mb-4"><Alert kind="info">Buyer's car: <strong>{d.order.vehicle_label}</strong></Alert></div>}
+      {d.order.mechanic_tier && <div className="mb-4"><Alert kind="info" title="Mechanic order">A garage bought this at the trade price, so the item price is a little lower than your listing and your commission is lower too. Your earnings are shown below.</Alert></div>}
       <div className="grid-2">
         <div className="stack-lg">
           <Card title="Progress" actions={<StatusBadge status={d.status} />} pad>
             {d.status === "cancelled" ? <Alert kind="bad" title="Cancelled">{d.cancel_reason}</Alert> : <TrackingRoute status={d.status} events={d.events} />}
             {d.tracking_number && <p className="small mt-4">{d.carrier} · <span className="pn strong">{d.tracking_number}</span></p>}
+            {extraEvents.length > 0 && (
+              <ul className="events mt-4">{extraEvents.map((e, i) => <li key={i}><span className="muted">{dateTime(e.created_at)}</span><span><strong>{e.label}</strong>{e.note ? ` — ${e.note}` : ""}</span></li>)}</ul>
+            )}
           </Card>
           <Card title={`Items (${d.items.reduce((s, i) => s + i.quantity, 0)})`}>
             <ul className="cart-lines">
               {d.items.map((i) => (
                 <li key={i.id} className="cart-line">
                   <span className="cart-line__img"><img src={i.image ?? FALLBACK_ART} alt="" width={72} height={72} /></span>
-                  <div className="cart-line__info"><div className="micro">{i.brand}</div><Link to={`/seller/listings/${i.product_id}`} className="cart-line__title">{i.title}</Link><div className="small muted"><span className="pn">{i.part_number}</span> · SKU {i.sku} · HSN {i.hsn_code} · GST {gstPercent(i.gst_rate_bps)}</div></div>
+                  <div className="cart-line__info"><div className="micro">{i.brand}</div><Link to={`/seller/listings/${i.product_id}`} className="cart-line__title">{i.title}</Link><div className="small muted"><span className="pn">{i.part_number}</span> · SKU {i.sku}</div></div>
                   <div className="cart-line__price"><div className="strong">{i.quantity} × {rupees(i.unit_price_paise)}</div><div className="small">{rupees(i.line_total_paise)}</div></div>
                 </li>
               ))}
             </ul>
           </Card>
-          <Card title="History" pad>
-            <ul className="events">{d.events.map((e, i) => <li key={i}><span className="muted">{dateTime(e.created_at)}</span><span><strong>{e.label}</strong>{e.note ? ` — ${e.note}` : ""}</span></li>)}</ul>
-          </Card>
         </div>
         <div className="stack-lg">
           <Card title="Ship to" pad>
             <p className="small"><strong>{a.full_name}</strong><br />{a.line1}{a.line2 ? `, ${a.line2}` : ""}{a.landmark ? ` (near ${a.landmark})` : ""}<br />{a.city}, {a.state} <span className="pn">{a.pincode}</span><br />{a.phone}</p>
-            {d.cod_amount_paise > 0 && <p className="small mt-2">Collect <strong>{rupees(d.cod_amount_paise)}</strong> in cash on delivery.</p>}
+            {isCod && (
+              <p className="small mt-2">
+                Cash on delivery:{" "}
+                {d.status === "cancelled" ? "not collected (cancelled)." : codCollected ? <><strong>{rupees(d.cod_amount_paise)}</strong> collected.</> : <>collect <strong>{rupees(d.cod_amount_paise)}</strong> at delivery.</>}
+              </p>
+            )}
+            {!isCod && <p className="small mt-2">Paid online{d.refund_paise ? ` · ${rupees(d.refund_paise)} refunded` : ""}.</p>}
           </Card>
           <Card title="Your earnings" pad>
             <SummaryRows
@@ -171,7 +222,7 @@ export function SellerOrderPage({ id }: { id: number }) {
               ]}
               total={{ label: "You receive", value: rupees(d.status === "cancelled" || d.status === "returned" ? 0 : d.net_paise) }}
             />
-            <p className="xs muted mt-2">Paid out after delivery and the 7-day return window.</p>
+            <p className="small mt-2">{payoutText(d)}</p>
           </Card>
         </div>
       </div>

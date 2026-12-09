@@ -1,6 +1,6 @@
-# PartPilot mobile app (Android, later iOS)
+# Partzit mobile app (Android, later iOS)
 
-The app in `mobile/` is a [Capacitor](https://capacitorjs.com) shell: it opens the PartPilot website
+The app in `mobile/` is a [Capacitor](https://capacitorjs.com) shell: it opens the Partzit website
 inside a native app and adds what a website can't do as well, chiefly **push notifications** with
 sound on the phone. Every page, login and order flow is the website itself, so a website deploy
 updates the app too; only native changes (icon, permissions, plugins) need a new app build.
@@ -8,7 +8,7 @@ updates the app too; only native changes (icon, permissions, plugins) need a new
 | Item | Value |
 | --- | --- |
 | App ID (permanent) | `com.harsivautotech.partpilot` |
-| App name | PartPilot |
+| App name | Partzit (the app ID above keeps the earlier working name — it can never change once the app is on the Play Store) |
 | Website it opens | `server.url` in `mobile/capacitor.config.json` (the Cloud Run test site for now; change to the live domain before Play Store) |
 | Firebase project | PartPilot, `partpilot-b6b87` (Spark / free) on harsivautotechpvt@gmail.com |
 

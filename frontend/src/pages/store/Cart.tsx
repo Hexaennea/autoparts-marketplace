@@ -1,6 +1,6 @@
 import { LuArrowRight, LuLock, LuStore, LuTrash2, LuTriangleAlert } from "react-icons/lu";
 import emptyArt from "../../assets/art/brake-pad.svg";
-import { rupees, rupeesRounded } from "../../lib/format";
+import { rupees } from "../../lib/format";
 import { Link } from "../../lib/router";
 import { useAuth, useCart } from "../../state/app";
 import { FALLBACK_ART, SummaryRows } from "../../ui/commerce";
@@ -37,6 +37,9 @@ export function CartPage() {
     );
   }
   const s = quote.summary;
+  const trade = s.mechanic_discount_paise ?? 0;
+  // MRP less the list price only; the trade discount has its own row (older servers sent one combined figure).
+  const mrpSaving = s.mrp_savings_paise ?? Math.max(0, s.savings_paise - trade);
   return (
     <div className="container page">
       <h1 className="page__title">Cart</h1>
@@ -70,17 +73,31 @@ export function CartPage() {
                     </div>
                     <div className="cart-line__price">
                       <div className="price">{rupees(line.line_total_paise)}</div>
+                      {line.mrp_paise * line.quantity > line.line_total_paise && (
+                        <div className="mrp"><span className="sr-only">MRP </span>{rupees(line.mrp_paise * line.quantity)}</div>
+                      )}
                       {line.quantity > 1 && <div className="xs muted">{rupees(line.price_paise)} each</div>}
+                      {line.list_price_paise !== undefined && line.list_price_paise > line.price_paise && (
+                        <div className="xs ok-text">Trade price</div>
+                      )}
                     </div>
                   </li>
                 ))}
               </ul>
-              {g.free_shipping_remaining_paise > 0 && (
-                <div className="card__foot shipment__hint">
-                  <span className="small">Add <strong>{rupees(g.free_shipping_remaining_paise)}</strong> more from {g.seller.name} for free delivery.</span>
-                  <div className="progress"><span style={{ width: `${Math.min(100, (g.items_paise / quote.rules.free_shipping_threshold_paise) * 100)}%` }} /></div>
+              <div className="card__foot shipment__hint">
+                <div className="row row--between small">
+                  <span className="muted">
+                    Items {rupees(g.items_paise)} + delivery {g.shipping_paise ? rupees(g.shipping_paise) : "free"}
+                  </span>
+                  <span>Subtotal <strong>{rupees(g.subtotal_paise ?? g.items_paise + g.shipping_paise)}</strong></span>
                 </div>
-              )}
+                {g.free_shipping_remaining_paise > 0 && (
+                  <>
+                    <span className="small">Add <strong>{rupees(g.free_shipping_remaining_paise)}</strong> more from {g.seller.name} for free delivery.</span>
+                    <div className="progress"><span style={{ width: `${Math.min(100, (g.items_paise / quote.rules.free_shipping_threshold_paise) * 100)}%` }} /></div>
+                  </>
+                )}
+              </div>
             </section>
           ))}
         </div>
@@ -89,13 +106,22 @@ export function CartPage() {
             <h2>Order summary</h2>
             <SummaryRows
               rows={[
-                { label: `Items (${s.item_count})`, value: rupees(s.items_paise) },
+                { label: `Items (${s.item_count})`, value: rupees(s.items_paise + trade) },
+                ...(trade ? [{ label: `Trade discount (Tier ${quote?.mechanic?.tier ?? 1})`, value: <span className="ok-text">− {rupees(trade)}</span> }] : []),
                 { label: `Delivery (${quote.groups.length} shipment${quote.groups.length === 1 ? "" : "s"})`, value: s.shipping_paise ? rupees(s.shipping_paise) : "Free" },
-                ...(s.savings_paise ? [{ label: "You save vs MRP", value: <span className="ok-text">{rupees(s.savings_paise)}</span> }] : []),
-                { label: "Includes GST", value: rupeesRounded(s.gst_paise), muted: true },
+                { label: "Includes GST", value: rupees(s.gst_paise), muted: true },
               ]}
               total={{ label: "Total", value: rupees(s.total_paise) }}
             />
+            {(mrpSaving > 0 || trade > 0) && (
+              <p className="small ok-text">
+                {mrpSaving > 0 && trade > 0
+                  ? <>You save {rupees(mrpSaving + trade)}: {rupees(mrpSaving)} MRP saving and {rupees(trade)} trade discount.</>
+                  : mrpSaving > 0
+                    ? <>MRP saving: you pay {rupees(mrpSaving)} less than MRP.</>
+                    : <>Trade discount: {rupees(trade)} off list prices.</>}
+              </p>
+            )}
             <Button to={user ? "/checkout" : "/login?next=/checkout"} variant="primary" size="lg" block iconRight={LuArrowRight} className={quote.groups.length ? "" : "is-disabled"}>
               {user ? "Checkout" : "Sign in to checkout"}
             </Button>

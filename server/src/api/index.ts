@@ -8,3 +8,4 @@ import "./seller.js";
 import "./admin.js";
 import "./notifications.js";
 import "./admins.js";
+import "./mechanic.js";

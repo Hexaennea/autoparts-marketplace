@@ -1,9 +1,10 @@
 // Core UI primitives. Every interactive component has hover, focus, disabled and loading states.
-import { useEffect, useId, useRef } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuInfo, LuMinus, LuPlus, LuSearch, LuTriangleAlert, LuX } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import { Link } from "../lib/router";
+import { useDrawerSwipe, useTabMarker } from "./motion";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "ink" | "sticker" | "buy";
 
@@ -286,35 +287,60 @@ export function Card({ title, actions, children, footer, pad = false, className 
   );
 }
 
-/** Native <dialog>: focus trap, Esc to close and backdrop come from the platform. */
+/**
+ * Native <dialog>: focus trap, Esc to close and backdrop come from the platform.
+ * It animates in and out (styles/motion.css). While it is leaving it keeps showing what it last
+ * held, so the content doesn't vanish a moment before the box does. Drawers can be swiped away.
+ */
 export function Dialog({ open, onClose, title, children, footer, wide, drawer }: {
   open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; drawer?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const held = useRef({ title, children, footer });
+  if (open) held.current = { title, children, footer };
+  // "visible" outlives "open" by the length of the exit animation.
+  const [visible, setVisible] = useState(open);
+  if (open && !visible) setVisible(true);
+  const leaving = visible && !open;
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
-    if (!open && el.open) el.close();
-  }, [open]);
+    const tidy = () => {
+      el.classList.remove("is-settling", "is-swiped-out", "no-enter");
+      el.style.transform = "";
+      delete el.dataset.swiped;
+    };
+    if (open) {
+      if (!el.open) { tidy(); el.showModal(); }
+      return;
+    }
+    const finish = () => { if (el.open) el.close(); tidy(); setVisible(false); };
+    // Never shown, or a swipe has already carried the drawer off the screen: nothing to animate.
+    if (!el.open || el.dataset.swiped) { finish(); return; }
+    const timer = window.setTimeout(finish, drawer ? 220 : 160);
+    return () => window.clearTimeout(timer);
+  }, [open, drawer]);
+  useDrawerSwipe(ref, Boolean(drawer) && open, onClose);
+  const show = open || visible;
+  const content = open ? { title, children, footer } : held.current;
   return (
     <dialog
       ref={ref}
-      className={`dialog ${wide ? "dialog--wide" : ""} ${drawer ? "drawer" : ""}`}
+      className={`dialog ${wide ? "dialog--wide" : ""} ${drawer ? "drawer" : ""} ${leaving ? "is-closing" : ""}`}
       aria-labelledby={titleId}
       onClose={onClose}
       onCancel={(e: { preventDefault: () => void }) => { e.preventDefault(); onClose(); }}
       onClick={(e: { target: EventTarget; currentTarget: EventTarget }) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      {open && (
+      {show && (
         <>
           <div className="dialog__head">
-            <h2 id={titleId}>{title}</h2>
+            <h2 id={titleId}>{content.title}</h2>
             <Button variant="ghost" size="sm" icon={LuX} onClick={onClose} aria-label="Close" />
           </div>
-          <div className="dialog__body">{children}</div>
-          {footer && <div className="dialog__foot">{footer}</div>}
+          <div className="dialog__body">{content.children}</div>
+          {content.footer && <div className="dialog__foot">{content.footer}</div>}
         </>
       )}
     </dialog>
@@ -324,8 +350,9 @@ export function Dialog({ open, onClose, title, children, footer, wide, drawer }:
 export function Tabs<T extends string>({ value, onChange, items, label }: {
   value: T; onChange: (value: T) => void; items: { value: T; label: string; count?: number | undefined }[]; label: string;
 }) {
+  const listRef = useTabMarker<HTMLDivElement>(value, items.map((i) => `${i.value}:${i.label}:${i.count ?? ""}`).join("|"));
   return (
-    <div className="tabs" role="tablist" aria-label={label}>
+    <div className="tabs" role="tablist" aria-label={label} ref={listRef}>
       {items.map((item) => (
         <button
           key={item.value}
@@ -370,7 +397,20 @@ export function Quantity({ value, max, onChange, small, label = "Quantity" }: { 
   );
 }
 
-export function PageHeader({ title, subtitle, actions, back }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: { to: string; label: string } }) {
+/**
+ * Set by the seller and admin portals: a detail page (one with a `back` link) hands its name to the
+ * top bar, so the breadcrumb reads "Admin / Sellers / Patel Auto Hub" instead of stopping at "Sellers".
+ */
+export const PortalCrumbContext = createContext<((name: string | null) => void) | null>(null);
+
+export function PageHeader({ title, subtitle, actions, back, crumb }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: { to: string; label: string }; crumb?: string }) {
+  const setCrumb = useContext(PortalCrumbContext);
+  const name = crumb ?? (typeof title === "string" ? title : null);
+  useEffect(() => {
+    if (!setCrumb || !back?.to || !name) return;
+    setCrumb(name);
+    return () => setCrumb(null);
+  }, [setCrumb, back?.to, name]);
   return (
     <header className="page-head">
       <div className="grow">
@@ -397,7 +437,12 @@ export function FilterBox({ value, onChange, placeholder }: { value: string; onC
   );
 }
 
-/** "Nothing matches" line under a FilterBox. */
-export function NoMatches({ query }: { query: string }) {
-  return <p className="card__body muted">Nothing matches “{query.trim()}”.</p>;
+/** Shown in place of a list that has nothing for the chosen tab, filter or search. */
+export function NoData() {
+  return <p className="no-data" role="status">No data found</p>;
+}
+
+/** The same "No data found" line, for a FilterBox search that matches nothing. */
+export function NoMatches(_props: { query: string }) {
+  return <NoData />;
 }

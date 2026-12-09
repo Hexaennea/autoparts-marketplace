@@ -4,7 +4,8 @@
     "lib": [
       "ES2023",
       "WebWorker"
-    ]
+    ],
+    "jsxImportSource": "react"
   },
   "include": [
     "src/sw",

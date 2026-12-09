@@ -10,12 +10,14 @@ import {
   cardsWithFit,
   categoryTree,
   getVariant,
+  isLowStock,
   mediaUrl,
   round1,
   variantOut,
   variantsByIds,
   vehicleLabel,
 } from "../services/catalog.js";
+import { type MechanicTerms, mechanicTerms, mechanicUnitPaise } from "../services/mechanics.js";
 import { Search, type SearchParams } from "../services/search.js";
 import { Int, LongText, QueryBool, Text, normalizePartNumber, optional } from "../util.js";
 
@@ -132,10 +134,89 @@ api.route("GET", "/api/home", { query: HomeQuery }, async (ctx) => {
   ]);
   return {
     categories,
-    popular: await cardsWithFit(ctx.db, popular, variantId),
+    popular: withTradePrice(await cardsWithFit(ctx.db, popular, variantId), await viewerTerms(ctx)),
     brands: topBrands.map((b) => ({ ...b, is_oem: Boolean(b.is_oem) })),
     stats,
     vehicle,
+  };
+});
+
+// ---- trade prices ------------------------------------------------------------------------------------
+
+/** The signed-in shopper's trade terms (approved mechanics only), or null. */
+async function viewerTerms(ctx: Ctx): Promise<MechanicTerms | null> {
+  return ctx.user ? mechanicTerms(ctx.db, ctx.settings, ctx.user.id) : null;
+}
+
+/**
+ * Add `trade_price_paise` to product cards: what an approved mechanic pays per unit (null for
+ * everyone else). Added alongside price_paise, which stays the list price.
+ */
+function withTradePrice<T extends { price_paise?: unknown }>(cards: T[], terms: MechanicTerms | null): (T & { trade_price_paise: number | null })[] {
+  return cards.map((c) => ({
+    ...c,
+    trade_price_paise: terms && c.price_paise !== null && c.price_paise !== undefined ? mechanicUnitPaise(Number(c.price_paise), terms.discountBps) : null,
+  }));
+}
+
+// ---- part sheets ------------------------------------------------------------------------------------
+
+const SheetQuery = z.object({
+  vehicle: optional(Int.pipe(z.number().gt(0))),
+});
+
+/**
+ * The listings behind a part sheet (the drawing of one part group): for every part type in the
+ * group, how many listings there are, how many fit the chosen car, and the best three to offer —
+ * fitting ones first, then in stock, then best selling. With a car chosen only fitting parts are
+ * offered, so "Add" on the sheet never puts a wrong-fit part in the cart.
+ */
+api.route("GET", "/api/part-sheets/{slug}", { query: SheetQuery }, async (ctx) => {
+  const group = await ctx.db.one("SELECT id, name, slug, image_path FROM categories WHERE slug = ? AND parent_id IS NULL AND is_active", [String(ctx.path.slug)]);
+  if (!group) throw notFound("Part group");
+  const types = await ctx.db.all("SELECT id, name, slug FROM categories WHERE parent_id = ? AND is_active ORDER BY position, name", [group.id]);
+  const variantId = ctx.query.vehicle ?? null;
+  const vehicle = variantId ? await getVariant(ctx.db, variantId) : null;
+  const ids = types.map((t) => Number(t.id));
+  const fitExpr = vehicle
+    ? "(p.is_universal OR EXISTS (SELECT 1 FROM product_fitments f WHERE f.product_id = p.id AND f.variant_id = ?))"
+    : "TRUE";
+  const fitParams = vehicle ? [vehicle.id] : [];
+  const live = "p.status = 'active' AND s.kyc_status = 'approved'";
+  const counts = new Map<number, Row>();
+  let cards: Row[] = [];
+  if (ids.length) {
+    for (const r of await ctx.db.all(
+      `SELECT p.category_id, COUNT(*) AS total, COUNT(*) FILTER (WHERE ${fitExpr}) AS fitting
+       FROM products p JOIN sellers s ON s.id = p.seller_id
+       WHERE ${live} AND p.category_id IN (${placeholders(ids)}) GROUP BY p.category_id`,
+      [...fitParams, ...ids],
+    )) counts.set(Number(r.category_id), r);
+    cards = await ctx.db.all(
+      `${PRODUCT_CARD_SELECT}
+       JOIN (SELECT id, rn FROM (
+               SELECT p.id, ROW_NUMBER() OVER (PARTITION BY p.category_id ORDER BY (p.stock > 0) DESC, p.sold_count DESC, p.rating_avg DESC, p.id) AS rn
+               FROM products p JOIN sellers s ON s.id = p.seller_id
+               WHERE ${live} AND p.category_id IN (${placeholders(ids)}) AND ${fitExpr}
+             ) ranked WHERE rn <= 3) top ON top.id = p.id
+       ORDER BY p.category_id, top.rn`,
+      [...ids, ...fitParams],
+    );
+  }
+  const out = withTradePrice(await cardsWithFit(ctx.db, cards, vehicle ? vehicle.id : null), await viewerTerms(ctx));
+  const byType = new Map<string, typeof out>();
+  for (const card of out) {
+    const list = byType.get(card.category_slug) ?? [];
+    list.push(card);
+    byType.set(card.category_slug, list);
+  }
+  return {
+    category: { id: group.id, name: group.name, slug: group.slug, image: mediaUrl(group.image_path) },
+    vehicle,
+    parts: types.map((t) => {
+      const c = counts.get(Number(t.id));
+      return { id: t.id, slug: t.slug, name: t.name, total: Number(c?.total ?? 0), fitting: Number(c?.fitting ?? 0), items: byType.get(t.slug) ?? [] };
+    }),
   };
 });
 
@@ -175,7 +256,8 @@ api.route("GET", "/api/search", { query: SearchQuery }, async (ctx) => {
     page: q.page,
     perPage: q.per_page,
   };
-  return new Search(ctx.db, params).run();
+  const [result, terms] = await Promise.all([new Search(ctx.db, params).run(), viewerTerms(ctx)]);
+  return { ...result, items: withTradePrice(result.items, terms) };
 });
 
 api.route("GET", "/api/search/suggest", { query: SearchQuery }, async (ctx) => {
@@ -192,7 +274,7 @@ api.route("GET", "/api/search/suggest", { query: SearchQuery }, async (ctx) => {
     );
   }
   return {
-    products: result.items,
+    products: withTradePrice(result.items, await viewerTerms(ctx)),
     categories: result.facets.categories.slice(0, 4),
     part_number: exact ? { query: text, matches: exact } : null,
     detected_model: result.detected_model,
@@ -205,7 +287,7 @@ export async function visibleProduct(ctx: Ctx, productId: number): Promise<Row> 
   const row = await ctx.db.one(
     `SELECT p.*, b.name AS brand, b.slug AS brand_slug, b.is_oem AS brand_is_oem,
             c.name AS category, c.slug AS category_slug, pc.name AS parent_category, pc.slug AS parent_slug,
-            s.display_name AS seller_name, s.city AS seller_city, s.state AS seller_state,
+            s.display_name AS seller_name, s.city AS seller_city, s.state AS seller_state, s.low_stock_threshold,
             s.rating_avg AS seller_rating, s.rating_count AS seller_rating_count, s.kyc_status,
             s.created_at AS seller_since, s.user_id AS seller_user_id
      FROM products p JOIN brands b ON b.id = p.brand_id JOIN categories c ON c.id = p.category_id
@@ -249,7 +331,7 @@ api.route("GET", "/api/products/{product_id:int}", { query: ProductQuery }, asyn
   const productId = pathInt(ctx, "product_id");
   // The database can be a long round trip away, so independent reads run together. Nothing is
   // returned unless visibleProduct passes (it throws 404 otherwise).
-  const [row, images, specs, numbers, fitmentRows, vehicle, ratingRows] = await Promise.all([
+  const [row, images, specs, numbers, fitmentRows, vehicle, ratingRows, terms] = await Promise.all([
     visibleProduct(ctx, productId),
     ctx.db.all("SELECT id, path, thumb_path, width, height FROM media WHERE product_id = ? ORDER BY position, id", [productId]),
     ctx.db.all("SELECT label, value FROM product_specs WHERE product_id = ? ORDER BY position", [productId]),
@@ -257,6 +339,7 @@ api.route("GET", "/api/products/{product_id:int}", { query: ProductQuery }, asyn
     ctx.db.all("SELECT variant_id FROM product_fitments WHERE product_id = ?", [productId]),
     ctx.query.vehicle ? getVariant(ctx.db, ctx.query.vehicle) : Promise.resolve(null),
     ctx.db.all("SELECT rating, COUNT(*) AS n FROM reviews WHERE product_id = ? GROUP BY rating", [productId]),
+    viewerTerms(ctx),
   ]);
   const variantIds = fitmentRows.map((r) => r.variant_id as number);
   let fits: boolean | null = null;
@@ -307,8 +390,12 @@ api.route("GET", "/api/products/{product_id:int}", { query: ProductQuery }, asyn
     condition: row.condition,
     price_paise: row.price_paise,
     mrp_paise: row.mrp_paise,
+    // What an approved mechanic pays per unit (null for everyone else).
+    trade_price_paise: terms ? mechanicUnitPaise(Number(row.price_paise), terms.discountBps) : null,
+    trade_discount_bps: terms ? terms.discountBps : null,
     stock: Math.min(row.stock, 50),
     in_stock: row.stock > 0,
+    low_stock: isLowStock(row.stock, row.low_stock_threshold),
     gst_rate_bps: row.gst_rate_bps,
     hsn_code: row.hsn_code,
     warranty_months: row.warranty_months,
@@ -347,8 +434,8 @@ api.route("GET", "/api/products/{product_id:int}", { query: ProductQuery }, asyn
     fitment_count: fitments.length,
     vehicle,
     fits,
-    other_sellers: otherCards,
-    related: relatedCards,
+    other_sellers: withTradePrice(otherCards, terms),
+    related: withTradePrice(relatedCards, terms),
   };
 });
 

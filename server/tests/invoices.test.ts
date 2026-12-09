@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { indianWords, loadInvoice, rupeesInWords, splitTax } from "../src/services/invoice.js";
+import { gstIncluded } from "../src/util.js";
 import { ADMIN, BUYER, BUYER_2, type Client, SELLER_A, SELLER_B, type TestEnv, checkout, productFor, setup } from "./helpers.js";
 
 async function withEnv(fn: (env: TestEnv) => Promise<void>) {
@@ -118,6 +119,39 @@ test("invoice amounts add up and keep the seller details from shipping time", ()
     for (const l of inv.lines) assert.equal(l.taxablePaise + l.taxPaise, l.totalPaise);
     assert.equal(inv.intraState, String(seller.state).toLowerCase() === String(order.ship_state).toLowerCase());
     assert.match(inv.date, /^\d{2}-\d{2}-\d{4}$/);
+  }));
+
+test("cart, order and invoice show the same GST, delivery charge included", () =>
+  withEnv(async (env) => {
+    const buyer = await env.client(BUYER);
+    // One cheap part, so the seller's delivery charge applies (free only above the threshold).
+    const product = (await env.db.one(
+      `SELECT p.* FROM products p JOIN sellers s ON s.id = p.seller_id JOIN users u ON u.id = s.user_id
+       WHERE u.email = ? AND p.status = 'active' AND p.stock > 3 AND p.price_paise < 50000 AND p.gst_rate_bps = 1800 ORDER BY p.id LIMIT 1`,
+      [SELLER_A[0]],
+    ))!;
+    const cart = (await buyer.put(`/api/cart/items/${product.id}`, { quantity: 1 })).body.data;
+    assert.equal(cart.summary.shipping_paise, 7900);
+    // GST inside a GST-inclusive amount at 18% is amount x 18 / 118, for the part and for delivery.
+    const expected = gstIncluded(product.price_paise, 1800) + gstIncluded(7900, 1800);
+    assert.equal(cart.summary.gst_paise, expected);
+
+    const res = await checkout(buyer, "cod", `gst-key-${Date.now()}`);
+    assert.equal(res.status, 201, res.text);
+    const order = res.body.data;
+    assert.equal(order.gst_paise, expected);
+    assert.equal(await env.db.scalar("SELECT gst_paise FROM orders WHERE id = ?", [order.id]), expected);
+
+    const fid = order.fulfilments[0].id as number;
+    await ship(await env.client(SELLER_A), fid);
+    const inv = (await loadInvoice(env.db, (await env.db.one("SELECT * FROM fulfilments WHERE id = ?", [fid]))!, "PartPilot"))!;
+    assert.equal(inv.taxPaise, expected, "the invoice's tax is the GST shown on the order");
+
+    // An order stored before delivery charges were counted still shows the right figure.
+    await env.db.execute("UPDATE orders SET gst_paise = ? WHERE id = ?", [gstIncluded(product.price_paise, 1800), order.id]);
+    assert.equal((await buyer.get(`/api/orders/${order.id}`)).body.data.gst_paise, expected);
+    const admin = await env.client(ADMIN);
+    assert.equal((await admin.get(`/api/admin/orders/${order.id}`)).body.data.gst_paise, expected);
   }));
 
 test("shipments that shipped before invoices existed have numbers too", () =>

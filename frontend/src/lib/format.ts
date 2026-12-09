@@ -33,20 +33,37 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
 }
 
-const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
-const dateTimeFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-const dayFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" });
+// Dates follow the language the site is shown in (month names in Hindi or Tamil); amounts and
+// numbers keep Indian digit grouping in every language. The admin portal stays in English.
+function dateLocale(): string {
+  if (typeof document === "undefined" || window.location.pathname.startsWith("/admin")) return "en-IN";
+  const lang = document.documentElement.lang;
+  return lang === "hi" ? "hi-IN" : lang === "ta" ? "ta-IN" : "en-IN";
+}
+const formats = new Map<string, Intl.DateTimeFormat>();
+function fmt(kind: "date" | "dateTime" | "day"): Intl.DateTimeFormat {
+  const locale = dateLocale();
+  const key = `${locale}:${kind}`;
+  let f = formats.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, kind === "date" ? { day: "numeric", month: "short", year: "numeric" }
+      : kind === "dateTime" ? { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }
+      : { day: "numeric", month: "short" });
+    formats.set(key, f);
+  }
+  return f;
+}
 
 export function date(iso: string | null | undefined): string {
-  return iso ? dateFmt.format(new Date(iso)) : "—";
+  return iso ? fmt("date").format(new Date(iso)) : "—";
 }
 
 export function dateTime(iso: string | null | undefined): string {
-  return iso ? dateTimeFmt.format(new Date(iso)) : "—";
+  return iso ? fmt("dateTime").format(new Date(iso)) : "—";
 }
 
 export function day(iso: string): string {
-  return dayFmt.format(new Date(iso));
+  return fmt("day").format(new Date(iso));
 }
 
 export function relative(iso: string, now: Date = new Date()): string {

@@ -126,7 +126,7 @@ export async function shipmentNotice(db: Db, fulfilment: Row, action: string, no
   const said = note?.trim() ?? "";
   const reason = said ? ` Reason: ${said}${/[.!?]$/.test(said) ? "" : "."}` : "";
   const byAdmin = actor === "admin";
-  const who = byAdmin ? "PartPilot support" : c.seller_name;
+  const who = byAdmin ? "Partzit support" : c.seller_name;
   if (byAdmin && ["cancel_seller", "accept_return", "reject_return", "deliver"].includes(action)) {
     const what: Record<string, string> = {
       cancel_seller: "cancelled this shipment. Don't pack or ship it.",
@@ -136,8 +136,8 @@ export async function shipmentNotice(db: Db, fulfilment: Row, action: string, no
     };
     await notify(db, c.seller_user_id, {
       kind: "seller_order_updated",
-      title: `Order ${c.number} updated by PartPilot`,
-      body: `PartPilot support ${what[action]}${reason}`,
+      title: `Order ${c.number} updated by Partzit`,
+      body: `Partzit support ${what[action]}${reason}`,
       link: sellerLink,
     });
   }
@@ -173,7 +173,7 @@ export async function shipmentNotice(db: Db, fulfilment: Row, action: string, no
       await notify(db, c.buyer_id, {
         kind: "order_cancelled",
         title: "Part of your order was cancelled",
-        body: `${byAdmin ? `PartPilot support cancelled the items from ${c.seller_name}` : `${c.seller_name} cancelled their items`} in order ${c.number}.${reason} Any online payment for them will be refunded.`,
+        body: `${byAdmin ? `Partzit support cancelled the items from ${c.seller_name}` : `${c.seller_name} cancelled their items`} in order ${c.number}.${reason} Any online payment for them will be refunded.`,
         link: buyerLink,
       });
       break;
@@ -215,7 +215,8 @@ async function notifyAdmins(db: Db, n: Notice): Promise<void> {
 
 async function listingContext(db: Db, productId: number) {
   return db.one(
-    `SELECT p.id, p.title, p.stock, s.id AS seller_id, s.user_id AS seller_user_id, s.display_name AS seller_name
+    `SELECT p.id, p.title, p.stock, s.id AS seller_id, s.user_id AS seller_user_id, s.display_name AS seller_name,
+            s.low_stock_threshold
      FROM products p JOIN sellers s ON s.id = p.seller_id WHERE p.id = ?`,
     [productId],
   );
@@ -256,6 +257,12 @@ export async function listingDecisionNotice(db: Db, productId: number, decision:
 
 export const LOW_STOCK = 3;
 
+/** Stock just fell to or below the seller's own limit (Shop settings; 0 = they want no notice). */
+function crossedLowStock(after: number, before: number, threshold: unknown): boolean {
+  const limit = threshold === null || threshold === undefined ? LOW_STOCK : Number(threshold);
+  return limit > 0 && after <= limit && before > limit;
+}
+
 /** After a sale: tell the seller when a listing just ran out, or just dropped to a few left. */
 export async function stockNotice(db: Db, productId: number, soldQuantity: number): Promise<void> {
   const p = await listingContext(db, productId);
@@ -269,7 +276,7 @@ export async function stockNotice(db: Db, productId: number, soldQuantity: numbe
       body: `"${p.title}" just sold out, so buyers can't order it. Add stock to keep it on sale.`,
       link: `/seller/listings/${p.id}`,
     });
-  } else if (after <= LOW_STOCK && before > LOW_STOCK) {
+  } else if (crossedLowStock(after, before, p.low_stock_threshold)) {
     await notify(db, Number(p.seller_user_id), {
       kind: "seller_low_stock",
       title: "Low stock",
@@ -306,4 +313,36 @@ export async function sellerReviewNotice(db: Db, sellerId: number, decision: str
   const m = messages[decision];
   if (!m) return;
   await notify(db, Number(s.user_id), { kind: m[0], title: m[1], body: m[2], link: "/seller" });
+}
+
+// ---- mechanics: admin <-> garage ----------------------------------------------------------------------
+
+/** A garage applied for a mechanic account: tell the admins. */
+export async function mechanicApplicationNotice(db: Db, mechanicId: number): Promise<void> {
+  const m = await db.one("SELECT id, garage_name, city FROM mechanics WHERE id = ?", [mechanicId]);
+  if (!m) return;
+  await notifyAdmins(db, {
+    kind: "admin_mechanic_application",
+    title: "New mechanic application",
+    body: `${m.garage_name} (${m.city}) applied for a mechanic account. Approve it and choose a tier.`,
+    link: "/admin/mechanics?status=pending",
+  });
+}
+
+/** The admin approved, rejected, suspended or re-tiered a mechanic: tell the garage. */
+export async function mechanicDecisionNotice(db: Db, mechanicId: number, decision: string, note: string | null): Promise<void> {
+  const m = await db.one("SELECT user_id, tier FROM mechanics WHERE id = ?", [mechanicId]);
+  if (!m) return;
+  const said = note?.trim() ?? "";
+  const reason = said ? ` Reason: ${said}${/[.!?]$/.test(said) ? "" : "."}` : "";
+  const messages: Record<string, [string, string, string]> = {
+    approve: ["mechanic_approved", "Mechanic account approved", `Your garage is approved as Tier ${m.tier}. Your trade prices now show on every part.`],
+    tier: ["mechanic_tier_changed", `You are now Tier ${m.tier}`, `Your mechanic account moved to Tier ${m.tier}. Your prices have been updated.`],
+    reject: ["mechanic_rejected", "Mechanic application not approved", `Your mechanic application wasn't approved.${reason} You can still order at regular prices.`],
+    suspend: ["mechanic_suspended", "Mechanic account suspended", `Your trade prices are switched off for now.${reason} Contact support to resolve this.`],
+    reinstate: ["mechanic_reinstated", "Mechanic account active again", `Your mechanic account is active again at Tier ${m.tier}.`],
+  };
+  const msg = messages[decision];
+  if (!msg) return;
+  await notify(db, Number(m.user_id), { kind: msg[0], title: msg[1], body: msg[2], link: "/mechanic" });
 }

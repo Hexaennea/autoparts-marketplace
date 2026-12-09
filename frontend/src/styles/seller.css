@@ -1,0 +1,12 @@
+/* Seller portal: small additions on top of portal.css / components.css. */
+
+/* Settlement row expanded to list the orders it covered. */
+.seller-subrow > td { padding: 0 var(--s5) var(--s4); background: var(--label-sunk); }
+.seller-subrow .table { background: var(--label); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.seller-subrow .table td, .seller-subrow .table th { padding: 8px var(--s4); }
+.table tbody tr.seller-subrow:hover { background: var(--label-sunk); }
+
+/* Row of a totals table that is shown but not counted in the total above it. */
+.seller-excluded td { color: var(--ink-3); }
+.seller-lines tfoot td { padding: 12px var(--s5); border-top: 1px solid var(--rule); font-weight: 600; }
+.table tr.seller-total td { font-weight: 600; color: var(--ink); }

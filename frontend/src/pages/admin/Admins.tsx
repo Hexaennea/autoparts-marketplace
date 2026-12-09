@@ -6,6 +6,7 @@ import { date, matchesSearch, relative } from "../../lib/format";
 import { useQuery } from "../../lib/query";
 import { useAuth, useToast } from "../../state/app";
 import { Logo } from "../../layouts/StoreLayout";
+import { PasswordInput } from "../store/Auth";
 import { Alert, Badge, Button, Card, Dialog, ErrorState, Field, FilterBox, NoMatches, PageHeader, SkeletonTable } from "../../ui/core";
 import { StatusBadge } from "../../ui/commerce";
 
@@ -187,8 +188,14 @@ export function ChoosePasswordPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const save = async () => {
-    if (form.new_password !== form.repeat) {
-      setErrors({ repeat: "Passwords don't match." });
+    // An empty box gets its own message; "don't match" is only for two different passwords.
+    const problems: Record<string, string> = {};
+    if (!form.current_password) problems.current_password = "Temporary password can't be empty.";
+    if (!form.new_password) problems.new_password = "New password can't be empty.";
+    if (!form.repeat) problems.repeat = "Repeat new password can't be empty.";
+    else if (form.new_password && form.new_password !== form.repeat) problems.repeat = "Passwords don't match.";
+    if (Object.keys(problems).length) {
+      setErrors(problems);
       return;
     }
     setBusy(true);
@@ -206,15 +213,15 @@ export function ChoosePasswordPage() {
     <div className="choose-pw">
       <div className="choose-pw__card card">
         <div className="card__body stack" style={{ "--gap": "18px" }}>
-          <div className="choose-pw__logo"><Logo /></div>
+          <div className="choose-pw__logo"><Logo onLight /></div>
           <div>
             <h1 className="choose-pw__title">Choose your password</h1>
             <p className="muted small">Hi {user?.full_name.split(" ")[0]}, your account was set up by a super admin. Pick a password only you know before you continue.</p>
           </div>
-          <form className="stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-            <Field label="Temporary password" error={errors.current_password}>{(p) => <input className="input" {...p} type="password" autoComplete="current-password" value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} />}</Field>
-            <Field label="New password" error={errors.new_password} hint="10+ characters with a mix of letters, numbers and symbols.">{(p) => <input className="input" {...p} type="password" autoComplete="new-password" value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })} />}</Field>
-            <Field label="Repeat new password" error={errors.repeat}>{(p) => <input className="input" {...p} type="password" autoComplete="new-password" value={form.repeat} onChange={(e) => setForm({ ...form, repeat: e.target.value })} />}</Field>
+          <form className="stack" onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
+            <Field label="Temporary password" error={errors.current_password}>{(p) => <PasswordInput {...p} required={false} autoComplete="current-password" value={form.current_password} onChange={(v) => setForm({ ...form, current_password: v })} />}</Field>
+            <Field label="New password" error={errors.new_password} hint="10+ characters with a mix of letters, numbers and symbols.">{(p) => <PasswordInput {...p} required={false} autoComplete="new-password" value={form.new_password} onChange={(v) => setForm({ ...form, new_password: v })} />}</Field>
+            <Field label="Repeat new password" error={errors.repeat}>{(p) => <PasswordInput {...p} required={false} autoComplete="new-password" value={form.repeat} onChange={(v) => setForm({ ...form, repeat: v })} />}</Field>
             <Button type="submit" variant="primary" block busy={busy}>Set password and continue</Button>
           </form>
           <button type="button" className="link-btn small" onClick={() => void logout()}>Sign out</button>

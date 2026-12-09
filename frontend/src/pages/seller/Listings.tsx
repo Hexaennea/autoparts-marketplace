@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { LuCheck, LuPlus, LuSearch } from "react-icons/lu";
 import emptyArt from "../../assets/art/spark-plug.svg";
 import { api, errorMessage } from "../../lib/api";
-import { paiseToInput, parseRupees, relative, rupees } from "../../lib/format";
+import { paiseToInput, parseRupees, percentOff, relative, rupees } from "../../lib/format";
 import { useDebounced, useQuery } from "../../lib/query";
 import { Link, useSearchParams } from "../../lib/router";
 import type { Paged } from "../../lib/types";
@@ -77,7 +77,7 @@ export function ListingsPage() {
         {list.error && <ErrorState message={list.error.message} onRetry={list.reload} />}
         {!d && <SkeletonTable rows={6} cols={6} thumb />}
         {d?.total === 0 && (
-          <Empty art={emptyArt} title={status || q ? "No listings match" : "List your first part"} action={<Button to="/seller/listings/new" variant="primary" icon={LuPlus}>New listing</Button>}>
+          <Empty art={emptyArt} title={status || q ? "No data found" : "List your first part"} action={<Button to="/seller/listings/new" variant="primary" icon={LuPlus}>New listing</Button>}>
             {status || q ? "Try another tab or search." : "Add the part number and tick the cars it fits — buyers then see a clear fit check."}
           </Empty>
         )}
@@ -99,7 +99,10 @@ export function ListingsPage() {
                     </td>
                     <td><StatusBadge status={r.status} />{r.moderation_note && r.status === "rejected" && <span className="cell-sub bad-text clamp-2" title={r.moderation_note}>{r.moderation_note}</span>}</td>
                     <td className="nowrap">{r.is_universal ? "Universal" : `${r.fitment_count} variants`}</td>
-                    <td>{r.status === "archived" ? <span className="muted">{rupees(r.price_paise)} · {r.stock}</span> : <InlineInventory row={r} onSaved={(u) => list.mutate((prev) => ({ ...prev!, items: prev!.items.map((x) => (x.id === r.id ? { ...x, ...u } : x)) }))} />}</td>
+                    <td>
+                      {r.status === "archived" ? <span className="muted">{rupees(r.price_paise)} · {r.stock}</span> : <InlineInventory row={r} onSaved={(u) => list.mutate((prev) => ({ ...prev!, items: prev!.items.map((x) => (x.id === r.id ? { ...x, ...u } : x)) }))} />}
+                      <span className="cell-sub">MRP {rupees(r.mrp_paise)}{percentOff(r.price_paise, r.mrp_paise) > 0 ? ` · ${percentOff(r.price_paise, r.mrp_paise)}% off` : ""}</span>
+                    </td>
                     <td className="right">{r.sold_count}</td>
                     <td className="nowrap muted">{relative(r.updated_at)}</td>
                   </tr>

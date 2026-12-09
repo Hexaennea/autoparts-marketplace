@@ -23,6 +23,7 @@ import { TRANSMISSION_LABEL, reindexProduct } from "./services/catalog.js";
 import { type Address, createPaymentIntent, placeOrder, settlePayment } from "./services/commerce.js";
 import { withTestGateway } from "./services/payments.js";
 import { type ListingData, saveListing, setStatus } from "./services/listings.js";
+import { syncMasterData } from "./services/master_data.js";
 import { saveMedia } from "./services/storage.js";
 import { roundHalfEven, slugify } from "./util.js";
 
@@ -94,6 +95,11 @@ function abbr(text: string, n: number): string {
   return text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, n);
 }
 
+/**
+ * Master data for a new database: first the handful of demo vehicles (trim-level variants such as
+ * "VXi 1.2" that the demo listings are fitted to), then the full India catalogue on top, which
+ * skips whatever those already cover (services/master_data.ts).
+ */
 export async function seedMaster(db: Db): Promise<void> {
   for (const [make, country, models] of VEHICLES) {
     const makeId = await db.insert("INSERT INTO makes (name, slug, country) VALUES (?, ?, ?)", [make, slugify(make), country]);
@@ -154,6 +160,7 @@ export async function seedMaster(db: Db): Promise<void> {
   for (const name of AFTERMARKET_BRANDS) {
     await db.insert("INSERT INTO brands (name, slug, is_oem) VALUES (?, ?, false)", [name, slugify(name)]);
   }
+  await syncMasterData(db);
 }
 
 async function createUser(
@@ -174,8 +181,10 @@ async function createUser(
 async function variantIds(db: Db, fit: readonly FitSpec[]): Promise<number[]> {
   const ids = new Set<number>();
   for (const [make, model, fuel, gen] of fit) {
+    // Demo listings are fitted to the demo trims only (no catalogue key), not to every powertrain
+    // the India catalogue adds for the same model.
     let sql = `SELECT v.id FROM variants v JOIN models mo ON mo.id = v.model_id JOIN makes mk ON mk.id = mo.make_id
-               WHERE mk.name = ? AND mo.name = ?`;
+               WHERE mk.name = ? AND mo.name = ? AND v.catalog_key IS NULL`;
     const params: unknown[] = [make, model];
     if (fuel) {
       sql += " AND v.fuel = ?";
@@ -525,6 +534,44 @@ async function walk(db: Db, f: Row, final: string, when: string, days: number, r
   }
 }
 
+/**
+ * Demo garages for the mechanic counter: one in each tier and one still waiting for approval.
+ * Kept apart from seedDemo so the shopper and order figures the tests rely on stay as they are.
+ */
+export async function seedMechanics(db: Db): Promise<number> {
+  const garages: Array<[string, string, string, string, [string, string, string, string], "approved" | "pending", 1 | 2]> = [
+    ["Ravi Kumar", "ravi.garage@partpilot.test", "9840012345", "Ravi Car Care", ["14 Arcot Road, Vadapalani", "Chennai", "Tamil Nadu", "600026"], "approved", 2],
+    ["Imran Sheikh", "imran.motors@partpilot.test", "9822045678", "Imran Motors", ["Shop 7, FC Road, Shivajinagar", "Pune", "Maharashtra", "411005"], "approved", 1],
+    ["Sandeep Yadav", "newstar.garage@partpilot.test", "9811098765", "New Star Garage", ["B-22 Sector 63", "Noida", "Uttar Pradesh", "201301"], "pending", 1],
+  ];
+  const cars = await db.all(
+    `SELECT v.id FROM variants v JOIN models mo ON mo.id = v.model_id
+     WHERE (mo.name, v.name) IN (('Swift', 'VXi 1.2'), ('Nexon', 'XZ 1.2 Turbo'), ('i20', 'Sportz 1.2')) ORDER BY v.id`,
+  );
+  let n = 0;
+  for (const [name, email, phone, garage, [line1, city, state, pincode], status, tier] of garages) {
+    const created = new Date(Date.now() - (60 + n * 9) * 86_400_000).toISOString();
+    const uid = await createUser(db, email, name, "buyer", DEMO_PASSWORD, phone, created);
+    await db.insert(
+      `INSERT INTO addresses (user_id, full_name, phone, line1, line2, city, state, pincode, is_default, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, true, ?)`,
+      [uid, name, phone, garage, line1, city, state, pincode, created],
+    );
+    await db.insert(
+      `INSERT INTO mechanics (user_id, garage_name, phone, city, state, pincode, status, tier, approved_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [uid, garage, phone, city, state, pincode, status, tier, status === "approved" ? created : null, created, created],
+    );
+    if (status === "approved") {
+      for (const car of cars) {
+        await db.execute("INSERT INTO garage_vehicles (user_id, variant_id, year, created_at) VALUES (?, ?, 2019, ?) ON CONFLICT DO NOTHING", [uid, car.id, created]);
+      }
+    }
+    n += 1;
+  }
+  return n;
+}
+
 export async function runSeed(
   database: Database,
   settings: Settings,
@@ -559,10 +606,15 @@ export async function runSeed(
   }
   await database.migrate();
   return database.writer(async (db) => {
-    if (await db.scalar("SELECT COUNT(*) FROM makes")) {
+    if (Number(await db.scalar("SELECT COUNT(*) FROM users")) > 0) {
       throw new Error("Database already has data. Use --reset to rebuild it.");
     }
+    // No accounts yet, so nothing refers to the master data. If a server already started on this
+    // database it loaded the vehicle catalogue; clear that so the demo vehicles go in first.
+    await db.query("TRUNCATE variants, models, makes, categories, brands RESTART IDENTITY CASCADE");
+    await db.execute("DELETE FROM settings WHERE key = 'master_data_version'");
     await seedMaster(db);
-    return seedDemo(db, settings);
+    const counts = await seedDemo(db, settings);
+    return { ...counts, mechanics: await seedMechanics(db) };
   });
 }

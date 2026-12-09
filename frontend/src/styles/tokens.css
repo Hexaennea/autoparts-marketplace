@@ -146,6 +146,14 @@
 
   /* motion */
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* Curves for things that move: ease-out for anything entering or answering a tap,
+     ease-in-out for things travelling across the screen, the drawer curve for sheets. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --t-press: 120ms;
+  --t-enter: 220ms;
+  --t-exit: 160ms;
   --t-fast: 140ms;
   --t: 240ms;
   --t-slow: 600ms;

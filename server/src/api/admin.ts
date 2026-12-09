@@ -11,7 +11,7 @@ import { SETTING_KEYS, STATUS_LABEL, cancelUnpaidOrder, getSettings } from "../s
 import { ThemeSchema, getTheme, saveTheme } from "../services/theme.js";
 import { listingEditable, setStatus } from "../services/listings.js";
 import { storeImage } from "../services/media.js";
-import { listingDecisionNotice, sellerReviewNotice } from "../services/notify.js";
+import { listingDecisionNotice, mechanicDecisionNotice, sellerReviewNotice } from "../services/notify.js";
 import { publish } from "../realtime.js";
 import { Int, LongText, Text, optional, slugify } from "../util.js";
 import { fulfilmentOut, invoiceResponse, orderOut } from "./orders.js";
@@ -48,11 +48,16 @@ const ADMIN_ORDER_GROUPS: Record<string, string[]> = {
 const hasShipmentIn = (states: string[]) =>
   `EXISTS (SELECT 1 FROM fulfilments f WHERE f.order_id = o.id AND f.status IN (${states.map((s) => `'${s}'`).join(",")}))`;
 
+/** A shipment is "late" when it is still to pack / packed this many days after it was placed. */
+const LATE_DAYS = 2;
+/** Orders with at least one late shipment. Takes one parameter: the cutoff timestamp. */
+const HAS_LATE_SHIPMENT = "EXISTS (SELECT 1 FROM fulfilments f WHERE f.order_id = o.id AND f.status IN ('placed','packed') AND f.created_at <= ?)";
+
 // ---- dashboard -------------------------------------------------------------------------------------------
 
 api.route("GET", "/api/admin/dashboard", { auth: "admin" }, async (ctx) => {
   const since = addMs(-30 * DAY);
-  const lateCutoff = addMs(-2 * DAY);
+  const lateCutoff = addMs(-LATE_DAYS * DAY);
   const kpis = await ctx.db.one(
     `SELECT
        COALESCE((SELECT SUM(items_paise + shipping_paise) FROM fulfilments WHERE status IN ${LIVE} AND created_at >= ?), 0) AS gmv_30d,
@@ -61,6 +66,7 @@ api.route("GET", "/api/admin/dashboard", { auth: "admin" }, async (ctx) => {
        (SELECT COUNT(*) FROM users WHERE role = 'buyer' AND created_at >= ?) AS new_buyers_30d,
        (SELECT COUNT(*) FROM sellers WHERE kyc_status = 'approved') AS active_sellers,
        (SELECT COUNT(*) FROM sellers WHERE kyc_status = 'pending') AS pending_sellers,
+       (SELECT COUNT(*) FROM mechanics WHERE status = 'pending') AS pending_mechanics,
        (SELECT COUNT(*) FROM products WHERE status = 'pending') AS pending_listings,
        (SELECT COUNT(*) FROM products WHERE status = 'active') AS active_listings,
        (SELECT COUNT(*) FROM fulfilments WHERE status = 'return_requested') AS open_returns,
@@ -96,7 +102,43 @@ api.route("GET", "/api/admin/dashboard", { auth: "admin" }, async (ctx) => {
      WHERE f.status IN ${LIVE} AND f.created_at >= ? GROUP BY c.id ORDER BY sales DESC LIMIT 6`,
     [since],
   );
-  return { kpis, series, top_sellers: topSellers, top_categories: topCategories };
+  // ---- 30-day breakdown behind the headline totals. Unpaid (pending_payment) shipments are left out everywhere.
+  const byStatus = await ctx.db.all(
+    `SELECT status, COUNT(*) AS shipments, COUNT(DISTINCT order_id) AS orders, COALESCE(SUM(items_paise + shipping_paise), 0) AS value_paise
+     FROM fulfilments WHERE status <> 'pending_payment' AND created_at >= ? GROUP BY status`,
+    [since],
+  );
+  const days = (await getSettings(ctx.db, ctx.settings)).return_window_days;
+  const breakdown = await ctx.db.one(
+    `SELECT
+       -- Commission on shipments still standing (cancelled and returned shipments earn nothing), split by stage.
+       COALESCE((SELECT SUM(commission_paise) FROM fulfilments WHERE status IN ${LIVE} AND created_at >= ?), 0) AS net_commission_30d,
+       COALESCE((SELECT SUM(commission_paise) FROM fulfilments WHERE status = 'delivered' AND created_at >= ?), 0) AS commission_delivered_30d,
+       COALESCE((SELECT SUM(items_paise + shipping_paise) FROM fulfilments WHERE status = 'cancelled' AND created_at >= ?), 0) AS cancelled_paise_30d,
+       COALESCE((SELECT SUM(items_paise + shipping_paise) FROM fulfilments WHERE status = 'returned' AND created_at >= ?), 0) AS returned_paise_30d,
+       COALESCE((SELECT SUM(refund_paise) FROM fulfilments WHERE created_at >= ?), 0) AS refunds_30d,
+       -- Cash still to be collected: COD orders not yet settled, counting only their shipments still standing.
+       COALESCE((SELECT SUM(f.items_paise + f.shipping_paise) FROM fulfilments f JOIN orders o ON o.id = f.order_id
+                 WHERE o.payment_status = 'cod_due' AND f.status IN ${LIVE}), 0) AS cod_outstanding_paise,
+       (SELECT COUNT(DISTINCT f.order_id) FROM fulfilments f JOIN orders o ON o.id = f.order_id
+         WHERE o.payment_status = 'cod_due' AND f.status IN ${LIVE}) AS cod_outstanding_orders,
+       COALESCE((SELECT SUM(net_paise) FROM payouts WHERE created_at >= ?), 0) AS payouts_paid_30d,
+       (SELECT COUNT(*) FROM payouts WHERE created_at >= ?) AS payouts_count_30d,
+       -- Same rule as payoutLines: delivered, unpaid, not on hold, past the return window.
+       COALESCE((SELECT SUM(f.items_paise + f.shipping_paise - f.commission_paise - f.tcs_paise)
+                 FROM fulfilments f JOIN sellers s ON s.id = f.seller_id
+                 WHERE f.status = 'delivered' AND f.payout_id IS NULL AND f.payout_hold_note IS NULL
+                   AND f.delivered_at <= ? AND s.kyc_status IN ('approved','suspended')), 0) AS payouts_due_paise,
+       (SELECT COUNT(*) FROM orders o WHERE ${HAS_LATE_SHIPMENT}) AS late_orders`,
+    [since, since, since, since, since, since, since, addMs(-days * DAY), lateCutoff],
+  );
+  return {
+    kpis: { ...kpis, ...breakdown },
+    status_30d: byStatus,
+    series,
+    top_sellers: topSellers,
+    top_categories: topCategories,
+  };
 });
 
 // ---- sellers ----------------------------------------------------------------------------------------------
@@ -145,16 +187,51 @@ async function sellerDetail(ctx: Ctx, sellerId: number) {
   const stats = await ctx.db.one(
     `SELECT (SELECT COUNT(*) FROM products WHERE seller_id = ?) AS listings,
             (SELECT COUNT(*) FROM products WHERE seller_id = ? AND status = 'active') AS active_listings,
-            (SELECT COUNT(*) FROM fulfilments WHERE seller_id = ?) AS orders,
+            -- Unpaid checkouts (pending_payment) are not orders yet.
+            (SELECT COUNT(*) FROM fulfilments WHERE seller_id = ? AND status <> 'pending_payment') AS orders,
             COALESCE((SELECT SUM(items_paise) FROM fulfilments WHERE seller_id = ? AND status = 'delivered'), 0) AS delivered_paise,
-            (SELECT COUNT(*) FROM fulfilments WHERE seller_id = ? AND status = 'cancelled') AS cancelled`,
-    [sellerId, sellerId, sellerId, sellerId, sellerId],
+            -- Every paid order still standing: delivered, on its way, or with a return not yet settled.
+            COALESCE((SELECT SUM(items_paise) FROM fulfilments WHERE seller_id = ? AND status IN ${LIVE}), 0) AS total_paise,
+            (SELECT COUNT(*) FROM fulfilments WHERE seller_id = ? AND status = 'cancelled') AS cancelled,
+            (SELECT COUNT(*) FROM fulfilments WHERE seller_id = ? AND status = 'returned') AS returned,
+            COALESCE((SELECT SUM(shipping_paise) FROM fulfilments WHERE seller_id = ? AND status IN ${LIVE}), 0) AS shipping_paise,
+            COALESCE((SELECT SUM(commission_paise) FROM fulfilments WHERE seller_id = ? AND status = 'delivered'), 0) AS commission_delivered_paise,
+            COALESCE((SELECT SUM(commission_paise) FROM fulfilments WHERE seller_id = ? AND status IN ${LIVE}), 0) AS commission_paise,
+            COALESCE((SELECT SUM(tcs_paise) FROM fulfilments WHERE seller_id = ? AND status IN ${LIVE}), 0) AS tcs_paise,
+            COALESCE((SELECT SUM(refund_paise) FROM fulfilments WHERE seller_id = ?), 0) AS refund_paise`,
+    Array(12).fill(sellerId),
   );
+  // Shipments per status with their parts value (unpaid checkouts left out).
+  const byStatus = await ctx.db.all(
+    `SELECT status, COUNT(*) AS orders, COALESCE(SUM(items_paise), 0) AS items_paise
+     FROM fulfilments WHERE seller_id = ? AND status <> 'pending_payment' GROUP BY status
+     ORDER BY array_position(ARRAY['placed','packed','shipped','delivered','return_requested','returned','cancelled']::text[], status)`,
+    [sellerId],
+  );
+  const paid = await ctx.db.one(
+    "SELECT COALESCE(SUM(net_paise), 0) AS paid_paise, COUNT(*) AS payout_count, MAX(created_at) AS last_paid_at FROM payouts WHERE seller_id = ?",
+    [sellerId],
+  );
+  const lines = await payoutLines(ctx, sellerId);
+  const sum = (rows: Row[]) => rows.reduce((s, r) => s + Number(r.net_paise), 0);
+  const payouts = {
+    paid_paise: Number(paid?.paid_paise ?? 0),
+    payout_count: Number(paid?.payout_count ?? 0),
+    last_paid_at: paid?.last_paid_at ?? null,
+    due_paise: sum(lines.eligible),
+    due_count: lines.eligible.length,
+    on_hold_paise: sum(lines.on_hold),
+    on_hold_count: lines.on_hold.length,
+    holding_paise: sum(lines.holding),
+    holding_count: lines.holding.length,
+    return_window_days: lines.return_window_days,
+  };
   const history = await ctx.db.all(
-    "SELECT action, detail, created_at FROM audit_log WHERE entity = 'seller' AND entity_id = ? ORDER BY id DESC LIMIT 20",
+    `SELECT a.action, a.detail, a.created_at, u.full_name AS actor FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
+     WHERE a.entity = 'seller' AND a.entity_id = ? ORDER BY a.id DESC LIMIT 20`,
     [String(sellerId)],
   );
-  return { ...row, stats, history };
+  return { ...row, stats, by_status: byStatus, payouts, history };
 }
 
 api.route("GET", "/api/admin/sellers/{seller_id:int}", { auth: "admin" }, async (ctx) =>
@@ -670,7 +747,12 @@ api.route("PATCH", "/api/admin/brands/{brand_id:int}", { auth: "admin", body: Br
 
 // ---- orders --------------------------------------------------------------------------------------------------
 
-api.route("GET", "/api/admin/orders", { auth: "admin", query: PageQuery }, async (ctx) => {
+const OrdersQuery = PageQuery.extend({
+  /** Only orders with a shipment from this seller (seller id). */
+  seller: z.preprocess((v) => (v === "" ? null : v), optional(Int.pipe(z.number().gt(0)))),
+});
+
+api.route("GET", "/api/admin/orders", { auth: "admin", query: OrdersQuery }, async (ctx) => {
   const q = ctx.query;
   // Search narrows everything, tab counts included; the status tab is applied on top.
   const base = ["1=1"];
@@ -680,9 +762,19 @@ api.route("GET", "/api/admin/orders", { auth: "admin", query: PageQuery }, async
     const pattern = like(q.q);
     baseParams.push(pattern, pattern, pattern);
   }
+  let sellerFilter: Row | null = null;
+  if (q.seller) {
+    sellerFilter = await ctx.db.one("SELECT id, display_name FROM sellers WHERE id = ?", [q.seller]);
+    base.push("EXISTS (SELECT 1 FROM fulfilments f WHERE f.order_id = o.id AND f.seller_id = ?)");
+    baseParams.push(q.seller);
+  }
   const where = [...base];
   const params = [...baseParams];
-  if (q.status) {
+  if (q.status === "late") {
+    // Still to pack / packed more than LATE_DAYS after the order was placed (the dashboard's late queue).
+    where.push(HAS_LATE_SHIPMENT);
+    params.push(addMs(-LATE_DAYS * DAY));
+  } else if (q.status) {
     // Own keys only: "constructor" or "toString" must not resolve to Object.prototype members.
     const group = Object.hasOwn(ADMIN_ORDER_GROUPS, q.status) ? ADMIN_ORDER_GROUPS[q.status] : undefined;
     if (group) {
@@ -701,7 +793,10 @@ api.route("GET", "/api/admin/orders", { auth: "admin", query: PageQuery }, async
     `SELECT o.id, o.number, o.created_at, o.total_paise, o.payment_method, o.payment_status, o.ship_city,
             u.email AS buyer_email, o.ship_name AS buyer_name,
             (SELECT string_agg(f.status, ',') FROM fulfilments f WHERE f.order_id = o.id) AS statuses,
-            (SELECT COUNT(*) FROM fulfilments f WHERE f.order_id = o.id) AS seller_count
+            (SELECT COUNT(*) FROM fulfilments f WHERE f.order_id = o.id) AS seller_count,
+            (SELECT string_agg(s.display_name, ', ' ORDER BY f.id) FROM fulfilments f JOIN sellers s ON s.id = f.seller_id
+              WHERE f.order_id = o.id) AS seller_names,
+            (SELECT COALESCE(SUM(f.refund_paise), 0) FROM fulfilments f WHERE f.order_id = o.id) AS refunded_paise
      FROM orders o JOIN users u ON u.id = o.buyer_id WHERE ${clause} ORDER BY o.id DESC LIMIT ? OFFSET ?`,
     [...params, limit, offset],
   );
@@ -713,10 +808,11 @@ api.route("GET", "/api/admin/orders", { auth: "admin", query: PageQuery }, async
   // An order with several sellers can sit in more than one tab, so tabs may add up to more than All.
   const groupCounts = Object.entries(ADMIN_ORDER_GROUPS).map(([k, g]) => `COUNT(*) FILTER (WHERE ${hasShipmentIn(g)}) AS ${k}`);
   const counts = await ctx.db.one(
-    `SELECT COUNT(*) AS "all", ${groupCounts.join(", ")} FROM orders o JOIN users u ON u.id = o.buyer_id WHERE ${base.join(" AND ")}`,
-    baseParams,
+    `SELECT COUNT(*) AS "all", ${groupCounts.join(", ")}, COUNT(*) FILTER (WHERE ${HAS_LATE_SHIPMENT}) AS late
+     FROM orders o JOIN users u ON u.id = o.buyer_id WHERE ${base.join(" AND ")}`,
+    [addMs(-LATE_DAYS * DAY), ...baseParams],
   );
-  return { items: rows, counts, ...pageMeta(total, q.page, limit) };
+  return { items: rows, counts, seller: sellerFilter, ...pageMeta(total, q.page, limit) };
 });
 
 api.route("GET", "/api/admin/orders/{order_id:int}", { auth: "admin" }, async (ctx) => {
@@ -728,15 +824,27 @@ api.route("GET", "/api/admin/orders/{order_id:int}", { auth: "admin" }, async (c
   const days = (await getSettings(ctx.db, ctx.settings)).return_window_days;
   const out: Record<string, any> = await orderOut(ctx.db, order, { returnDays: days });
   const fulfilments = await ctx.db.all(
-    "SELECT f.*, s.display_name AS seller_name FROM fulfilments f JOIN sellers s ON s.id = f.seller_id WHERE f.order_id = ?",
+    `SELECT f.*, s.display_name AS seller_name, p.reference AS payout_reference, p.created_at AS payout_created_at
+     FROM fulfilments f JOIN sellers s ON s.id = f.seller_id LEFT JOIN payouts p ON p.id = f.payout_id
+     WHERE f.order_id = ? ORDER BY f.id`,
     [order.id],
   );
   const items: Row[] = [];
   for (const f of fulfilments) {
     const item: Record<string, any> = await fulfilmentOut(ctx.db, f, { returnDays: days, perspective: "admin" });
     item.commission_paise = f.commission_paise;
+    item.commission_bps = f.commission_bps;
     item.tcs_paise = f.tcs_paise;
     item.payout_id = f.payout_id;
+    item.payout_reference = f.payout_reference ?? null;
+    item.payout_created_at = f.payout_created_at ?? null;
+    item.payout_hold_note = f.payout_hold_note ?? null;
+    // What the seller is owed for this shipment (same formula as a payout). Cancelled, returned and
+    // unpaid shipments pay the seller nothing.
+    const standing = !["cancelled", "returned", "pending_payment"].includes(f.status);
+    item.seller_net_paise = standing
+      ? Number(f.items_paise) + Number(f.shipping_paise) - Number(f.commission_paise) - Number(f.tcs_paise)
+      : 0;
     items.push(item);
   }
   out.fulfilments = items;
@@ -767,7 +875,7 @@ api.route(
     if (!f) throw notFound("Shipment");
     const userId = ctx.requireUser().id;
     if (action === "cancel" && f.status === "pending_payment") {
-      const reason = ctx.body.reason || "Cancelled by PartPilot support";
+      const reason = ctx.body.reason || "Cancelled by Partzit support";
       await cancelUnpaidOrder(ctx.db, f.order_id, "admin", userId, reason);
     } else {
       await applyFulfilmentAction(ctx, f, action, "admin", userId, ctx.body);
@@ -831,63 +939,240 @@ api.route(
 );
 
 // ---- payouts --------------------------------------------------------------------------------------------------
+// A payout settles delivered shipments (each one is a tax invoice) that are past the return window.
+// The admin can pay one seller or several in one go ("bulk"), and for each seller either everything
+// that is due or only the invoices ticked — so one disputed invoice need not hold up the rest.
+// An invoice can also be put "on hold" with a note; it then stays out of payouts until released.
 
 api.route("GET", "/api/admin/payouts", { auth: "admin" }, async (ctx) => {
   const sellers = await ctx.db.all(
     "SELECT id, display_name, bank_account_last4, bank_ifsc FROM sellers WHERE kyc_status IN ('approved','suspended') ORDER BY display_name",
   );
+  const line = (r: Row) => ({
+    id: r.id, order_number: r.number, invoice_number: r.invoice_number, delivered_at: r.delivered_at,
+    gross_paise: Number(r.items_paise) + Number(r.shipping_paise), commission_paise: r.commission_paise, tcs_paise: r.tcs_paise,
+    net_paise: r.net_paise, mechanic_tier: r.mechanic_tier ?? null, hold_note: r.payout_hold_note ?? null,
+  });
   const summary: Row[] = [];
   for (const s of sellers) {
     const lines = await payoutLines(ctx, s.id);
     const eligibleRows: Row[] = lines.eligible;
     const holdingRows: Row[] = lines.holding;
+    const heldRows: Row[] = lines.on_hold;
     const eligible = eligibleRows.reduce((sum, r) => sum + Number(r.net_paise), 0);
     const holding = holdingRows.reduce((sum, r) => sum + Number(r.net_paise), 0);
-    if (eligible || holding) {
-      summary.push({ ...s, eligible_paise: eligible, eligible_count: eligibleRows.length, holding_paise: holding });
+    const held = heldRows.reduce((sum, r) => sum + Number(r.net_paise), 0);
+    if (eligible || holding || held) {
+      summary.push({
+        ...s, eligible_paise: eligible, eligible_count: eligibleRows.length, holding_paise: holding,
+        on_hold_paise: held, on_hold_count: heldRows.length,
+        // The invoices behind the totals: what can be paid now, and what an admin has put on hold.
+        lines: eligibleRows.map(line), held_lines: heldRows.map(line),
+      });
     }
   }
   const history = await ctx.db.all(
-    "SELECT p.*, s.display_name AS seller FROM payouts p JOIN sellers s ON s.id = p.seller_id ORDER BY p.id DESC LIMIT 50",
+    `SELECT p.*, s.display_name AS seller, u.full_name AS created_by_name
+     FROM payouts p JOIN sellers s ON s.id = p.seller_id LEFT JOIN users u ON u.id = p.created_by
+     ORDER BY p.id DESC LIMIT 50`,
   );
-  return { sellers: summary, history };
+  const month = await ctx.db.one(
+    `SELECT COALESCE(SUM(net_paise), 0) AS paid_paise, COUNT(*) AS n FROM payouts
+     WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
+  );
+  const total = (k: string) => summary.reduce((s, r) => s + Number(r[k] ?? 0), 0);
+  const totals = {
+    due_paise: total("eligible_paise"),
+    due_count: total("eligible_count"),
+    on_hold_paise: total("on_hold_paise"),
+    on_hold_count: total("on_hold_count"),
+    holding_paise: total("holding_paise"),
+    paid_this_month_paise: Number(month?.paid_paise ?? 0),
+    paid_this_month_count: Number(month?.n ?? 0),
+  };
+  return { sellers: summary, history, totals };
 });
+
+const IdList = z.array(Int.pipe(z.number().gt(0))).min(1).max(500);
 
 const PayoutIn = z.object({
   seller_id: Int.pipe(z.number().gt(0)),
+  /** Only these invoices (fulfilment ids). Left out = everything that is due to the seller. */
+  fulfilment_ids: IdList.optional(),
 });
 
-api.route("POST", "/api/admin/payouts", { auth: "admin", body: PayoutIn, rate: "write", status: 201 }, async (ctx) => {
-  const sellerId = ctx.body.seller_id;
+function payoutReference(prefix: string): string {
+  const yymmdd = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+  return `${prefix}-${yymmdd}-${randomBytes(3).toString("hex").toUpperCase()}`;
+}
+
+/** Settle one seller: every invoice that is due, or only the chosen ones. Runs inside the request's transaction. */
+async function settleSeller(ctx: Ctx, sellerId: number, only: number[] | undefined, batch: string | null) {
   // Serialise payouts per seller: a second admin submitting at the same time waits here, then (READ
   // COMMITTED) reads the payout lines afresh and finds nothing due instead of paying twice.
   // NO KEY UPDATE does not block the FK check of the payouts INSERT below.
   if (!(await ctx.db.scalar("SELECT 1 FROM sellers WHERE id = ? FOR NO KEY UPDATE", [sellerId]))) {
     throw notFound("Seller");
   }
-  const lines: Row[] = (await payoutLines(ctx, sellerId)).eligible;
+  const due: Row[] = (await payoutLines(ctx, sellerId)).eligible;
+  let lines = due;
+  if (only) {
+    const wanted = new Set(only);
+    lines = due.filter((r) => wanted.has(Number(r.id)));
+    // Every ticked invoice must still be payable: not paid meanwhile, not put on hold, not another seller's.
+    if (lines.length !== wanted.size) {
+      throw conflict("Some of the selected invoices can no longer be paid. Refresh and choose again.", "stale_state");
+    }
+  }
   if (!lines.length) throw conflict("Nothing is due to this seller yet.", "nothing_due");
   const gross = lines.reduce((s, r) => s + Number(r.items_paise) + Number(r.shipping_paise), 0);
   const commission = lines.reduce((s, r) => s + Number(r.commission_paise), 0);
   const tcs = lines.reduce((s, r) => s + Number(r.tcs_paise), 0);
   const net = gross - commission - tcs;
-  const now = new Date();
-  const yymmdd = now.toISOString().slice(2, 10).replace(/-/g, "");
-  const reference = `PO-${yymmdd}-${randomBytes(3).toString("hex").toUpperCase()}`;
+  const reference = payoutReference("PO");
   const payoutId = await ctx.db.insert(
     `INSERT INTO payouts (seller_id, reference, gross_paise, commission_paise, tcs_paise, refund_paise, net_paise,
-         fulfilment_count, created_by, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
-    [sellerId, reference, gross, commission, tcs, net, lines.length, ctx.requireUser().id, utcnow()],
+         fulfilment_count, created_by, created_at, batch_reference) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+    [sellerId, reference, gross, commission, tcs, net, lines.length, ctx.requireUser().id, utcnow(), batch],
   );
   const ids = lines.map((r) => r.id as number);
   // Conditional claim as a second guard: only lines still unpaid (and still delivered) are attached.
   const updated = await ctx.db.execute(
-    `UPDATE fulfilments SET payout_id = ? WHERE payout_id IS NULL AND status = 'delivered' AND id IN (${placeholders(ids)})`,
+    `UPDATE fulfilments SET payout_id = ? WHERE payout_id IS NULL AND status = 'delivered' AND payout_hold_note IS NULL AND id IN (${placeholders(ids)})`,
     [payoutId, ...ids],
   );
   if (updated !== ids.length) throw conflict("Payout lines changed while settling. Try again.", "stale_state");
-  await ctx.audit("payout.created", "payout", payoutId, { seller_id: sellerId, net_paise: net, reference });
-  return { id: payoutId, reference, net_paise: net };
+  await ctx.audit("payout.created", "payout", payoutId, {
+    seller_id: sellerId, net_paise: net, reference, invoices: lines.length, left_unpaid: due.length - lines.length, ...(batch ? { batch } : {}),
+  });
+  return { id: payoutId, seller_id: sellerId, reference, net_paise: net, fulfilment_count: lines.length };
+}
+
+/** Single settle: one seller. */
+api.route("POST", "/api/admin/payouts", { auth: "admin", body: PayoutIn, rate: "write", status: 201 }, async (ctx) => {
+  const done = await settleSeller(ctx, ctx.body.seller_id, ctx.body.fulfilment_ids, null);
+  return { id: done.id, reference: done.reference, net_paise: done.net_paise, fulfilment_count: done.fulfilment_count };
+});
+
+const BulkPayoutIn = z.object({
+  payouts: z.array(PayoutIn).min(1).max(200),
+});
+
+/** Bulk payout: several sellers in one go. All of them are paid, or (if anything changed meanwhile) none. */
+api.route("POST", "/api/admin/payouts/bulk", { auth: "admin", body: BulkPayoutIn, rate: "write", status: 201 }, async (ctx) => {
+  const wanted = ctx.body.payouts;
+  const sellerIds = wanted.map((p) => p.seller_id);
+  if (new Set(sellerIds).size !== sellerIds.length) throw badRequest("Each seller can appear only once in a bulk payout.", "duplicate_seller");
+  const batch = wanted.length > 1 ? payoutReference("PB") : null;
+  const done = [];
+  // Always in seller-id order, so two admins running bulk payouts at once cannot deadlock.
+  for (const p of [...wanted].sort((a, b) => a.seller_id - b.seller_id)) {
+    done.push(await settleSeller(ctx, p.seller_id, p.fulfilment_ids, batch));
+  }
+  return { batch_reference: batch, payouts: done, total_net_paise: done.reduce((s, d) => s + d.net_paise, 0) };
+});
+
+const HoldIn = z.object({
+  hold: z.boolean(),
+  note: optional(LongText(0, 300)),
+});
+
+/** Put one invoice on hold (kept out of payouts, with a note saying why) or release it again. */
+api.route("POST", "/api/admin/fulfilments/{fulfilment_id:int}/payout-hold", { auth: "admin", body: HoldIn, rate: "write" }, async (ctx) => {
+  const id = pathInt(ctx, "fulfilment_id");
+  const f = await ctx.db.one("SELECT id, seller_id, status, payout_id, payout_hold_note FROM fulfilments WHERE id = ? FOR UPDATE", [id]);
+  if (!f) throw notFound("Invoice");
+  if (f.payout_id !== null) throw conflict("This invoice has already been paid out.", "already_paid");
+  const note = ctx.body.hold ? (ctx.body.note?.trim() || "On hold") : null;
+  if (ctx.body.hold && f.status !== "delivered") throw conflict("Only delivered invoices can be put on hold.", "invalid_state");
+  await ctx.db.execute("UPDATE fulfilments SET payout_hold_note = ? WHERE id = ?", [note, id]);
+  await ctx.audit(ctx.body.hold ? "payout.hold" : "payout.release", "fulfilment", id, { seller_id: f.seller_id, ...(note ? { note } : {}) });
+  return { id, hold_note: note };
+});
+
+// ---- mechanics --------------------------------------------------------------------------------------------------
+
+const MECHANIC_STATUSES = ["pending", "approved", "rejected", "suspended"];
+
+api.route("GET", "/api/admin/mechanics", { auth: "admin", query: PageQuery }, async (ctx) => {
+  const q = ctx.query;
+  const where = ["1=1"];
+  const params: unknown[] = [];
+  if (q.status && MECHANIC_STATUSES.includes(q.status)) {
+    where.push("m.status = ?");
+    params.push(q.status);
+  }
+  if (q.q.trim()) {
+    where.push("(m.garage_name ILIKE ? ESCAPE '\\' OR u.full_name ILIKE ? ESCAPE '\\' OR u.email ILIKE ? ESCAPE '\\' OR m.phone ILIKE ? ESCAPE '\\' OR m.city ILIKE ? ESCAPE '\\')");
+    const pattern = like(q.q);
+    params.push(pattern, pattern, pattern, pattern, pattern);
+  }
+  const clause = where.join(" AND ");
+  const { limit, offset } = paginate(q.page, q.per_page);
+  const total = Number(await ctx.db.scalar(`SELECT COUNT(*) FROM mechanics m JOIN users u ON u.id = m.user_id WHERE ${clause}`, params));
+  const rows = await ctx.db.all(
+    `SELECT m.id, m.garage_name, m.phone, m.city, m.state, m.pincode, m.status, m.tier, m.note, m.created_at, m.approved_at,
+            u.id AS user_id, u.full_name, u.email,
+            (SELECT COUNT(*) FROM orders o WHERE o.buyer_id = m.user_id) AS order_count,
+            -- Spend = parts + delivery of the shipments the mechanic actually bought: only shipments still
+            -- standing (placed, packed, shipped, delivered, return requested), so cancelled, returned and
+            -- unpaid (pending_payment) shipments are left out, and only on orders whose payment did not fail
+            -- and was not refunded.
+            (SELECT COALESCE(SUM(f.items_paise + f.shipping_paise), 0) FROM fulfilments f JOIN orders o ON o.id = f.order_id
+              WHERE o.buyer_id = m.user_id AND f.status IN ${LIVE}
+                AND o.payment_status NOT IN ('failed', 'refunded')) AS spend_paise,
+            (SELECT COUNT(DISTINCT f.order_id) FROM fulfilments f JOIN orders o ON o.id = f.order_id
+              WHERE o.buyer_id = m.user_id AND f.status IN ${LIVE}
+                AND o.payment_status NOT IN ('failed', 'refunded')) AS paid_order_count,
+            (SELECT COALESCE(SUM(o.mechanic_discount_paise), 0) FROM orders o WHERE o.buyer_id = m.user_id) AS discount_paise
+     FROM mechanics m JOIN users u ON u.id = m.user_id WHERE ${clause}
+     ORDER BY CASE m.status WHEN 'pending' THEN 0 ELSE 1 END, m.created_at DESC LIMIT ? OFFSET ?`,
+    [...params, limit, offset],
+  );
+  const counts: Record<string, number> = {};
+  for (const r of await ctx.db.all("SELECT status, COUNT(*) AS n FROM mechanics GROUP BY status")) counts[r.status] = r.n;
+  const rules = await getSettings(ctx.db, ctx.settings);
+  return {
+    items: rows.map((r) => ({ ...r, order_count: Number(r.order_count), paid_order_count: Number(r.paid_order_count), spend_paise: Number(r.spend_paise), discount_paise: Number(r.discount_paise) })),
+    counts,
+    tiers: [
+      { tier: 1, discount_bps: rules.mechanic_t1_discount_bps, commission_bps: rules.mechanic_t1_commission_bps },
+      { tier: 2, discount_bps: rules.mechanic_t2_discount_bps, commission_bps: rules.mechanic_t2_commission_bps },
+    ],
+    standard_commission_bps: rules.commission_bps,
+    ...pageMeta(total, q.page, q.per_page),
+  };
+});
+
+const MechanicDecisionIn = z.object({
+  action: z.enum(["approve", "reject", "suspend", "reinstate", "tier"]),
+  tier: z.union([z.literal(1), z.literal(2)]).optional(),
+  note: optional(LongText(0, 300)),
+});
+
+/** Approve (into a tier), reject, suspend, reinstate, or move an approved mechanic to the other tier. */
+api.route("POST", "/api/admin/mechanics/{mechanic_id:int}/decision", { auth: "admin", body: MechanicDecisionIn, rate: "write" }, async (ctx) => {
+  const id = pathInt(ctx, "mechanic_id");
+  const m = await ctx.db.one("SELECT id, status, tier FROM mechanics WHERE id = ? FOR UPDATE", [id]);
+  if (!m) throw notFound("Mechanic");
+  const { action, note } = ctx.body;
+  const tier = ctx.body.tier ?? Number(m.tier);
+  const allowed: Record<string, string[]> = {
+    approve: ["pending", "rejected"], reject: ["pending"], suspend: ["approved"], reinstate: ["suspended"], tier: ["approved"],
+  };
+  if (!allowed[action]!.includes(m.status)) throw conflict(`A mechanic account that is ${m.status} can't be changed that way.`, "invalid_state");
+  if ((action === "reject" || action === "suspend") && !note?.trim()) {
+    throw new ApiError(422, "validation_error", "Please check the highlighted fields.", { fields: { note: "Tell the mechanic why." } });
+  }
+  if (action === "tier" && tier === Number(m.tier)) return { id, status: m.status, tier };
+  const status = action === "approve" || action === "reinstate" ? "approved" : action === "reject" ? "rejected" : action === "suspend" ? "suspended" : m.status;
+  await ctx.db.execute(
+    "UPDATE mechanics SET status = ?, tier = ?, note = ?, approved_at = CASE WHEN ? = 'approved' AND approved_at IS NULL THEN ? ELSE approved_at END WHERE id = ?",
+    [status, tier, action === "reject" || action === "suspend" ? note!.trim() : null, status, utcnow(), id],
+  );
+  await ctx.audit(`mechanic.${action}`, "mechanic", id, { from: m.status, to: status, tier, ...(note?.trim() ? { note: note.trim() } : {}) });
+  await mechanicDecisionNotice(ctx.db, id, action, note ?? null);
+  return { id, status, tier };
 });
 
 // ---- settings + audit ---------------------------------------------------------------------------------------------
@@ -899,12 +1184,18 @@ const SettingsIn = z.object({
   shipping_fee_paise: Int.pipe(z.number().min(0).max(50_000)),
   free_shipping_threshold_paise: Int.pipe(z.number().min(0).max(10_000_000)),
   return_window_days: Int.pipe(z.number().min(0).max(30)),
+  // Mechanic tiers (optional, so an older admin page that doesn't send them changes nothing).
+  mechanic_t1_discount_bps: Int.pipe(z.number().min(0).max(3000)).optional(),
+  mechanic_t1_commission_bps: Int.pipe(z.number().min(0).max(3000)).optional(),
+  mechanic_t2_discount_bps: Int.pipe(z.number().min(0).max(3000)).optional(),
+  mechanic_t2_commission_bps: Int.pipe(z.number().min(0).max(3000)).optional(),
 });
 
 api.route("PUT", "/api/admin/settings", { auth: "admin", body: SettingsIn, rate: "write" }, async (ctx) => {
   const before = (await getSettings(ctx.db, ctx.settings)) as unknown as Record<string, number>;
   const values = ctx.body as Record<string, number>;
   for (const key of Object.keys(SETTING_KEYS)) {
+    if (values[key] === undefined) continue;
     await ctx.db.execute(
       "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
       [key, String(values[key])],
@@ -912,7 +1203,7 @@ api.route("PUT", "/api/admin/settings", { auth: "admin", body: SettingsIn, rate:
   }
   const changes: Record<string, [number, number]> = {};
   for (const k of Object.keys(values)) {
-    if (before[k] !== values[k]) changes[k] = [before[k], values[k]];
+    if (values[k] !== undefined && before[k] !== values[k]) changes[k] = [before[k]!, values[k]!];
   }
   if (Object.keys(changes).length) await ctx.audit("settings.updated", "settings", null, changes);
   return getSettings(ctx.db, ctx.settings);
@@ -962,7 +1253,10 @@ api.route("GET", "/api/admin/audit", { auth: "admin", query: AuditQuery }, async
     await ctx.db.scalar(`SELECT COUNT(*) FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id WHERE ${clause}`, params),
   );
   const rows = await ctx.db.all(
-    `SELECT a.id, a.action, a.entity, a.entity_id, a.detail, a.ip, a.created_at, a.actor_role, u.email AS actor
+    `SELECT a.id, a.action, a.entity, a.entity_id, a.detail, a.ip, a.created_at, a.actor_role, u.email AS actor,
+            u.full_name AS actor_name,
+            -- The order of a shipment, so the audit page can link a fulfilment entry to its order.
+            CASE WHEN a.entity = 'fulfilment' THEN (SELECT f.order_id FROM fulfilments f WHERE f.id::text = a.entity_id) END AS order_id
      FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id WHERE ${clause} ORDER BY a.id DESC LIMIT ? OFFSET ?`,
     [...params, limit, offset],
   );

@@ -5,6 +5,7 @@ import { type Row, utcnow } from "../db.js";
 import { ApiError, type Ctx, api, badRequest, notFound, pathInt } from "../http.js";
 import { PRODUCT_CARD_SELECT, cardOut, getVariant, vehicleLabel } from "../services/catalog.js";
 import { Phone, Pincode, QueryBool, State, Text, optional } from "../util.js";
+import { mechanicTerms, mechanicUnitPaise } from "../services/mechanics.js";
 import { userPayload } from "./auth.js";
 
 const MAX_GARAGE = 8;
@@ -223,7 +224,12 @@ api.route("GET", "/api/me/wishlist", { auth: "user" }, async (ctx) => {
      WHERE w.user_id = ? AND p.status = 'active' ORDER BY w.added_at DESC`,
     [user.id],
   );
-  return rows.map((r) => cardOut(r));
+  const terms = await mechanicTerms(ctx.db, ctx.settings, user.id);
+  // Approved mechanics also see their trade price (null for everyone else).
+  return rows.map((r) => {
+    const card = cardOut(r);
+    return { ...card, trade_price_paise: terms ? mechanicUnitPaise(Number(card.price_paise), terms.discountBps) : null };
+  });
 });
 
 api.route("PUT", "/api/me/wishlist/{product_id:int}", { auth: "user", rate: "write" }, async (ctx) => {

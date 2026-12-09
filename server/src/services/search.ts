@@ -63,6 +63,18 @@ function stem(token: string): string {
   return token.length > 3 && token.endsWith("s") && !token.endsWith("ss") ? token.slice(0, -1) : token;
 }
 
+/**
+ * Model names that are also everyday parts words: "spark plug", "wheel bolt", "oil seal", "nano
+ * coating", "Uno Minda horn", "xenon bulb". These only count as a car when the make is in the query
+ * too ("chevrolet spark", "tata bolt"). The same goes for names that are just a number ("800",
+ * "911": think "800 ml") or one or two letters ("ES", "LS", "TT").
+ */
+const AMBIGUOUS_MODEL_NAMES = new Set(["spark", "bolt", "seal", "nano", "uno", "xenon"]);
+function needsMakeToo(nameKey: string): boolean {
+  const compact = nameKey.replace(/\s/g, "");
+  return AMBIGUOUS_MODEL_NAMES.has(nameKey) || /^\d+$/.test(compact) || /^[a-z]{1,2}$/.test(compact);
+}
+
 /** Find a car model named in the query; return it and the query with the name removed. */
 export async function detectModel(db: Db, q: string): Promise<[DetectedModel | null, string]> {
   const lowered = ` ${tokensOf(q.toLowerCase()).join(" ")} `;
@@ -72,7 +84,9 @@ export async function detectModel(db: Db, q: string): Promise<[DetectedModel | n
   );
   for (const row of rows) {
     const name = tokensOf(String(row.name).toLowerCase()).join(" ");
-    if (name && lowered.includes(` ${name} `) && (best === null || name.length > best.key.length)) {
+    if (!name || !lowered.includes(` ${name} `)) continue;
+    if (needsMakeToo(name) && !tokensOf(String(row.make).toLowerCase()).some((w) => lowered.includes(` ${w} `))) continue;
+    if (best === null || name.length > best.key.length) {
       best = { id: row.id, name: row.name, make: row.make, key: name };
     }
   }

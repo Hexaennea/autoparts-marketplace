@@ -1,0 +1,116 @@
+/* ---------------------------------------------------------------------------------------------
+   Motion layer. Loaded last, so everything that moves is tuned in one place.
+
+   Rules this file keeps to:
+   - only transform and opacity move, so the browser never has to lay the page out again mid-move;
+   - things entering or answering a tap use --ease-out and stay under 300ms;
+   - whatever leaves, leaves faster than it arrived;
+   - hover effects only where there is a real pointer;
+   - "reduce motion" keeps the fades and drops the travel.
+   --------------------------------------------------------------------------------------------- */
+
+/* ---------- Press feedback: the control answers the finger straight away ---------- */
+.btn {
+  transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out),
+    box-shadow var(--t) var(--ease-out), transform var(--t-press) var(--ease-out);
+}
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.chip--link { transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), transform var(--t-press) var(--ease-out); }
+.chip--link:active { transform: scale(0.96); }
+.qty button { transition: background-color var(--t-fast) var(--ease-out), transform var(--t-press) var(--ease-out); }
+.qty button:active:not(:disabled) { transform: scale(0.9); }
+.bnav__item svg { transition: transform var(--t-press) var(--ease-out); }
+.bnav__item:active svg { transform: scale(0.88); }
+.cat-tile__art { transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), transform var(--t-press) var(--ease-out); }
+.cat-tile:active .cat-tile__art { transform: scale(0.98); }
+.pcard { transition: border-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out), transform var(--t-press) var(--ease-out); }
+.pcard:active { transform: scale(0.985); }
+/* Cards lift a little under a real pointer (no hover effects on touch screens). */
+@media (hover: hover) and (pointer: fine) {
+  .pcard { transition: border-color var(--t-fast) var(--ease-out), box-shadow var(--t) var(--ease-out), transform var(--t) var(--ease-out); }
+  .pcard:hover { transform: translateY(-2px); }
+  .pcard:hover:active { transform: translateY(-1px) scale(0.99); }
+}
+/* Wishlist / share and other small icon buttons answer the tap. */
+.pcard__wish { transition: color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), transform var(--t-press) var(--ease-out); }
+.pcard__wish:active { transform: scale(0.9); }
+/* "Added" state on the card button: a quick settle so the change is noticed, not a flash. */
+.pcard__buy.is-added { animation: added-in 260ms var(--ease-out); }
+.pcard__buy.is-added svg { animation: added-tick 300ms var(--ease-out); }
+@keyframes added-in { from { transform: scale(0.97); } }
+@keyframes added-tick { from { opacity: 0; transform: scale(0.6); } }
+/* A press on a control inside a card should not also press the card. */
+.pcard:has(button:active, .btn:active) { transform: none; }
+
+/* ---------- Dialog: grows out of the centre, leaves quicker than it came ---------- */
+.dialog[open] { animation: dialog-in var(--t-enter) var(--ease-out); }
+.dialog[open]::backdrop { animation: backdrop-in var(--t-enter) var(--ease-out); }
+.dialog.is-closing { animation: dialog-out var(--t-exit) var(--ease-out) forwards; }
+.dialog.is-closing::backdrop { animation: backdrop-out var(--t-exit) var(--ease-out) forwards; }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+@keyframes dialog-out { to { opacity: 0; transform: translateY(4px) scale(0.98); } }
+@keyframes backdrop-in { from { opacity: 0; } }
+@keyframes backdrop-out { to { opacity: 0; } }
+
+/* ---------- Drawer: a sheet that slides in from the edge and can be swiped away ---------- */
+.drawer { touch-action: pan-y; }
+.drawer[open] { animation: drawer-in 320ms var(--ease-drawer); }
+.drawer.is-closing { animation: drawer-out 220ms var(--ease-drawer) forwards; }
+/* Once a finger has moved the drawer, its entrance must not play again when the finger lets go. */
+.drawer.no-enter[open]:not(.is-closing) { animation: none; }
+.drawer.is-settling { transition: transform 260ms var(--ease-drawer); }
+.drawer.is-swiped-out::backdrop { animation: backdrop-out 260ms var(--ease-out) forwards; }
+@keyframes drawer-in { from { transform: translateX(100%); } }
+@keyframes drawer-out { to { transform: translateX(100%); } }
+
+/* ---------- Menus open from the button that owns them ---------- */
+.menu__pop { transform-origin: top right; animation: pop-in 160ms var(--ease-out); }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
+
+/* ---------- Toasts ---------- */
+.toast { animation: toast-in 260ms var(--ease-out); }
+.toast.is-leaving { animation: toast-out var(--t-exit) var(--ease-out) forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(16px) scale(0.97); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(8px) scale(0.98); } }
+
+/* ---------- Counters give a small nudge when the number changes ---------- */
+.count-bump { animation: count-bump 320ms var(--ease-out); }
+@keyframes count-bump { 0% { transform: scale(1); } 35% { transform: scale(1.28); } 100% { transform: scale(1); } }
+
+/* ---------- Page change: the new page fades in (see ui/motion.tsx) ---------- */
+/* ---------- Pictures fade in once they have loaded, instead of popping ---------- */
+img.fade-img { opacity: 0; transition: opacity 280ms var(--ease-out), transform var(--t-slow) var(--ease); }
+img.fade-img.is-loaded { opacity: 1; }
+
+/* ---------- Scroll reveal: sections of the home page arrive as they come into view ---------- */
+.reveal-root { display: contents; }
+.reveal { opacity: 0; transform: translateY(14px); transition: opacity 520ms var(--ease-out), transform 520ms var(--ease-out); transition-delay: calc(var(--i, 0) * 45ms); }
+.reveal.is-in { opacity: 1; transform: none; }
+
+/* ---------- Tabs: the marker under the chosen tab slides rather than jumps ---------- */
+.tabs { position: relative; }
+.tabs__marker { position: absolute; left: 0; bottom: 0; height: 2px; width: 1px; background: var(--band); transform-origin: left center; transition: transform 240ms var(--ease-out); pointer-events: none; }
+.tabs--marked .tab[aria-selected="true"], .tabs--marked .tab.is-active { border-bottom-color: transparent; }
+
+/* ---------- Expanding rows ---------- */
+details > summary { transition: background-color var(--t-fast) var(--ease-out); }
+details[open] > :not(summary) { animation: details-in 200ms var(--ease-out); }
+@keyframes details-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* ---------- Fields ---------- */
+.input, .select, .textarea { transition: border-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out); }
+
+/* ---------- Reduce motion: keep the fades, drop the travel ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled), .chip--link:active, .bnav__item:active svg, .cat-tile:active .cat-tile__art, .pcard:active, .qty button:active:not(:disabled) { transform: none; }
+  .dialog[open], .drawer[open], .menu__pop, .toast, details[open] > :not(summary) { animation: fade-in 150ms ease !important; animation-duration: 150ms !important; }
+  .dialog.is-closing, .drawer.is-closing, .toast.is-leaving { animation: fade-out 120ms ease forwards !important; animation-duration: 120ms !important; }
+  .count-bump { animation: none; }
+  .reveal { transform: none; transition: opacity 200ms ease !important; transition-duration: 200ms !important; transition-delay: 0ms; }
+  img.fade-img { transition: opacity 150ms ease !important; transition-duration: 150ms !important; }
+  .tabs__marker { transition: none; }
+  .pcard:hover, .pcard:hover:active, .pcard__wish:active { transform: none; }
+  .pcard__buy.is-added, .pcard__buy.is-added svg { animation: none; }
+}
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }

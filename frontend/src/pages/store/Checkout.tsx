@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { LuBanknote, LuCircleCheck, LuCreditCard, LuFlaskConical, LuLock, LuMapPin, LuPlus } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { openRazorpay } from "../../lib/razorpay";
-import { rupees, rupeesRounded } from "../../lib/format";
+import { rupees } from "../../lib/format";
 import { invalidate, useQuery } from "../../lib/query";
 import { Link, Redirect, useRouter } from "../../lib/router";
 import type { Address, Order } from "../../lib/types";
@@ -10,6 +10,8 @@ import { useCart, useConfig, useToast, useVehicle } from "../../state/app";
 import { SummaryRows } from "../../ui/commerce";
 import { Alert, Button, Dialog, ErrorState, Skeleton, SkeletonCards, SkeletonDetail } from "../../ui/core";
 import { AddressForm } from "./AddressForm";
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function newKey(): string {
   const bytes = new Uint8Array(16);
@@ -23,7 +25,7 @@ export function CheckoutPage() {
   const toast = useToast();
   const { navigate } = useRouter();
   const addresses = useQuery<Address[]>("/api/me/addresses");
-  const { max_addresses } = useConfig();
+  const { max_addresses, return_window_days } = useConfig();
   const atLimit = (addresses.data?.length ?? 0) >= max_addresses;
   const [addressId, setAddressId] = useState<number | null>(null);
   const [method, setMethod] = useState<"cod" | "online">("cod");
@@ -61,6 +63,8 @@ export function CheckoutPage() {
   };
 
   const s = quote?.summary;
+  // MRP less the list price only (the trade discount has its own row above).
+  const mrpSaving = s ? s.mrp_savings_paise ?? Math.max(0, s.savings_paise - (s.mechanic_discount_paise ?? 0)) : 0;
   return (
     <div className="container page">
       <h1 className="page__title">Checkout</h1>
@@ -110,9 +114,27 @@ export function CheckoutPage() {
           <section className="card">
             <header className="card__head"><h2><span className="step-n">3</span> Review items</h2><Link to="/cart" className="small">Edit cart</Link></header>
             <ul className="review-lines">
-              {quote?.groups.map((g) => g.lines.map((l) => (
-                <li key={l.product_id}><span className="grow"><span className="strong">{l.title}</span><span className="small muted"> · {l.brand} {l.part_number} · {g.seller.name}</span></span><span className="nowrap">{l.quantity} × {rupees(l.price_paise)}</span></li>
-              )))}
+              {quote?.groups.map((g, gi) => [
+                <li key={`s${g.seller.id}`} className="review-lines__group">
+                  <span className="grow">Shipment {gi + 1} of {quote.groups.length} · <span className="strong">{g.seller.name}</span></span>
+                  <span className="nowrap muted">{plural(g.item_count ?? g.lines.reduce((n, l) => n + l.quantity, 0), "item")}</span>
+                </li>,
+                ...g.lines.map((l) => (
+                  <li key={l.product_id}>
+                    <span className="grow"><span className="strong">{l.title}</span><span className="small muted"> · {l.brand} {l.part_number}</span></span>
+                    <span className="nowrap muted">{l.quantity} × {rupees(l.price_paise)}</span>
+                    <span className="nowrap strong review-lines__amount">{rupees(l.line_total_paise)}</span>
+                  </li>
+                )),
+                <li key={`t${g.seller.id}`} className="review-lines__sub">
+                  <span className="grow">Delivery from {g.seller.name}</span>
+                  <span className="nowrap review-lines__amount">{g.shipping_paise ? rupees(g.shipping_paise) : "Free"}</span>
+                </li>,
+                <li key={`u${g.seller.id}`} className="review-lines__sub">
+                  <span className="grow strong">Shipment subtotal</span>
+                  <span className="nowrap strong review-lines__amount">{rupees(g.subtotal_paise ?? g.items_paise + g.shipping_paise)}</span>
+                </li>,
+              ])}
             </ul>
             {vehicle && <div className="card__foot small">Fitment checked for <strong>{vehicle.variant.make} {vehicle.variant.model} {vehicle.variant.name} ({vehicle.year})</strong> — sellers see this on your order.</div>}
           </section>
@@ -124,18 +146,24 @@ export function CheckoutPage() {
             {s ? (
               <SummaryRows
                 rows={[
-                  { label: `Items (${s.item_count})`, value: rupees(s.items_paise) },
-                  { label: "Delivery", value: s.shipping_paise ? rupees(s.shipping_paise) : "Free" },
-                  { label: "Includes GST", value: rupeesRounded(s.gst_paise), muted: true },
+                  { label: `Items (${s.item_count})`, value: rupees(s.items_paise + (s.mechanic_discount_paise ?? 0)) },
+                  ...(s.mechanic_discount_paise ? [{ label: `Trade discount (Tier ${quote?.mechanic?.tier ?? 1})`, value: <span className="ok-text">− {rupees(s.mechanic_discount_paise)}</span> }] : []),
+                  { label: `Delivery (${quote!.groups.length} shipment${quote!.groups.length === 1 ? "" : "s"})`, value: s.shipping_paise ? rupees(s.shipping_paise) : "Free" },
+                  { label: "Includes GST", value: rupees(s.gst_paise), muted: true },
                 ]}
                 total={{ label: method === "cod" ? "Pay on delivery" : "Pay now", value: rupees(s.total_paise) }}
               />
             ) : <div className="summary" role="status" aria-busy="true"><span className="sr-only">Loading</span>{[0, 1, 2].map((i) => <div key={i} className="row row--between"><Skeleton height={12} width="45%" /><Skeleton height={12} width={70} /></div>)}<Skeleton height={18} /></div>}
+            {mrpSaving > 0 && <p className="small ok-text">MRP saving: you pay {rupees(mrpSaving)} less than MRP.</p>}
             {error && <Alert kind="bad">{error}</Alert>}
             <Button variant="primary" size="lg" block busy={busy} disabled={!quote || !addressId} onClick={() => void place()}>
               {method === "cod" ? "Place order" : "Continue to payment"}
             </Button>
-            <p className="xs muted">By placing the order you agree to the seller's 7-day wrong-fit return policy.</p>
+            <p className="xs muted">
+              {(return_window_days ?? 7) > 0
+                ? `By placing the order you agree to the seller's ${return_window_days ?? 7}-day wrong-fit return policy.`
+                : "By placing the order you agree to the seller's return policy."}
+            </p>
           </div>
         </aside>
       </div>
@@ -227,10 +255,19 @@ export function PaymentPage({ id }: { id: number }) {
           {razorpay && o.payment.key_id?.startsWith("rzp_test_") && (
             <Alert kind="warn" title="Razorpay test mode">No real money moves. Use card 4111 1111 1111 1111 (any future date, any CVV) or UPI ID success@razorpay.</Alert>
           )}
-          <div>
+          <div className="stack" style={{ "--gap": "12px" }}>
             <div className="micro">Order {o.number}</div>
-            <h1 className="paybox__amount">{rupees(o.total_paise)}</h1>
-            <p className="small muted">Reference <span className="pn">{o.payment.intent_id.slice(0, 22)}{o.payment.intent_id.length > 22 ? "…" : ""}</span></p>
+            <dl className="summary">
+              <div className="summary__row"><dt>Items{o.item_count ? ` (${o.item_count})` : ""}</dt><dd>{rupees(o.items_paise + (o.mechanic_discount_paise ?? 0))}</dd></div>
+              {(o.mechanic_discount_paise ?? 0) > 0 && (
+                <div className="summary__row"><dt>Trade discount{o.mechanic_tier ? ` (Tier ${o.mechanic_tier})` : ""}</dt><dd className="ok-text">− {rupees(o.mechanic_discount_paise ?? 0)}</dd></div>
+              )}
+              <div className="summary__row"><dt>Delivery</dt><dd>{o.shipping_paise ? rupees(o.shipping_paise) : "Free"}</dd></div>
+            </dl>
+            <div>
+              <div className="micro">Amount to pay</div>
+              <h1 className="paybox__amount">{rupees(o.total_paise)}</h1>
+            </div>
           </div>
           {payError && <Alert kind="bad" title="Payment didn't go through">{payError}</Alert>}
           {o.payment_status === "failed" || o.payment.status !== "created" ? (

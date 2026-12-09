@@ -3,23 +3,29 @@
 // database; the client never supplies a price.
 
 import { randomBytes, randomInt } from "node:crypto";
+import { mechanicTerms, mechanicUnitPaise, type MechanicTerms } from "./mechanics.js";
 import type { Settings } from "../config.js";
 import { DAY, type Db, MINUTE, type Row, addMs, placeholders, utcnow } from "../db.js";
 import { ApiError, badRequest, conflict } from "../http.js";
-import { bpsOf, gstIncluded } from "../util.js";
+import { bpsOf, gstIncluded, gstInShipment } from "../util.js";
 import { mediaUrl } from "./catalog.js";
 import { orderPlacedNotices, shipmentNotice, stockNotice, unpaidCancelledNotice } from "./notify.js";
 import { paymentGateway } from "./payments.js";
 
 // ---- runtime settings (admin-editable) -----------------------------------------------------------
 
-type SettingAttr = "defaultCommissionBps" | "shippingFeePaise" | "freeShippingThresholdPaise" | "returnWindowDays";
+type SettingAttr = "defaultCommissionBps" | "shippingFeePaise" | "freeShippingThresholdPaise" | "returnWindowDays"
+  | "mechanicT1DiscountBps" | "mechanicT1CommissionBps" | "mechanicT2DiscountBps" | "mechanicT2CommissionBps";
 
 export const SETTING_KEYS: Record<string, [SettingAttr, number, number]> = {
   commission_bps: ["defaultCommissionBps", 0, 3000],
   shipping_fee_paise: ["shippingFeePaise", 0, 50_000],
   free_shipping_threshold_paise: ["freeShippingThresholdPaise", 0, 10_000_000],
   return_window_days: ["returnWindowDays", 0, 30],
+  mechanic_t1_discount_bps: ["mechanicT1DiscountBps", 0, 3000],
+  mechanic_t1_commission_bps: ["mechanicT1CommissionBps", 0, 3000],
+  mechanic_t2_discount_bps: ["mechanicT2DiscountBps", 0, 3000],
+  mechanic_t2_commission_bps: ["mechanicT2CommissionBps", 0, 3000],
 };
 
 export interface Rules {
@@ -27,6 +33,10 @@ export interface Rules {
   shipping_fee_paise: number;
   free_shipping_threshold_paise: number;
   return_window_days: number;
+  mechanic_t1_discount_bps: number;
+  mechanic_t1_commission_bps: number;
+  mechanic_t2_discount_bps: number;
+  mechanic_t2_commission_bps: number;
 }
 
 export async function getSettings(db: Db, settings: Settings): Promise<Rules> {
@@ -45,6 +55,8 @@ export async function getSettings(db: Db, settings: Settings): Promise<Rules> {
 export interface Line {
   product: Row;
   quantity: number;
+  /** What one unit costs this buyer (the list price, less the mechanic discount if there is one). */
+  unitPaise: number;
   total: number;
 }
 
@@ -60,7 +72,16 @@ export class Quote {
   constructor(
     readonly groups: SellerGroup[],
     readonly issues: Row[],
+    /** Set when the buyer is an approved mechanic: prices in the quote already include the discount. */
+    readonly mechanic: MechanicTerms | null = null,
   ) {}
+
+  /** What the mechanic discount took off the list prices. */
+  get mechanicDiscountPaise(): number {
+    let sum = 0;
+    for (const g of this.groups) for (const l of g.lines) sum += (Number(l.product.price_paise) - l.unitPaise) * l.quantity;
+    return sum;
+  }
 
   get itemsPaise(): number {
     return this.groups.reduce((s, g) => s + g.itemsPaise, 0);
@@ -71,14 +92,26 @@ export class Quote {
   get totalPaise(): number {
     return this.itemsPaise + this.shippingPaise;
   }
+  /** GST inside the total: the parts and each shipment's delivery charge (same figure as the invoices). */
   get gstPaise(): number {
     let sum = 0;
-    for (const g of this.groups) for (const l of g.lines) sum += gstIncluded(l.total, l.product.gst_rate_bps);
+    for (const g of this.groups) {
+      sum += gstInShipment(g.lines.map((l) => ({ totalPaise: l.total, rateBps: Number(l.product.gst_rate_bps) })), g.shippingPaise);
+    }
     return sum;
   }
+  /** Everything below MRP: the MRP saving plus, for mechanics, the trade discount. */
   get mrpSavingsPaise(): number {
     let sum = 0;
-    for (const g of this.groups) for (const l of g.lines) sum += (l.product.mrp_paise - l.product.price_paise) * l.quantity;
+    for (const g of this.groups) for (const l of g.lines) sum += (l.product.mrp_paise - l.unitPaise) * l.quantity;
+    return sum;
+  }
+  /** MRP less the list price only (the trade discount is reported on its own). */
+  get mrpOnlySavingsPaise(): number {
+    let sum = 0;
+    for (const g of this.groups) {
+      for (const l of g.lines) sum += Math.max(0, Number(l.product.mrp_paise) - Number(l.product.price_paise)) * l.quantity;
+    }
     return sum;
   }
   summary() {
@@ -90,6 +123,8 @@ export class Quote {
       total_paise: this.totalPaise,
       gst_paise: this.gstPaise,
       savings_paise: this.mrpSavingsPaise,
+      mrp_savings_paise: this.mrpOnlySavingsPaise,
+      mechanic_discount_paise: this.mechanicDiscountPaise,
       item_count: count,
     };
   }
@@ -104,7 +139,12 @@ export const PRICING_SELECT = `
 `;
 
 /** Price [productId, quantity] pairs. Unavailable lines become `issues` instead of lines. */
-export async function buildQuote(db: Db, settings: Settings, wanted: Array<[number, number]>): Promise<Quote> {
+export async function buildQuote(
+  db: Db,
+  settings: Settings,
+  wanted: Array<[number, number]>,
+  mechanic: MechanicTerms | null = null,
+): Promise<Quote> {
   const rules = await getSettings(db, settings);
   const ids = wanted.map(([pid]) => pid);
   const rows = new Map<number, Row>();
@@ -144,14 +184,15 @@ export async function buildQuote(db: Db, settings: Settings, wanted: Array<[numb
       group = { sellerId: row.seller_id, sellerName: row.seller_name, lines: [], shippingPaise: 0, itemsPaise: 0 };
       groups.set(row.seller_id, group);
     }
-    const total = Number(row.price_paise) * quantity;
-    group.lines.push({ product: row, quantity, total });
+    const unitPaise = mechanic ? mechanicUnitPaise(Number(row.price_paise), mechanic.discountBps) : Number(row.price_paise);
+    const total = unitPaise * quantity;
+    group.lines.push({ product: row, quantity, unitPaise, total });
     group.itemsPaise += total;
   }
   for (const group of groups.values()) {
     group.shippingPaise = group.itemsPaise < rules.free_shipping_threshold_paise ? rules.shipping_fee_paise : 0;
   }
-  return new Quote([...groups.values()], issues);
+  return new Quote([...groups.values()], issues, mechanic);
 }
 
 export function quoteOut(quote: Quote, rules: Rules) {
@@ -161,13 +202,16 @@ export function quoteOut(quote: Quote, rules: Rules) {
       items_paise: g.itemsPaise,
       shipping_paise: g.shippingPaise,
       free_shipping_remaining_paise: Math.max(0, rules.free_shipping_threshold_paise - g.itemsPaise),
+      subtotal_paise: g.itemsPaise + g.shippingPaise,
+      item_count: g.lines.reduce((n, l) => n + l.quantity, 0),
       lines: g.lines.map((line) => ({
         product_id: line.product.id,
         title: line.product.title,
         slug: line.product.slug,
         brand: line.product.brand,
         part_number: line.product.part_number,
-        price_paise: line.product.price_paise,
+        price_paise: line.unitPaise,
+        list_price_paise: line.product.price_paise,
         mrp_paise: line.product.mrp_paise,
         quantity: line.quantity,
         max_quantity: Math.min(20, line.product.stock),
@@ -177,9 +221,11 @@ export function quoteOut(quote: Quote, rules: Rules) {
     })),
     issues: quote.issues,
     summary: quote.summary(),
+    mechanic: quote.mechanic ? { tier: quote.mechanic.tier, discount_bps: quote.mechanic.discountBps } : null,
     rules: {
       free_shipping_threshold_paise: rules.free_shipping_threshold_paise,
       shipping_fee_paise: rules.shipping_fee_paise,
+      return_window_days: rules.return_window_days,
     },
   };
 }
@@ -406,10 +452,12 @@ export async function placeOrder(
   if (existing) return Number(existing);
   const cart = await db.all("SELECT product_id, quantity FROM cart_items WHERE user_id = ? ORDER BY added_at", [buyerId]);
   if (!cart.length) throw badRequest("Your cart is empty.", "empty_cart");
+  const mechanic = await mechanicTerms(db, settings, buyerId);
   const quote = await buildQuote(
     db,
     settings,
     cart.map((c) => [c.product_id, c.quantity]),
+    mechanic,
   );
   if (quote.issues.length) {
     throw new ApiError(409, "cart_changed", "Some items in your cart changed. Review your cart and try again.");
@@ -443,8 +491,9 @@ export async function placeOrder(
   const orderId = await db.insert(
     `INSERT INTO orders (number, buyer_id, idempotency_key, ship_name, ship_phone, ship_line1, ship_line2,
          ship_landmark, ship_city, ship_state, ship_pincode, vehicle_label, items_paise, shipping_paise,
-         total_paise, gst_paise, payment_method, payment_status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         total_paise, gst_paise, payment_method, payment_status, created_at, updated_at,
+         mechanic_tier, mechanic_discount_paise)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       await orderNumber(db),
       buyerId,
@@ -466,11 +515,15 @@ export async function placeOrder(
       online ? "pending" : "cod_due",
       now,
       now,
+      mechanic ? mechanic.tier : null,
+      quote.mechanicDiscountPaise,
     ],
   );
+  // A mechanic's orders carry their tier's commission instead of the standard one.
+  const commissionBps = mechanic ? mechanic.commissionBps : rules.commission_bps;
   const status = online ? "pending_payment" : "placed";
   for (const group of quote.groups) {
-    const commission = bpsOf(group.itemsPaise, rules.commission_bps);
+    const commission = bpsOf(group.itemsPaise, commissionBps);
     const taxable = group.itemsPaise - group.lines.reduce((s, l) => s + gstIncluded(l.total, l.product.gst_rate_bps), 0);
     const fulfilmentId = await db.insert(
       `INSERT INTO fulfilments (order_id, seller_id, status, items_paise, shipping_paise, commission_bps,
@@ -481,7 +534,7 @@ export async function placeOrder(
         status,
         group.itemsPaise,
         group.shippingPaise,
-        rules.commission_bps,
+        commissionBps,
         commission,
         bpsOf(taxable, settings.tcsBps),
         now,
@@ -492,8 +545,9 @@ export async function placeOrder(
       const p = line.product;
       await db.execute(
         `INSERT INTO order_items (fulfilment_id, product_id, title, brand, part_number, sku, unit_price_paise,
-             quantity, gst_rate_bps, hsn_code, line_total_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [fulfilmentId, p.id, p.title, p.brand, p.part_number, p.sku, p.price_paise, line.quantity, p.gst_rate_bps, p.hsn_code, line.total],
+             quantity, gst_rate_bps, hsn_code, line_total_paise, list_price_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [fulfilmentId, p.id, p.title, p.brand, p.part_number, p.sku, line.unitPaise, line.quantity, p.gst_rate_bps, p.hsn_code, line.total,
+          line.unitPaise === Number(p.price_paise) ? null : p.price_paise],
       );
     }
     await db.execute(

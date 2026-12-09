@@ -1,0 +1,56 @@
+/* ---------------------------------------------------------------------------------------------
+   Hindi and Tamil.
+   The letters come from Noto Sans, declared under the same family names the site already uses and
+   limited to the Devanagari and Tamil ranges, so the browser only downloads them when a page
+   really contains that script and English pages are untouched.
+   --------------------------------------------------------------------------------------------- */
+@font-face { font-family: "Inter"; font-weight: 400; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansDevanagari-400.woff2") format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CF9, U+A8E0-A8FF; }
+@font-face { font-family: "Inter"; font-weight: 500; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansDevanagari-500.woff2") format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CF9, U+A8E0-A8FF; }
+@font-face { font-family: "Inter"; font-weight: 600; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansDevanagari-600.woff2") format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CF9, U+A8E0-A8FF; }
+@font-face { font-family: "Inter"; font-weight: 700; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansDevanagari-700.woff2") format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CF9, U+A8E0-A8FF; }
+@font-face { font-family: "Inter Display"; font-weight: 300; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansDevanagari-400.woff2") format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CF9, U+A8E0-A8FF; }
+@font-face { font-family: "Inter Display"; font-weight: 600; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansDevanagari-600.woff2") format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CF9, U+A8E0-A8FF; }
+@font-face { font-family: "Inter"; font-weight: 400; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansTamil-400.woff2") format("woff2"); unicode-range: U+0B82-0BFA; }
+@font-face { font-family: "Inter"; font-weight: 500; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansTamil-500.woff2") format("woff2"); unicode-range: U+0B82-0BFA; }
+@font-face { font-family: "Inter"; font-weight: 600; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansTamil-600.woff2") format("woff2"); unicode-range: U+0B82-0BFA; }
+@font-face { font-family: "Inter"; font-weight: 700; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansTamil-700.woff2") format("woff2"); unicode-range: U+0B82-0BFA; }
+@font-face { font-family: "Inter Display"; font-weight: 300; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansTamil-400.woff2") format("woff2"); unicode-range: U+0B82-0BFA; }
+@font-face { font-family: "Inter Display"; font-weight: 600; font-style: normal; font-display: swap; src: url("../assets/fonts/NotoSansTamil-600.woff2") format("woff2"); unicode-range: U+0B82-0BFA; }
+
+/* These scripts stack marks above and below the line and have no capitals: give them more line
+   height, and drop the tight tracking and letter-spaced capitals tuned for Latin text. */
+:root:lang(hi), :root:lang(ta) {
+  --track-heading: 0;
+  --track-label: 0;
+  --track-display: 0;
+  line-height: 1.6;
+}
+:lang(hi) h1, :lang(hi) h2, :lang(hi) h3, :lang(ta) h1, :lang(ta) h2, :lang(ta) h3 { line-height: 1.35; letter-spacing: 0; }
+:lang(hi) .btn, :lang(ta) .btn, :lang(hi) .tab, :lang(ta) .tab, :lang(hi) .chip, :lang(ta) .chip { letter-spacing: 0; }
+:lang(hi) .micro, :lang(ta) .micro, :lang(hi) .vsel__label, :lang(ta) .vsel__label { letter-spacing: 0; text-transform: none; }
+/* Tamil words run long: let labels wrap instead of pushing the layout wide. */
+:lang(ta) .btn { white-space: normal; height: auto; min-height: var(--h); padding-top: 6px; padding-bottom: 6px; line-height: 1.25; text-align: center; }
+:lang(ta) .catnav__link, :lang(ta) .tab { font-size: 0.8125rem; }
+:lang(ta) .bnav__item { font-size: 0.625rem; }
+
+/* ---------- Language switch ---------- */
+.lang-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-btn); background: none; color: inherit; font: inherit; font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), transform var(--t-press) var(--ease-out); }
+.lang-btn svg { width: 15px; height: 15px; stroke-width: 1.75; }
+.lang-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.lang-btn:active { transform: scale(0.97); }
+.lang-btn--light { border-color: var(--rule-strong); color: var(--ink); height: 36px; }
+.lang-btn--light:hover { background: var(--shelf); }
+.lang-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.lang-option { display: flex; align-items: center; gap: var(--s4); width: 100%; padding: 14px var(--s4); border: 1px solid var(--rule-strong); border-radius: var(--r); background: var(--label); color: var(--ink); text-align: left; font: inherit; transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), transform var(--t-press) var(--ease-out); }
+.lang-option:hover { border-color: var(--accent); }
+.lang-option:active { transform: scale(0.985); }
+.lang-option.is-current { border-color: var(--accent); background: var(--accent-soft); }
+.lang-option__native { font-size: var(--fs-md); font-weight: 600; }
+.lang-option__name { font-size: var(--fs-xs); color: var(--ink-3); }
+.lang-option__mark { margin-left: auto; color: var(--accent); display: grid; place-items: center; }
+.lang-option__mark svg { width: 18px; height: 18px; }
+.lang-confirm { display: flex; flex-direction: column; gap: var(--s3); }
+.lang-confirm__q { font-size: var(--fs-md); font-weight: 600; }
+.lang-confirm__sub { color: var(--ink-3); font-size: var(--fs-sm); }
+.lang-confirm__sample { padding: var(--s3) var(--s4); border-radius: var(--r); background: var(--label-sunk); font-size: var(--fs-sm); }
+.sheet-list__value { margin-left: 8px; color: var(--ink-3); font-weight: 400; }

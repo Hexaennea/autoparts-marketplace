@@ -12,7 +12,7 @@ import { relative } from "../lib/format";
 import { useQuery } from "../lib/query";
 import { Link, useRouter, useSearchParams } from "../lib/router";
 import type { AppNotification, Paged } from "../lib/types";
-import { useAuth, useToast } from "../state/app";
+import { useAuth, useConfig, useToast } from "../state/app";
 import { Button, Empty, ErrorState, PageHeader, Pagination, SkeletonList } from "./core";
 
 const POLL_MS = 60_000;
@@ -105,6 +105,35 @@ function Item({ n, onOpen }: { n: AppNotification; onOpen: (n: AppNotification) 
   );
 }
 
+// ---- wording for the reader ------------------------------------------------------------------------
+
+/** Shoppers get order and delivery wording; sellers and admins also hear about listings. */
+function useAudience(): "buyer" | "seller" | "admin" {
+  const { user } = useAuth();
+  const { pathname } = useRouter();
+  if (pathname.startsWith("/admin")) return "admin";
+  if (pathname.startsWith("/seller")) return "seller";
+  return user?.role === "seller" || user?.role === "admin" ? user.role : "buyer";
+}
+
+const WORDING = {
+  buyer: {
+    subtitle: "Order, delivery and account updates from the last 90 days.",
+    empty: "Updates about your orders, deliveries and account show up here.",
+    alerts: "Order confirmations, shipping and refund updates",
+  },
+  seller: {
+    subtitle: "Order, listing and account updates from the last 90 days.",
+    empty: "Updates about your orders, listings and account show up here.",
+    alerts: "New orders, shipping and returns",
+  },
+  admin: {
+    subtitle: "Seller, listing and order updates from the last 90 days.",
+    empty: "Updates about sellers, listings and orders show up here.",
+    alerts: "New sellers, listings and orders",
+  },
+} as const;
+
 // ---- push on this device ---------------------------------------------------------------------------
 
 /**
@@ -113,6 +142,8 @@ function Item({ n, onOpen }: { n: AppNotification; onOpen: (n: AppNotification) 
  */
 export function PushOptIn({ compact = false }: { compact?: boolean }) {
   const toast = useToast();
+  const audience = useAudience();
+  const { app_name } = useConfig();
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -129,8 +160,8 @@ export function PushOptIn({ compact = false }: { compact?: boolean }) {
           <LuBellOff aria-hidden="true" className="push-optin__icon" />
           <div>
             <div className="strong">Alerts can't be turned on here</div>
-            <div className="small muted">This browser or app doesn't support pop-up alerts. New orders still show in this list.</div>
-            <PushDiagnostics />
+            <div className="small muted">This browser or app doesn't support pop-up alerts. Updates still show in this list.</div>
+            <DiagnosticsDisclosure />
           </div>
         </div>
       </div>
@@ -151,12 +182,12 @@ export function PushOptIn({ compact = false }: { compact?: boolean }) {
   };
   if (state === "denied") {
     const text = `Notifications are blocked for this site. To get order alerts, allow notifications in your ${where} settings.`;
-    return compact ? <p className="push-optin push-optin--compact small muted">{text}</p> : <div className="card push-optin"><div className="card__body small muted">{text}<PushDiagnostics /></div></div>;
+    return compact ? <p className="push-optin push-optin--compact small muted">{text}</p> : <div className="card push-optin"><div className="card__body small muted">{text}<DiagnosticsDisclosure /></div></div>;
   }
   if (compact) {
     return (
       <div className="push-optin push-optin--compact">
-        <span className="small">Get order alerts on this {where}, even when the site is closed.</span>
+        <span className="small">Get {audience === "buyer" ? "order updates" : "order alerts"} on this {where}, even when the site is closed.</span>
         <Button size="sm" busy={busy} onClick={() => void turnOn()}>Turn on</Button>
       </div>
     );
@@ -168,12 +199,23 @@ export function PushOptIn({ compact = false }: { compact?: boolean }) {
           <LuBellRing aria-hidden="true" className="push-optin__icon" />
           <div>
             <div className="strong">Get alerts on this {where}</div>
-            <div className="small muted">New orders, shipping and returns pop up with a sound, even when PartPilot isn't open.</div>
+            <div className="small muted">{WORDING[audience].alerts} pop up with a sound, even when {app_name} isn't open.</div>
           </div>
         </div>
         <Button variant="primary" busy={busy} onClick={() => void turnOn()}>Turn on notifications</Button>
       </div>
     </div>
+  );
+}
+
+/** The device check, folded away: only needed when alerts don't show up. */
+function DiagnosticsDisclosure() {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="history" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="xs">Device details</summary>
+      {open && <PushDiagnostics />}
+    </details>
   );
 }
 
@@ -187,6 +229,7 @@ function PushDiagnostics({ refresh = 0 }: { refresh?: number }) {
 /** Notifications are on: let the user check that popups really appear on this device. */
 function PushTest({ where }: { where: string }) {
   const toast = useToast();
+  const { app_name } = useConfig();
   const [busy, setBusy] = useState(false);
   const [checks, setChecks] = useState(0);
   const test = async () => {
@@ -212,22 +255,27 @@ function PushTest({ where }: { where: string }) {
       toast(errorMessage(err), "bad");
     } finally { setBusy(false); setChecks((c) => c + 1); }
   };
+  // The two-step check is a troubleshooting tool, so it stays folded behind a small link.
   return (
     <div className="card push-optin">
-      <div className="card__body row row--wrap" style={{ justifyContent: "space-between" }}>
+      <div className="card__body stack" style={{ "--gap": "8px" }}>
         <div className="row" style={{ "--gap": "12px" }}>
           <LuBellRing aria-hidden="true" className="push-optin__icon" />
-          <div>
-            <div className="strong">Notifications are on for this {where}</div>
+          <div className="strong">Notifications are on for this {where}</div>
+        </div>
+        <details className="history">
+          <summary className="small">Test notifications</summary>
+          <div className="stack" style={{ "--gap": "8px", marginTop: 8 }}>
             <div className="small muted">
+              Sends two test popups: one from this {where} and one through our server.{" "}
               {isNativeApp()
-                ? <>No popup? On the phone check Settings &rarr; Apps &rarr; PartPilot &rarr; Notifications (allowed, battery unrestricted).</>
+                ? <>No popup? On the phone check Settings &rarr; Apps &rarr; {app_name} &rarr; Notifications (allowed, battery unrestricted).</>
                 : <>No popup? On Windows check Settings &rarr; System &rarr; Notifications (Chrome on, Do not disturb off).</>}
             </div>
+            <div><Button size="sm" busy={busy} onClick={() => void test()}>Send test notification</Button></div>
             <PushDiagnostics refresh={checks} />
           </div>
-        </div>
-        <Button busy={busy} onClick={() => void test()}>Send test notification</Button>
+        </details>
       </div>
     </div>
   );
@@ -339,6 +387,7 @@ export function NotificationsPage() {
   const list = useQuery<Paged<AppNotification> & { unread: number }>("/api/notifications", { page });
   const d = list.data;
   const count = useUnreadCount();
+  const words = WORDING[useAudience()];
   const openItem = (n: AppNotification) => {
     if (!n.read) {
       list.mutate((prev) => (prev ? { ...prev, items: prev.items.map((x) => (x.id === n.id ? { ...x, read: true } : x)) } : prev!));
@@ -352,14 +401,15 @@ export function NotificationsPage() {
   return (
     <>
       <PageHeader
-        title="Notifications"
-        subtitle="Order, listing and account updates from the last 90 days."
+        title={<>Notifications{count > 0 && <span className="small muted"> · {count} unread</span>}</>}
+        crumb="Notifications"
+        subtitle={words.subtitle}
         actions={count > 0 ? <Button size="sm" icon={LuCheckCheck} onClick={() => void markAll()}>Mark all read</Button> : undefined}
       />
       <PushOptIn />
       {list.error && <ErrorState message={list.error.message} onRetry={list.reload} />}
       {!d && list.loading && <div className="card"><SkeletonList rows={5} lead trail={false} /></div>}
-      {d?.total === 0 && <Empty art={emptyArt} title="No notifications yet">Updates about your orders, listings and account show up here.</Empty>}
+      {d?.total === 0 && <Empty art={emptyArt} title="No notifications yet">{words.empty}</Empty>}
       {d && d.total > 0 && (
         <div className="card notices-page">
           {d.items.map((n) => <Item key={n.id} n={n} onOpen={openItem} />)}

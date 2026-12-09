@@ -35,7 +35,8 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     else window.history.pushState(null, "", url.pathname + url.search + url.hash);
     setLocation({ pathname: url.pathname, search: url.search });
     if (!opts.keepScroll && !(same && opts.replace)) {
-      window.scrollTo({ top: 0 });
+      // New page: jump to the top at once (smooth scrolling is only for links within a page).
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
       requestAnimationFrame(() => {
         const heading = document.querySelector<HTMLElement>("main h1");
         if (heading && !same) {

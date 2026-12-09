@@ -314,10 +314,10 @@ test("pending seller portal", () =>
 test("admin master data", () =>
   withEnv(async (env) => {
     const admin = await env.client(ADMIN);
-    const make = await admin.post("/api/admin/makes", { name: "Skoda", country: "Czech Republic" });
+    const make = await admin.post("/api/admin/makes", { name: "Proton", country: "Malaysia" });
     assert.equal(make.status, 201);
-    assert.equal((await admin.post("/api/admin/makes", { name: "Skoda" })).status, 409);
-    const model = await admin.post("/api/admin/models", { make_id: make.body.data.id, name: "Kushaq", body_type: "suv" });
+    assert.equal((await admin.post("/api/admin/makes", { name: "Proton" })).status, 409);
+    const model = await admin.post("/api/admin/models", { make_id: make.body.data.id, name: "Saga", body_type: "sedan" });
     assert.equal(model.status, 201);
     const variant = await admin.post("/api/admin/variants", {
       model_id: model.body.data.id,
@@ -327,7 +327,7 @@ test("admin master data", () =>
       transmission: "dct",
       engine_cc: 1498,
     });
-    assert.ok(variant.status === 201 && variant.body.data.code.startsWith("SKOD-KUSH-STYL-P-DCT"));
+    assert.ok(variant.status === 201 && variant.body.data.code.startsWith("PROT-SAGA-STYL-P-DCT"));
     const badYears = await admin.post("/api/admin/variants", {
       model_id: model.body.data.id,
       name: "X",
@@ -338,14 +338,14 @@ test("admin master data", () =>
     });
     assert.equal(badYears.status, 422);
     const tree: any[] = (await admin.get("/api/admin/vehicles")).body.data;
-    assert.ok(tree.some((m) => m.name === "Skoda" && m.models[0].variants.length > 0));
-    const cat = await admin.post("/api/admin/categories", { name: "Horns", icon: "electrical" });
+    assert.ok(tree.some((m) => m.name === "Proton" && m.models[0].variants.length > 0));
+    const cat = await admin.post("/api/admin/categories", { name: "Garage Signage", icon: "electrical" });
     assert.equal(cat.status, 201);
-    const child = await admin.post("/api/admin/categories", { name: "Air Horns", parent_id: cat.body.data.id });
+    const child = await admin.post("/api/admin/categories", { name: "Neon Signs", parent_id: cat.body.data.id });
     assert.equal(child.status, 201);
     const deep = await admin.post("/api/admin/categories", { name: "Too Deep", parent_id: child.body.data.id });
     assert.equal(deep.status, 400);
-    assert.equal((await admin.post("/api/admin/brands", { name: "Uno Minda", is_oem: false })).status, 201);
+    assert.equal((await admin.post("/api/admin/brands", { name: "Test Parts Co", is_oem: false })).status, 201);
     const audit = (await admin.get("/api/admin/audit")).body.data;
     assert.ok(audit.total >= 6 && ["make", "model", "variant"].every((e) => audit.entities.includes(e)));
   }));
@@ -449,7 +449,7 @@ test("audit columns stamped on every table", () =>
 
     const admin = await env.client(ADMIN);
     const adminId = Number(await env.db.scalar("SELECT id FROM users WHERE email = ?", [ADMIN[0]]));
-    const makeId = (await admin.post("/api/admin/makes", { name: "Skoda", country: "Czech Republic" })).body.data.id;
+    const makeId = (await admin.post("/api/admin/makes", { name: "Proton", country: "Malaysia" })).body.data.id;
     let row = await env.db.one("SELECT created_by, updated_by, created_at, updated_at FROM makes WHERE id = ?", [makeId]);
     assert.equal(Number(row?.created_by), adminId);
     assert.equal(Number(row?.updated_by), adminId);

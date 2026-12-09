@@ -69,6 +69,30 @@ describe("buyer", () => {
     await page.getByText("Your cart is empty").waitFor();
   });
 
+  test("language: switching to Hindi asks first, then the site reloads in Hindi", async () => {
+    const page = await newPage();
+    await page.goto(BASE);
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page.getByRole("button", { name: "Change language" }).first().click();
+    await page.getByRole("button", { name: /हिन्दी/ }).click();
+    // Picking a language only opens the question; nothing has changed yet.
+    await page.getByText("Change language?").waitFor();
+    assert.equal(await page.evaluate(() => window.localStorage.getItem("partzit.lang")), null);
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: /தமிழ்/ }).waitFor();
+    await page.getByRole("button", { name: /हिन्दी/ }).click();
+    await page.getByRole("button", { name: "हाँ, हिन्दी में बदलें" }).click();
+    await page.waitForFunction(() => document.documentElement.lang === "hi");
+    await page.getByText("सभी श्रेणियाँ").first().waitFor();
+    await page.getByRole("button", { name: "कार्ट में डालें" }).first().waitFor();
+    // And back to English the same way.
+    await page.getByRole("button", { name: "भाषा बदलें" }).first().click();
+    await page.getByRole("button", { name: /English/ }).click();
+    await page.getByRole("button", { name: "Yes, change to English" }).click();
+    await page.waitForFunction(() => document.documentElement.lang !== "hi");
+    await page.getByText("All categories").first().waitFor();
+  });
+
   test("online payment: failure, retry, success", async () => {
     const page = await newPage();
     await signIn(page, "arjun@partpilot.test", "Demo@12345");
@@ -121,6 +145,46 @@ describe("buyer", () => {
   });
 });
 
+describe("mechanic", () => {
+  test("mechanic counter: sign in, pick the car, add parts at the trade price, place the order", async () => {
+    const page = await newPage();
+    await page.goto(`${BASE}/mechanic`);
+    await page.getByRole("heading", { name: "Mechanic sign in" }).waitFor();
+    await page.getByLabel("Email").fill("ravi.garage@partpilot.test");
+    await page.getByLabel("Password", { exact: true }).fill("Demo@12345");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByText("Tier 2 · 5% off every part").waitFor();
+    await page.getByRole("button", { name: /Swift VXi 1\.2/ }).click();
+    await page.getByRole("searchbox", { name: "Search parts" }).fill("brake");
+    await page.getByText("Only parts that fit this car.").waitFor();
+    const first = page.locator(".mx-part").first();
+    // The price shown is the list price less 5%.
+    const [trade, list] = await Promise.all([first.locator(".mx-part__price strong").innerText(), first.locator(".mx-strike").innerText()]);
+    const paise = (t) => Math.round(Number(t.replace(/[^0-9.]/g, "")) * 100);
+    assert.equal(paise(trade), Math.round(paise(list) * 0.95));
+    await first.getByRole("button", { name: "Add", exact: true }).click();
+    await first.getByText("In order: 1").waitFor();
+    await page.getByText("Trade discount").waitFor();
+    await page.getByRole("button", { name: /Place order/ }).click();
+    await page.getByText("Order placed", { exact: true }).waitFor();
+    await page.getByText("Nothing added yet.").waitFor({ state: "detached" }).catch(() => undefined);
+    // A signed-in mechanic lands on the counter from the normal sign-in too.
+    await page.goto(`${BASE}/login`);
+    await page.waitForURL(/\/mechanic$/);
+  });
+
+  test("admin approves a waiting garage into a tier", async () => {
+    const page = await newPage();
+    await signIn(page, "admin@partpilot.test", "Admin@12345");
+    await page.goto(`${BASE}/admin/mechanics?status=pending`);
+    const row = page.getByRole("row").filter({ hasText: "New Star Garage" });
+    await row.getByRole("button", { name: "Approve as Tier 1" }).click();
+    await page.getByText("New Star Garage approved as Tier 1.").waitFor();
+    await page.goto(`${BASE}/admin/mechanics?status=approved`);
+    await page.getByRole("row").filter({ hasText: "New Star Garage" }).getByRole("combobox", { name: "Tier for New Star Garage" }).waitFor();
+  });
+});
+
 describe("seller", () => {
   test("update stock inline, pack and ship an order", async () => {
     const page = await newPage();
@@ -153,6 +217,76 @@ describe("seller", () => {
     await signIn(page, "rahul@partpilot.test", "Demo@12345");
     await page.goto(`${BASE}/seller`);
     await page.waitForURL(/\/sell$/);
+  });
+});
+
+describe("find the part on the car", () => {
+  test("pick a system on the car, switch views, tick a part and add it to the cart", async () => {
+    const page = await newPage();
+    await page.goto(BASE);
+    const finder = page.locator(".finder");
+    await finder.scrollIntoViewIfNeeded();
+    // Brakes is chosen to start with; picking the engine pin swaps the panel.
+    await finder.locator(".finder__name").getByText("Brakes").waitFor();
+    await finder.locator('[data-pin="engine"] .car-pin__disc').click();
+    await finder.locator(".finder__name").getByText("Engine").waitFor();
+    assert.equal(await finder.locator('[data-pin="engine"]').getAttribute("aria-pressed"), "true");
+    await finder.locator('[data-chip="brakes"]').click();
+    await finder.getByRole("link", { name: "View part sheet" }).click();
+    await page.waitForURL(/\/parts\/brakes$/);
+
+    // The sheet: a numbered drawing and the same numbers in the list beside it.
+    await page.getByRole("heading", { level: 1, name: "Brakes" }).waitFor();
+    const cells = page.locator(".ps-cell");
+    await cells.first().waitFor();
+    assert.equal(await cells.count(), await page.locator(".ps-item").count());
+    assert.ok((await cells.count()) >= 5);
+
+    // Drawing ⇄ realistic: the choice is on the page and remembered.
+    assert.ok(await page.locator(".ps.is-draw").isVisible());
+    await page.getByRole("button", { name: "Realistic" }).click();
+    await page.locator(".ps.is-real").waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem("partzit.sheetview")), "real");
+
+    // Clicking a number on the drawing opens that part in the list.
+    await page.locator('.ps-cell[data-part="brake-discs"]').click();
+    const discs = page.locator('.ps-item[data-item="brake-discs"]');
+    await discs.locator(".ps-row").first().waitFor();
+    assert.equal(await discs.locator(".ps-item__head").getAttribute("aria-expanded"), "true");
+    assert.equal(await page.locator('.ps-item[data-item="brake-pads"] .ps-item__head').getAttribute("aria-expanded"), "false");
+
+    // Tick one listing: the running total shows its price, and it goes into the cart.
+    const add = page.getByRole("button", { name: "Add to cart" });
+    assert.ok(await add.isDisabled());
+    const title = (await discs.locator(".ps-row__title").first().textContent()).trim();
+    await discs.locator(".ps-row__tick").first().check();
+    await page.getByText("1 part selected").waitFor();
+    assert.notEqual((await page.locator(".ps-sum__total").textContent()).trim(), "₹0");
+    await add.click();
+    await page.getByText("1 part added to your cart.").waitFor();
+    await page.getByText("Tick the parts you need").waitFor();
+    await page.goto(`${BASE}/cart`);
+    await page.getByText(title).first().waitFor();
+  });
+
+  test("a product page and a category search both lead to the part sheet", async () => {
+    const page = await newPage();
+    await page.goto(`${BASE}/search?category=brake-pads`);
+    await page.locator(".sheet-banner").click();
+    await page.waitForURL(/\/parts\/brakes\?part=brake-pads$/);
+    assert.equal(await page.locator('.ps-item[data-item="brake-pads"] .ps-item__head').getAttribute("aria-expanded"), "true");
+    await page.locator('.ps-item[data-item="brake-pads"] .ps-row__title').first().click();
+    await page.waitForURL(/\/p\/\d+/);
+    await page.getByRole("heading", { name: "Where it sits" }).waitFor();
+    await page.getByRole("link", { name: "Open the part sheet" }).click();
+    await page.waitForURL(/\/parts\/brakes\?part=brake-pads$/);
+    // Every system has a sheet, and the last one links round to the first.
+    await page.goto(`${BASE}/parts`);
+    assert.equal(await page.locator(".sheet-card").count(), 18);
+    await page.goto(`${BASE}/parts/ev-hybrid`);
+    await page.getByRole("heading", { level: 1 }).getByText("EV").waitFor();
+    await page.locator(".ps-nav__link--next").click();
+    await page.waitForURL(/\/parts\/brakes$/);
   });
 });
 

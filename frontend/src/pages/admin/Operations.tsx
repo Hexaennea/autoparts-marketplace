@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
-import { LuCircleCheck, LuDownload, LuExternalLink, LuWallet } from "react-icons/lu";
+import { LuCircleCheck, LuDownload, LuExternalLink, LuX } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
-import { date, dateTime, matchesSearch, paiseToInput, parseRupees, percentOff, relative, rupees, warranty, rupeesRounded } from "../../lib/format";
+import { date, dateTime, paiseToInput, parseRupees, percentOff, relative, rupees, warranty } from "../../lib/format";
 import { invalidate, useQuery } from "../../lib/query";
 import { Link } from "../../lib/router";
-import type { Order, Paged, Variant } from "../../lib/types";
+import type { Fulfilment, Order, Paged, Variant } from "../../lib/types";
 import { useToast } from "../../state/app";
 import { FALLBACK_ART, StatusBadge, SummaryRows, TrackingRoute } from "../../ui/commerce";
-import { Alert, Badge, Button, Card, Dialog, ErrorState, Field, FilterBox, NoMatches, PageHeader, Pagination, SkeletonDetail, SkeletonForm, SkeletonTable, Tabs } from "../../ui/core";
+import { Alert, Badge, Button, Card, Dialog, ErrorState, Field, NoData, PageHeader, Pagination, SkeletonDetail, SkeletonForm, SkeletonTable, Tabs } from "../../ui/core";
 import { RefreshButton } from "../../ui/refresh";
-import { SearchBar, useSearchText } from "./People";
+import { MoneyRows, SearchBar, useSearchText } from "./People";
 
 /* ---------------- listing moderation ---------------- */
 
@@ -34,19 +34,22 @@ export function ModerationPage() {
           items={[{ value: "pending", label: "To review", count: c.pending ?? 0 }, { value: "active", label: "Live", count: c.active ?? 0 }, { value: "rejected", label: "Rejected", count: c.rejected ?? 0 }, { value: "draft", label: "Drafts", count: c.draft ?? 0 }, { value: "all", label: "All" }]} />
         <SearchBar value={text} onChange={setText} placeholder="Search title, part number or seller" />
         {!d && <SkeletonTable rows={6} cols={7} thumb />}
-        {d?.total === 0 && <div className="empty"><LuCircleCheck size={40} aria-hidden="true" /><h2>Queue is clear</h2><p>New and edited listings land here for review.</p></div>}
+        {/* An empty review queue is good news; any other empty tab or a search with no match is just "No data found". */}
+        {d?.total === 0 && (status === "pending" && !(params.get("q") ?? "").trim()
+          ? <div className="empty"><LuCircleCheck size={40} aria-hidden="true" /><h2>Queue is clear</h2><p>New and edited listings land here for review.</p></div>
+          : <NoData />)}
         {d && d.total > 0 && (
           <div className="table-wrap"><table className="table">
-            <thead><tr><th>Listing</th><th>Seller</th><th>Type</th><th>Fits</th><th className="right">Price</th><th>Status</th><th>Waiting</th></tr></thead>
+            <thead><tr><th>Listing</th><th>Seller</th><th>Fits</th><th className="right">Price</th><th className="right">Stock</th><th>Status</th><th>{status === "pending" ? "Waiting" : "Updated"}</th></tr></thead>
             <tbody>{d.items.map((r) => (
               <tr key={r.id}>
-                <td><div className="row" style={{ "--gap": "12px" }}><img className="thumb" src={r.image ?? FALLBACK_ART} alt="" /><div><Link to={`/admin/listings/${r.id}`} className="table-title clamp-2">{r.title}</Link><span className="cell-sub"><span className="pn">{r.part_number}</span> · {r.brand} · {r.category}</span></div></div></td>
+                <td><div className="row" style={{ "--gap": "12px" }}><img className="thumb" src={r.image ?? FALLBACK_ART} alt="" /><div><Link to={`/admin/listings/${r.id}`} className="table-title clamp-2">{r.title}</Link><span className="cell-sub"><span className="pn">{r.part_number}</span> · {r.brand}{r.condition === "oem_genuine" ? " (OEM genuine)" : ""} · {r.category}</span></div></div></td>
                 <td><Link to={`/admin/sellers/${r.seller_id}`}>{r.seller}</Link></td>
-                <td>{r.condition === "oem_genuine" ? <Badge kind="oem">OEM</Badge> : "Aftermarket"}</td>
                 <td className="nowrap">{r.is_universal ? "Universal" : `${r.fitment_count} variants`}</td>
                 <td className="right">{rupees(r.price_paise)}<span className="cell-sub">{percentOff(r.price_paise, r.mrp_paise)}% off MRP</span></td>
+                <td className="right">{r.stock > 0 ? r.stock : <span className="muted">Out of stock</span>}</td>
                 <td><StatusBadge status={r.status} /></td>
-                <td className="nowrap muted">{relative(r.updated_at)}</td>
+                <td className="nowrap muted">{status === "pending" ? relative(r.updated_at) : date(r.updated_at)}</td>
               </tr>
             ))}</tbody>
           </table></div>
@@ -108,7 +111,7 @@ export function AdminListingPage({ id }: { id: number }) {
               <dt>Brand</dt><dd>{l.brand} {l.condition === "oem_genuine" && <Badge kind="oem">OEM genuine</Badge>}</dd>
               <dt>Category</dt><dd>{l.category}</dd>
               <dt>Price / MRP</dt><dd>{rupees(l.price_paise)} / {rupees(l.mrp_paise)} ({percentOff(l.price_paise, l.mrp_paise)}% off)</dd>
-              <dt>Stock · SKU</dt><dd>{l.stock} · <span className="pn">{l.sku}</span></dd>
+              <dt>Stock</dt><dd>{l.stock > 0 ? l.stock : "Out of stock"}</dd>
               <dt>Tax</dt><dd>HSN <span className="pn">{l.hsn_code}</span> · GST {l.gst_rate_bps / 100}%</dd>
               <dt>Warranty · weight</dt><dd>{warranty(l.warranty_months)} · {l.weight_grams} g</dd>
             </dl>
@@ -145,13 +148,14 @@ export function AdminListingPage({ id }: { id: number }) {
 
 /* ---------------- orders ---------------- */
 
-interface OrderRow { id: number; number: string; created_at: string; total_paise: number; payment_method: string; payment_status: string; ship_city: string; buyer_email: string; buyer_name: string; statuses: string[]; seller_count: number }
+interface OrderRow { id: number; number: string; created_at: string; total_paise: number; payment_method: string; payment_status: string; ship_city: string; buyer_email: string; buyer_name: string; statuses: string[]; seller_count: number; seller_names?: string | null; refunded_paise?: number }
 
 export function AdminOrdersPage() {
   const [text, setText, params, update] = useSearchText();
   const status = params.get("status") ?? "";
+  const seller = params.get("seller") ?? "";
   const page = Number(params.get("page") ?? 1) || 1;
-  const q = useQuery<Paged<OrderRow> & { counts?: Record<string, number> }>("/api/admin/orders", { status, q: params.get("q") ?? "", page });
+  const q = useQuery<Paged<OrderRow> & { counts?: Record<string, number>; seller?: { id: number; display_name: string } | null }>("/api/admin/orders", { status, seller, q: params.get("q") ?? "", page });
   const c = q.data?.counts ?? {};
   const d = q.data;
   return (
@@ -159,19 +163,27 @@ export function AdminOrdersPage() {
       <PageHeader title="Orders" actions={<RefreshButton onRefresh={async () => { await q.refresh(); invalidate("/api/admin/dashboard"); }} />} />
       <Card>
         <Tabs label="Shipment status" value={status} onChange={(s) => update({ status: s || null, page: null })}
-          items={[{ value: "", label: "All", count: c.all }, { value: "to_ship", label: "To ship", count: c.to_ship }, { value: "shipped", label: "Shipped", count: c.shipped }, { value: "delivered", label: "Delivered", count: c.delivered }, { value: "returns", label: "Returns", count: c.returns }, { value: "cancelled", label: "Cancelled", count: c.cancelled }, { value: "unpaid", label: "Unpaid", count: c.unpaid }]} />
+          items={[{ value: "", label: "All", count: c.all }, { value: "to_ship", label: "To ship", count: c.to_ship }, { value: "shipped", label: "Shipped", count: c.shipped }, { value: "delivered", label: "Delivered", count: c.delivered }, { value: "returns", label: "Returns", count: c.returns }, { value: "cancelled", label: "Cancelled", count: c.cancelled }, { value: "unpaid", label: "Unpaid", count: c.unpaid },
+            ...(status === "late" ? [{ value: "late", label: "Late to ship", count: c.late }] : [])]} />
         <SearchBar value={text} onChange={setText} placeholder="Order number, buyer name or email" />
+        {(seller || status === "late") && (
+          <div className="card__body chips">
+            {seller && <span className="chip">Seller: {d?.seller?.display_name ?? `#${seller}`}<button type="button" aria-label="Show orders from every seller" onClick={() => update({ seller: null, page: null })}><LuX aria-hidden="true" /></button></span>}
+            {status === "late" && <span className="chip">Not shipped 2 days after the order<button type="button" aria-label="Clear the late filter" onClick={() => update({ status: null, page: null })}><LuX aria-hidden="true" /></button></span>}
+          </div>
+        )}
         {!d && <SkeletonTable rows={6} cols={6} />}
-        {d && (
+        {d && d.items.length === 0 && <NoData />}
+        {d && d.items.length > 0 && (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Order</th><th>Buyer</th><th>Sellers</th><th>Payment</th><th className="right">Total</th><th>Shipments</th></tr></thead>
             <tbody>{d.items.map((o) => (
               <tr key={o.id}>
                 <td><Link to={`/admin/orders/${o.id}`} className="table-title pn">{o.number}</Link><span className="cell-sub">{dateTime(o.created_at)}</span></td>
                 <td>{o.buyer_name}<span className="cell-sub">{o.buyer_email} · {o.ship_city}</span></td>
-                <td className="right">{o.seller_count}</td>
+                <td>{o.seller_names ?? `${o.seller_count} ${o.seller_count === 1 ? "seller" : "sellers"}`}</td>
                 <td><StatusBadge status={o.payment_status} /><span className="cell-sub">{o.payment_method === "cod" ? "COD" : "Online"}</span></td>
-                <td className="right strong">{rupees(o.total_paise)}</td>
+                <td className="right strong">{rupees(o.total_paise)}{(o.refunded_paise ?? 0) > 0 && <span className="cell-sub">{rupees(o.refunded_paise ?? 0)} refunded</span>}</td>
                 <td><div className="row row--wrap" style={{ "--gap": "4px" }}>{o.statuses.map((s) => <StatusBadge key={s} status={s} />)}</div></td>
               </tr>
             ))}</tbody>
@@ -183,8 +195,39 @@ export function AdminOrdersPage() {
   );
 }
 
+/** The admin order view adds the money side of every shipment. */
+interface AdminFulfilment extends Fulfilment {
+  commission_bps?: number; payout_reference?: string | null; payout_created_at?: string | null; payout_hold_note?: string | null; seller_net_paise?: number;
+}
+type AdminOrder = Omit<Order, "fulfilments"> & { fulfilments: AdminFulfilment[] };
+
+function ShipmentMoney({ f }: { f: AdminFulfilment }) {
+  const commission = f.commission_paise ?? 0;
+  const tcs = f.tcs_paise ?? 0;
+  const standing = !["cancelled", "returned", "pending_payment"].includes(f.status);
+  const net = f.seller_net_paise ?? (standing ? f.items_paise + f.shipping_paise - commission - tcs : 0);
+  const pct = f.commission_bps !== undefined ? ` (${f.commission_bps / 100}%)` : "";
+  const payout = f.payout_id
+    ? <>Paid in payout <span className="pn">{f.payout_reference ?? f.payout_id}</span>{f.payout_created_at ? ` on ${date(f.payout_created_at)}` : ""}</>
+    : f.payout_hold_note ? <>On hold: {f.payout_hold_note}</>
+    : f.status === "delivered" ? "Not paid yet" : null;
+  return (
+    <div>
+      <MoneyRows rows={[
+        { label: "Items", value: rupees(f.items_paise) },
+        { label: "Delivery", value: rupees(f.shipping_paise) },
+        { label: `Commission${pct}`, value: `− ${rupees(commission)}` },
+        { label: "TCS", value: `− ${rupees(tcs)}` },
+        f.refund_paise > 0 && { label: "Refunded to buyer", value: rupees(f.refund_paise), muted: true },
+        { label: "Seller receives", value: standing ? rupees(net) : `Nothing (${f.status === "pending_payment" ? "unpaid" : f.status_label.toLowerCase()})`, total: true },
+      ]} />
+      {payout && <p className="xs muted mt-2">{payout}</p>}
+    </div>
+  );
+}
+
 export function AdminOrderPage({ id }: { id: number }) {
-  const q = useQuery<Order>(`/api/admin/orders/${id}`);
+  const q = useQuery<AdminOrder>(`/api/admin/orders/${id}`);
   const toast = useToast();
   const [busy, setBusy] = useState("");
   const [cancelId, setCancelId] = useState<number | null>(null);
@@ -197,9 +240,13 @@ export function AdminOrderPage({ id }: { id: number }) {
   };
   if (q.error) return <ErrorState message={q.error.message} onRetry={q.reload} />;
   if (!o) return <SkeletonDetail />;
+  // The ship-to card already names the recipient; repeat the buyer's name only when it is someone else.
+  const sameBuyer = (o.buyer?.name ?? "").trim().toLowerCase() === o.address.full_name.trim().toLowerCase();
+  const buyerLine = o.buyer ? (sameBuyer ? o.buyer.email : `${o.buyer.name} (${o.buyer.email})`) : "";
+  const discount = o.mechanic_discount_paise ?? 0;
   return (
     <>
-      <PageHeader title={<>Order <span className="pn">{o.number}</span></>} subtitle={`${dateTime(o.created_at)} · ${o.buyer?.name} (${o.buyer?.email})`} back={{ to: "/admin/orders", label: "Orders" }} actions={<RefreshButton onRefresh={() => q.refresh()} />} />
+      <PageHeader crumb={`Order ${o.number}`} title={<>Order <span className="pn">{o.number}</span></>} subtitle={`${dateTime(o.created_at)} · ${buyerLine}`} back={{ to: "/admin/orders", label: "Orders" }} actions={<RefreshButton onRefresh={() => q.refresh()} />} />
       <div className="grid-2">
         <div className="stack-lg">
           {o.fulfilments.map((f) => (
@@ -209,7 +256,7 @@ export function AdminOrderPage({ id }: { id: number }) {
                 <ul className="review-lines boxed">
                   {f.items.map((i) => <li key={i.id}><span className="grow"><span className="strong">{i.title}</span><span className="small muted"> · <span className="pn">{i.part_number}</span></span></span><span className="nowrap">{i.quantity} × {rupees(i.unit_price_paise)}</span></li>)}
                 </ul>
-                <div className="small muted">Items {rupees(f.items_paise)} · delivery {rupees(f.shipping_paise)} · commission {rupees(f.commission_paise ?? 0)} · TCS {rupees(f.tcs_paise ?? 0)}{f.payout_id ? ` · settled in payout #${f.payout_id}` : ""}{f.refund_paise ? ` · refunded ${rupees(f.refund_paise)}` : ""}</div>
+                <ShipmentMoney f={f} />
                 {f.cancel_reason && <Alert kind="bad" title="Cancelled">{f.cancel_reason}</Alert>}
                 {f.return_reason && <Alert kind="warn" title="Return reason">{f.return_reason}</Alert>}
                 <div className="row row--wrap">
@@ -225,7 +272,15 @@ export function AdminOrderPage({ id }: { id: number }) {
         </div>
         <div className="stack-lg">
           <Card title="Payment" pad>
-            <SummaryRows rows={[{ label: "Items", value: rupees(o.items_paise) }, { label: "Delivery", value: rupees(o.shipping_paise) }, { label: "GST included", value: rupeesRounded(o.gst_paise), muted: true }]} total={{ label: "Total", value: rupees(o.total_paise) }} />
+            <SummaryRows rows={[
+              ...(discount > 0 ? [
+                { label: "Items at list price", value: rupees(o.items_paise + discount) },
+                { label: `Mechanic discount${o.mechanic_tier ? ` (Tier ${o.mechanic_tier})` : ""}`, value: `− ${rupees(discount)}` },
+              ] : [{ label: "Items", value: rupees(o.items_paise) }]),
+              { label: "Delivery", value: rupees(o.shipping_paise) },
+              { label: "GST included", value: rupees(o.gst_paise), muted: true },
+            ]} total={{ label: "Total", value: rupees(o.total_paise) }} />
+            {o.fulfilments.some((f) => f.refund_paise > 0) && <p className="small muted mt-2">Refunded: {rupees(o.fulfilments.reduce((n, f) => n + f.refund_paise, 0))}</p>}
             <div className="mt-3"><StatusBadge status={o.payment_status} /></div>
             {o.payments && o.payments.length > 0 && <ul className="events mt-3">{o.payments.map((p) => <li key={p.intent_id}><span className="muted">{dateTime(p.created_at)}</span><span>{p.provider} · {rupees(p.amount_paise)} · <strong>{p.status}</strong></span></li>)}</ul>}
           </Card>
@@ -239,80 +294,30 @@ export function AdminOrderPage({ id }: { id: number }) {
   );
 }
 
-/* ---------------- payouts ---------------- */
-
-interface AdminPayouts {
-  sellers: { id: number; display_name: string; bank_account_last4: string; bank_ifsc: string; eligible_paise: number; eligible_count: number; holding_paise: number }[];
-  history: { id: number; reference: string; seller: string; gross_paise: number; commission_paise: number; tcs_paise: number; net_paise: number; fulfilment_count: number; created_at: string }[];
-}
-
-export function PayoutsAdminPage() {
-  const q = useQuery<AdminPayouts>("/api/admin/payouts");
-  const toast = useToast();
-  const [busy, setBusy] = useState<number | null>(null);
-  const settle = async (sellerId: number) => {
-    setBusy(sellerId);
-    try { const r = await api.post<{ reference: string; net_paise: number }>("/api/admin/payouts", { seller_id: sellerId }); toast(`Payout ${r.reference} created for ${rupees(r.net_paise)}.`); q.reload(); }
-    catch (err) { toast(errorMessage(err), "bad"); } finally { setBusy(null); }
-  };
-  const [find, setFind] = useState("");
-  const d = q.data;
-  const sellers = d?.sellers.filter((s) => matchesSearch(find, s.display_name, s.bank_ifsc, s.bank_account_last4));
-  const history = d?.history.filter((p) => matchesSearch(find, p.reference, p.seller));
-  return (
-    <>
-      <PageHeader title="Payouts" subtitle="Settle delivered orders that are past the return window. Each settlement records commission and TCS for GSTR-8." />
-      <div className="stack-lg">
-        <FilterBox value={find} onChange={setFind} placeholder="Search seller, IFSC or payout reference" />
-        <Card title="Due to sellers">
-          {!d && <SkeletonTable rows={3} cols={6} />}
-          {d && d.sellers.length === 0 && <p className="card__body muted">Nothing is due right now.</p>}
-          {d && d.sellers.length > 0 && sellers?.length === 0 && <NoMatches query={find} />}
-          {sellers && sellers.length > 0 && (
-            <div className="table-wrap"><table className="table">
-              <thead><tr><th>Seller</th><th>Bank</th><th className="right">Orders ready</th><th className="right">Ready to pay</th><th className="right">In return window</th><th /></tr></thead>
-              <tbody>{sellers.map((s) => (
-                <tr key={s.id}><td><Link to={`/admin/sellers/${s.id}`} className="table-title">{s.display_name}</Link></td><td className="pn">••••{s.bank_account_last4} · {s.bank_ifsc}</td><td className="right">{s.eligible_count}</td><td className="right strong">{rupees(s.eligible_paise)}</td><td className="right muted">{rupees(s.holding_paise)}</td>
-                  <td>{s.eligible_paise > 0 && <Button size="sm" variant="primary" icon={LuWallet} busy={busy === s.id} onClick={() => void settle(s.id)}>Settle</Button>}</td></tr>
-              ))}</tbody>
-            </table></div>
-          )}
-        </Card>
-        <Card title="Settlement history">
-          {!d && <SkeletonTable rows={3} cols={8} />}
-          {d && d.history.length === 0 && <p className="card__body muted">No settlements yet.</p>}
-          {d && d.history.length > 0 && history?.length === 0 && <NoMatches query={find} />}
-          {history && history.length > 0 && (
-            <div className="table-wrap"><table className="table">
-              <thead><tr><th>Reference</th><th>Seller</th><th>Date</th><th className="right">Orders</th><th className="right">Gross</th><th className="right">Commission</th><th className="right">TCS</th><th className="right">Net paid</th></tr></thead>
-              <tbody>{history.map((p) => <tr key={p.id}><td className="pn strong">{p.reference}</td><td>{p.seller}</td><td>{date(p.created_at)}</td><td className="right">{p.fulfilment_count}</td><td className="right">{rupees(p.gross_paise)}</td><td className="right">{rupees(p.commission_paise)}</td><td className="right">{rupees(p.tcs_paise)}</td><td className="right strong">{rupees(p.net_paise)}</td></tr>)}</tbody>
-            </table></div>
-          )}
-        </Card>
-      </div>
-    </>
-  );
-}
-
 /* ---------------- settings ---------------- */
 
-interface Settings { commission_bps: number; shipping_fee_paise: number; free_shipping_threshold_paise: number; return_window_days: number }
+interface Settings {
+  commission_bps: number; shipping_fee_paise: number; free_shipping_threshold_paise: number; return_window_days: number;
+  mechanic_t1_discount_bps: number; mechanic_t1_commission_bps: number; mechanic_t2_discount_bps: number; mechanic_t2_commission_bps: number;
+}
 
 export function SettingsPage() {
   const q = useQuery<Settings>("/api/admin/settings");
   const toast = useToast();
-  const [form, setForm] = useState({ commission: "", fee: "", threshold: "", days: "" });
+  const [form, setForm] = useState({ commission: "", fee: "", threshold: "", days: "", t1d: "", t1c: "", t2d: "", t2c: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (q.data) setForm({ commission: String(q.data.commission_bps / 100), fee: paiseToInput(q.data.shipping_fee_paise), threshold: paiseToInput(q.data.free_shipping_threshold_paise), days: String(q.data.return_window_days) }); }, [q.data]);
+  useEffect(() => { if (q.data) setForm({ commission: String(q.data.commission_bps / 100), fee: paiseToInput(q.data.shipping_fee_paise), threshold: paiseToInput(q.data.free_shipping_threshold_paise), days: String(q.data.return_window_days), t1d: String(q.data.mechanic_t1_discount_bps / 100), t1c: String(q.data.mechanic_t1_commission_bps / 100), t2d: String(q.data.mechanic_t2_discount_bps / 100), t2c: String(q.data.mechanic_t2_commission_bps / 100) }); }, [q.data]);
   const save = async () => {
     const fee = parseRupees(form.fee);
     const threshold = parseRupees(form.threshold);
     const commission = Math.round(Number(form.commission) * 100);
-    if (fee === null || threshold === null || !Number.isFinite(commission)) { toast("Enter valid numbers.", "bad"); return; }
+    const bps = (v: string) => Math.round(Number(v) * 100);
+    const tiers = { mechanic_t1_discount_bps: bps(form.t1d), mechanic_t1_commission_bps: bps(form.t1c), mechanic_t2_discount_bps: bps(form.t2d), mechanic_t2_commission_bps: bps(form.t2c) };
+    if (fee === null || threshold === null || !Number.isFinite(commission) || Object.values(tiers).some((v) => !Number.isFinite(v))) { toast("Enter valid numbers.", "bad"); return; }
     setBusy(true);
     setErrors({});
-    try { q.mutate(await api.put<Settings>("/api/admin/settings", { commission_bps: commission, shipping_fee_paise: fee, free_shipping_threshold_paise: threshold, return_window_days: Number(form.days) })); toast("Settings saved. They apply to new orders."); }
+    try { q.mutate(await api.put<Settings>("/api/admin/settings", { commission_bps: commission, shipping_fee_paise: fee, free_shipping_threshold_paise: threshold, return_window_days: Number(form.days), ...tiers })); toast("Settings saved. They apply to new orders."); }
     catch (err) { if (err instanceof ApiError) setErrors(err.fields); toast(errorMessage(err), "bad"); } finally { setBusy(false); }
   };
   if (q.error) return <ErrorState message={q.error.message} onRetry={q.reload} />;
@@ -326,6 +331,14 @@ export function SettingsPage() {
           <Field label="Return window (days)" error={errors.return_window_days} hint="Also the hold period before payout.">{(p) => <input className="input" {...p} inputMode="numeric" value={form.days} onChange={(e) => setForm({ ...form, days: e.target.value.replace(/\D/g, "") })} />}</Field>
           <Field label="Delivery fee per shipment (₹)" error={errors.shipping_fee_paise}>{(p) => <input className="input" {...p} inputMode="decimal" value={form.fee} onChange={(e) => setForm({ ...form, fee: e.target.value })} />}</Field>
           <Field label="Free delivery from (₹ per seller)" error={errors.free_shipping_threshold_paise}>{(p) => <input className="input" {...p} inputMode="decimal" value={form.threshold} onChange={(e) => setForm({ ...form, threshold: e.target.value })} />}</Field>
+          <div className="span-2 settings-tiers">
+            <h2>Mechanic tiers</h2>
+            <p className="small muted">A mechanic pays the listed price less the tier's discount. On those orders the seller is charged the tier's commission instead of the standard one, so a bigger discount with a smaller commission leaves the seller's share about the same.</p>
+          </div>
+          <Field label="Tier 1 — mechanic's discount (%)" error={errors.mechanic_t1_discount_bps}>{(p) => <input className="input" {...p} inputMode="decimal" value={form.t1d} onChange={(e) => setForm({ ...form, t1d: e.target.value })} />}</Field>
+          <Field label="Tier 1 — commission from seller (%)" error={errors.mechanic_t1_commission_bps}>{(p) => <input className="input" {...p} inputMode="decimal" value={form.t1c} onChange={(e) => setForm({ ...form, t1c: e.target.value })} />}</Field>
+          <Field label="Tier 2 — mechanic's discount (%)" error={errors.mechanic_t2_discount_bps} hint="The higher tier: usually a bigger discount.">{(p) => <input className="input" {...p} inputMode="decimal" value={form.t2d} onChange={(e) => setForm({ ...form, t2d: e.target.value })} />}</Field>
+          <Field label="Tier 2 — commission from seller (%)" error={errors.mechanic_t2_commission_bps} hint="Usually a smaller commission.">{(p) => <input className="input" {...p} inputMode="decimal" value={form.t2c} onChange={(e) => setForm({ ...form, t2c: e.target.value })} />}</Field>
           <div className="span-2"><Button type="submit" variant="primary" busy={busy}>Save settings</Button></div>
         </form>
       </Card>}

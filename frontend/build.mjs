@@ -32,11 +32,14 @@ const options = {
   publicPath: "/assets",
   target: ["es2020", "chrome100", "safari15", "firefox100"],
   jsx: "automatic",
+  // Every element goes through the translator in src/i18n (a no-op while the site is in English).
+  jsxImportSource: "@partzit/i18n",
+  alias: { "@partzit/i18n/jsx-runtime": "./src/i18n/jsx-runtime.ts" },
   minify: !watch,
   sourcemap: watch ? "inline" : "linked",
   legalComments: "linked",
   metafile: true,
-  loader: { ".woff": "file", ".svg": "file", ".webp": "file", ".png": "file", ".jpg": "file", ".mp4": "file", ".webm": "file" },
+  loader: { ".woff": "file", ".woff2": "file", ".svg": "file", ".webp": "file", ".png": "file", ".jpg": "file", ".mp4": "file", ".webm": "file" },
   define: { "process.env.NODE_ENV": JSON.stringify(watch ? "development" : "production") },
   logLevel: "info",
 };

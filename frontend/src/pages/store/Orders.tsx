@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { LuChevronRight, LuCircleCheck, LuDownload, LuPackage, LuSearch, LuStar, LuStore } from "react-icons/lu";
 import emptyArt from "../../assets/art/battery.svg";
 import { api, ApiError, errorMessage } from "../../lib/api";
-import { date, dateTime, gstPercent, rupees, rupeesRounded } from "../../lib/format";
+import { date, dateTime, rupees } from "../../lib/format";
 import { invalidate, useDebounced, useQuery } from "../../lib/query";
 import { Link, useSearchParams } from "../../lib/router";
 import type { Fulfilment, Order, Paged } from "../../lib/types";
@@ -10,7 +10,20 @@ import { useToast } from "../../state/app";
 import { FALLBACK_ART, StatusBadge, SummaryRows, TrackingRoute } from "../../ui/commerce";
 import { Alert, Button, Dialog, Empty, ErrorState, Field, PageHeader, Pagination, SkeletonCards, SkeletonDetail, Tabs } from "../../ui/core";
 
-type StatusTab = "" | "active" | "delivered" | "returns" | "cancelled";
+type StatusTab = "" | "awaiting_payment" | "active" | "delivered" | "returns" | "cancelled";
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** Parts in the order (older servers don't send item_count). */
+const itemCount = (o: Order) => o.item_count ?? o.fulfilments.reduce((n, f) => n + f.items.reduce((m, i) => m + i.quantity, 0), 0);
+const refunded = (o: Order) => o.refunded_paise ?? o.fulfilments.reduce((n, f) => n + (f.refund_paise ?? 0), 0);
+
+/** How the order total was (or will be) paid, said in the total's label. */
+function paidLabel(o: Order): string {
+  const allCancelled = o.fulfilments.every((f) => f.status === "cancelled");
+  if (o.payment_method === "cod") return o.payment_status === "cod_collected" ? "Paid on delivery" : allCancelled ? "Order total" : "Pay on delivery";
+  if (o.payment_status === "paid" || o.payment_status === "refunded" || o.payment_status === "partially_refunded") return "Paid online";
+  return allCancelled ? "Order total" : "To pay online";
+}
 const PERIODS = [
   { value: "", label: "Any time" },
   { value: "30d", label: "Last 30 days" },
@@ -44,6 +57,7 @@ export function OrdersPage() {
             onChange={(s) => update({ status: s || null, page: null })}
             items={[
               { value: "", label: "All", count: c.all },
+              ...(c.awaiting_payment || status === "awaiting_payment" ? [{ value: "awaiting_payment" as const, label: "Awaiting payment", count: c.awaiting_payment }] : []),
               { value: "active", label: "In progress", count: c.active },
               { value: "delivered", label: "Delivered", count: c.delivered },
               { value: "returns", label: "Returns", count: c.returns },
@@ -62,14 +76,22 @@ export function OrdersPage() {
       {orders.error && <ErrorState message={orders.error.message} onRetry={orders.reload} />}
       {!data && orders.loading && <SkeletonCards count={3} />}
       {neverOrdered && <Empty art={emptyArt} title="No orders yet" action={<Button to="/search" variant="primary">Find parts</Button>}>When you order parts, you'll track every shipment here.</Empty>}
-      {data?.total === 0 && filtered && <Empty art={emptyArt} title="No orders match">Try another tab, a different search or a longer time period.</Empty>}
+      {data?.total === 0 && filtered && <Empty art={emptyArt} title="No data found">Try another tab, a different search or a longer time period.</Empty>}
       <div className="stack" style={{ "--gap": "12px" }}>
         {data?.items.map((o) => (
           <Link key={o.id} to={`/orders/${o.id}`} className="order-row card">
             <div className="order-row__head">
               <div><div className="micro">Order</div><div className="strong pn">{o.number}</div></div>
               <div><div className="micro">Placed</div><div>{date(o.created_at)}</div></div>
-              <div><div className="micro">Total</div><div className="strong">{rupees(o.total_paise)}</div></div>
+              <div><div className="micro">Items</div><div>{plural(itemCount(o), "part")}</div></div>
+              <div>
+                <div className="micro">Total</div>
+                <div className="strong">{rupees(o.total_paise)}</div>
+                {(o.mechanic_discount_paise ?? 0) > 0 && <div className="xs ok-text">Trade saving {rupees(o.mechanic_discount_paise ?? 0)}</div>}
+              </div>
+              {refunded(o) > 0 && (
+                <div><div className="micro">Refunded</div><div>{rupees(refunded(o))}</div><div className="xs muted">Net {rupees(o.net_paid_paise ?? o.total_paise - refunded(o))}</div></div>
+              )}
               <div className="grow"><div className="micro">Payment</div><StatusBadge status={o.payment_status} /></div>
               <LuChevronRight aria-hidden="true" className="order-row__chev" />
             </div>
@@ -130,7 +152,7 @@ function Shipment({ order, f, onChange }: { order: Order; f: Fulfilment; onChang
           <div className="tracking"><LuPackage aria-hidden="true" /><span className="small">{f.carrier} tracking <span className="pn strong">{f.tracking_number}</span></span></div>
         )}
         {f.invoice_number && (
-          <div className="row row--wrap"><a className="btn btn--secondary btn--sm" href={`/api/orders/${order.id}/fulfilments/${f.id}/invoice.pdf`} download><LuDownload aria-hidden="true" /> GST invoice</a><span className="small muted">Invoice <span className="pn">{f.invoice_number}</span></span></div>
+          <div className="row row--wrap"><a className="btn btn--secondary btn--sm" href={`/api/orders/${order.id}/fulfilments/${f.id}/invoice.pdf`} download><LuDownload aria-hidden="true" /> GST invoice</a></div>
         )}
         {f.status === "cancelled" && <Alert kind="bad" title="Cancelled">{f.cancel_reason}{f.refund_paise ? ` · ${rupees(f.refund_paise)} refunded` : ""}</Alert>}
         {f.status === "return_requested" && <Alert kind="warn" title="Return requested">{f.return_reason}</Alert>}
@@ -142,7 +164,13 @@ function Shipment({ order, f, onChange }: { order: Order; f: Fulfilment; onChang
               <div className="cart-line__info">
                 <div className="micro">{i.brand}</div>
                 <Link to={`/p/${i.product_id}`} className="cart-line__title">{i.title}</Link>
-                <div className="small muted"><span className="pn">{i.part_number}</span> · Qty {i.quantity} · GST {gstPercent(i.gst_rate_bps)}</div>
+                <div className="small muted"><span className="pn">{i.part_number}</span> · Qty {i.quantity} × {rupees(i.unit_price_paise)}</div>
+                {i.list_price_paise != null && i.list_price_paise > i.unit_price_paise && (
+                  <div className="small">
+                    <span className="mrp"><span className="sr-only">List price </span>{rupees(i.list_price_paise)}</span>{" "}
+                    <span className="off">Trade saving {rupees((i.list_price_paise - i.unit_price_paise) * i.quantity)}</span>
+                  </div>
+                )}
                 {f.status === "delivered" && (
                   i.reviewed
                     ? <Link to={`/p/${i.product_id}#reviews`} className="review-link review-link--done small"><LuCircleCheck aria-hidden="true" /> You reviewed this order</Link>
@@ -166,6 +194,14 @@ function Shipment({ order, f, onChange }: { order: Order; f: Fulfilment; onChang
           </details>
         )}
       </div>
+      <div className="card__foot">
+        <dl className="summary">
+          <div className="summary__row"><dt>Items ({f.item_count ?? f.items.reduce((n, i) => n + i.quantity, 0)})</dt><dd>{rupees(f.items_paise)}</dd></div>
+          <div className="summary__row"><dt>Delivery</dt><dd>{f.shipping_paise ? rupees(f.shipping_paise) : "Free"}</dd></div>
+          <div className="summary__row strong"><dt>Shipment total</dt><dd>{rupees(f.subtotal_paise ?? f.items_paise + f.shipping_paise)}</dd></div>
+          {f.refund_paise > 0 && <div className="summary__row"><dt>Refunded</dt><dd className="ok-text">{rupees(f.refund_paise)}</dd></div>}
+        </dl>
+      </div>
       <ReasonDialog open={dialog === "cancel"} title={unpaid ? "Cancel this order?" : "Cancel this shipment?"} label="Why are you cancelling?" cta={unpaid ? "Cancel order" : "Cancel shipment"} onClose={() => setDialog("")} onSubmit={(r) => act("cancel", r)} />
       <ReasonDialog open={dialog === "return"} title="Return this shipment" label="What's wrong with the fit?" cta="Request return" onClose={() => setDialog("")} onSubmit={(r) => act("return", r)} />
     </section>
@@ -178,6 +214,8 @@ export function OrderPage({ id }: { id: number }) {
   const o = order.data;
   if (order.error) return <div className="container page"><ErrorState message={order.error.message} onRetry={order.reload} /></div>;
   if (!o) return <SkeletonDetail container />;
+  const refund = refunded(o);
+  const label = paidLabel(o);
   return (
     <div className="container page">
       <PageHeader title={<>Order <span className="pn">{o.number}</span></>} subtitle={`Placed ${dateTime(o.created_at)}`} back={{ to: "/orders", label: "All orders" }} />
@@ -197,13 +235,19 @@ export function OrderPage({ id }: { id: number }) {
             <h2>Payment</h2>
             <SummaryRows
               rows={[
-                { label: "Items", value: rupees(o.items_paise) },
-                { label: "Delivery", value: o.shipping_paise ? rupees(o.shipping_paise) : "Free" },
-                { label: "Includes GST", value: rupeesRounded(o.gst_paise), muted: true },
+                { label: "Items", value: rupees(o.items_paise + (o.mechanic_discount_paise ?? 0)) },
+                ...(o.mechanic_discount_paise ? [{ label: `Trade discount (Tier ${o.mechanic_tier ?? 1})`, value: <span className="ok-text">− {rupees(o.mechanic_discount_paise)}</span> }] : []),
+                { label: `Delivery (${plural(o.fulfilments.length, "shipment")})`, value: o.shipping_paise ? rupees(o.shipping_paise) : "Free" },
+                { label: "Includes GST", value: rupees(o.gst_paise), muted: true },
+                ...(refund > 0
+                  ? [
+                      { label: <strong>{label}</strong>, value: <strong>{rupees(o.total_paise)}</strong> },
+                      { label: "Refunded", value: <span className="ok-text">− {rupees(refund)}</span> },
+                    ]
+                  : []),
               ]}
-              total={{ label: o.payment_method === "cod" ? "Cash on delivery" : "Paid online", value: rupees(o.total_paise) }}
+              total={refund > 0 ? { label: "Net paid", value: rupees(o.net_paid_paise ?? o.total_paise - refund) } : { label, value: rupees(o.total_paise) }}
             />
-            <StatusBadge status={o.payment_status} />
           </div></section>
           <section className="card"><div className="card__body stack" style={{ "--gap": "6px" }}>
             <h2>Delivering to</h2>

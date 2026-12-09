@@ -45,6 +45,11 @@ export interface Settings {
   maxCsvBytes: number;
 
   defaultCommissionBps: number;
+  /** Mechanic tiers: discount to the mechanic and commission charged to the seller (basis points). */
+  mechanicT1DiscountBps: number;
+  mechanicT1CommissionBps: number;
+  mechanicT2DiscountBps: number;
+  mechanicT2CommissionBps: number;
   tcsBps: number;
   shippingFeePaise: number;
   freeShippingThresholdPaise: number;
@@ -141,7 +146,7 @@ export function loadSettings(overrides: Partial<Settings> = {}): Settings {
   }
   const databaseUrl = process.env.DATABASE_URL ?? "postgres://partpilot:partpilot@localhost:5432/partpilot";
   const settings: Settings = {
-    appName: process.env.PARTPILOT_APP_NAME ?? "PartPilot",
+    appName: process.env.PARTPILOT_APP_NAME ?? "Partzit",
     env,
     secretKey: secret ?? randomBytes(48).toString("base64url"),
     databaseUrl,
@@ -170,6 +175,12 @@ export function loadSettings(overrides: Partial<Settings> = {}): Settings {
     maxCsvBytes: 1024 * 1024,
 
     defaultCommissionBps: int(process.env.PARTPILOT_COMMISSION_BPS, 800),
+    // Defaults keep the seller's share the same as on a normal sale (8% commission): the
+    // mechanic's discount comes out of the marketplace's commission. Admin → Settings changes them.
+    mechanicT1DiscountBps: 300,
+    mechanicT1CommissionBps: 500,
+    mechanicT2DiscountBps: 500,
+    mechanicT2CommissionBps: 300,
     tcsBps: 100,
     shippingFeePaise: 7900,
     freeShippingThresholdPaise: 99900,

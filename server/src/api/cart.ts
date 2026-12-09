@@ -1,6 +1,7 @@
 // Cart (server-side for signed-in shoppers; guests get priced previews of a local cart).
 
 import { z } from "zod";
+import { mechanicTerms } from "../services/mechanics.js";
 import { utcnow } from "../db.js";
 import { type Ctx, api, badRequest, notFound, pathInt } from "../http.js";
 import { buildQuote, getSettings, quoteOut } from "../services/commerce.js";
@@ -38,6 +39,7 @@ async function cartPayload(ctx: Ctx) {
     ctx.db,
     ctx.settings,
     rows.map((r) => [r.product_id as number, r.quantity as number]),
+    await mechanicTerms(ctx.db, ctx.settings, user.id), // approved mechanics see their trade price
   );
   return quoteOut(quote, await getSettings(ctx.db, ctx.settings));
 }

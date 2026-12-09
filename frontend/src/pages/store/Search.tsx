@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { LuCar, LuChevronLeft, LuInfo, LuSlidersHorizontal, LuX } from "react-icons/lu";
 import searchArt from "../../assets/art/oil-filter.svg";
-import { rupees } from "../../lib/format";
 import { useQuery } from "../../lib/query";
 import { useSearchParams } from "../../lib/router";
 import type { Category, SearchResult } from "../../lib/types";
 import { useVehicle } from "../../state/app";
 import { ProductGrid } from "../../ui/commerce";
 import { Button, Dialog, Empty, ErrorState, Pagination, Skeleton } from "../../ui/core";
+import { SheetBanner } from "../../ui/partsheet";
 import { MyCarDialog } from "../../ui/vehicle";
 import { useWishlist } from "./wishlist";
 
@@ -152,6 +152,8 @@ export function SearchPage() {
           </label>
         </div>
 
+        <SheetBanner slug={catSlug} />
+
         {vehicle ? (
           <div className="fitbar fitbar--set">
             <LuCar aria-hidden="true" />
@@ -200,9 +202,6 @@ export function SearchPage() {
             <ProductGrid products={data?.items} loading={result.loading} wishlist={wish.ids} onWish={wish.toggle} skeletons={12} />
             {data && <Pagination page={data.page} pages={data.pages} total={data.total} perPage={data.per_page} onPage={(p) => { update({ page: p > 1 ? p : null }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
           </>
-        )}
-        {data && data.facets.price.min !== null && data.total > 0 && (
-          <p className="xs muted results-foot">Prices from {rupees(data.facets.price.min ?? 0)} to {rupees(data.facets.price.max ?? 0)}, GST included.</p>
         )}
       </section>
       <MyCarDialog open={carOpen} onClose={() => setCarOpen(false)} />

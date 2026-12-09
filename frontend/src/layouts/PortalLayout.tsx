@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
+import { PortalCrumbContext } from "../ui/core";
 import type { ReactNode } from "react";
 import type { IconType } from "react-icons";
 import { LuExternalLink, LuLogOut, LuMenu, LuX } from "react-icons/lu";
 import { Link, NavLink, useRouter } from "../lib/router";
-import { useAuth, useToast } from "../state/app";
+import { useAuth } from "../state/app";
+import { useSignOut } from "../ui/exitConfirm";
+import { usePageFade } from "../ui/motion";
+import { LanguageSwitch } from "../ui/language";
 import { Logo } from "./StoreLayout";
 
 export interface PortalNavItem { to: string; label: string; icon: IconType; exact?: boolean; badge?: number | undefined }
@@ -16,21 +20,22 @@ function initials(name: string | undefined): string {
 }
 
 export function PortalLayout({ area, nav, children, banner }: { area: string; nav: PortalNavItem[]; children: ReactNode; banner?: ReactNode }) {
-  const { user, logout } = useAuth();
-  const { pathname, navigate } = useRouter();
-  const toast = useToast();
+  const { user } = useAuth();
+  const { pathname } = useRouter();
+  const signOut = useSignOut(); // asks "Are you sure you want to exit?" first
   const [open, setOpen] = useState(false);
+  const main = usePageFade<HTMLElement>(pathname);
   useEffect(() => setOpen(false), [pathname]);
   // The page the rail marks as current, repeated as the top bar title.
+  const [detail, setDetail] = useState<string | null>(null);
   const current = [...nav].sort((a, b) => b.to.length - a.to.length).find((n) => (n.exact ? pathname === n.to : pathname === n.to || pathname.startsWith(`${n.to}/`)));
-  const signOut = async () => { await logout(); toast("You're signed out."); navigate("/"); };
 
   return (
     <div className={`portal ${open ? "is-open" : ""}`}>
       <a className="skip-link" href="#main">Skip to content</a>
       <aside className="portal__rail carton" aria-label={`${area} navigation`}>
         <div className="portal__brand">
-          <Logo inverse />
+          <Logo />
           <span className="portal__area">{area}</span>
         </div>
         <nav className="portal__nav">
@@ -51,26 +56,33 @@ export function PortalLayout({ area, nav, children, banner }: { area: string; na
           <button type="button" className="portal__icon-btn portal__menu" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             {open ? <LuX /> : <LuMenu />}
           </button>
-          <span className="portal__toplogo"><Logo /></span>
-          <div className="portal__crumb">
-            <span className="portal__crumb-area">{area}</span>
-            {current && <><span aria-hidden="true">/</span><span className="portal__crumb-page">{current.label}</span></>}
-          </div>
+          <span className="portal__toplogo"><Logo onLight /></span>
+          <nav className="portal__crumb" aria-label="Breadcrumb">
+            <ol>
+              <li>{nav[0] && pathname !== nav[0].to ? <Link to={nav[0].to} className="portal__crumb-link">{area}</Link> : <span className="portal__crumb-area">{area}</span>}</li>
+              {current && current !== nav[0] && (
+                <li>{detail ? <Link to={current.to} className="portal__crumb-link">{current.label}</Link> : <span className="portal__crumb-page" aria-current="page">{current.label}</span>}</li>
+              )}
+              {detail && <li><span className="portal__crumb-page" aria-current="page">{detail}</span></li>}
+            </ol>
+          </nav>
           <div className="portal__account">
+            {area !== "Admin" && <LanguageSwitch light />}
             <span className="portal__avatar" aria-hidden="true">{initials(user?.full_name)}</span>
             <div className="portal__who">
               <div className="portal__user-name">{user?.full_name}</div>
               <div className="portal__user-mail">{user?.email}</div>
             </div>
-            <button type="button" className="portal__icon-btn" aria-label="Sign out" title="Sign out" onClick={() => void signOut()}>
+            <button type="button" className="portal__icon-btn" aria-label="Sign out" title="Sign out" onClick={signOut.ask}>
               <LuLogOut />
             </button>
           </div>
         </header>
         {banner}
-        <main id="main" className="portal__content">{children}</main>
+        <main id="main" className="portal__content" ref={main}><PortalCrumbContext.Provider value={setDetail}>{children}</PortalCrumbContext.Provider></main>
       </div>
       {open && <button type="button" className="portal__scrim" aria-label="Close menu" onClick={() => setOpen(false)} />}
+      {signOut.dialog}
     </div>
   );
 }

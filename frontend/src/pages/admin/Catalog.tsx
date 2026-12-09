@@ -43,6 +43,19 @@ function Vehicles() {
     return models.length ? [{ ...mk, models }] : [];
   });
   const searching = find.trim() !== "";
+  // With the full Indian catalogue the tree holds well over a thousand variants, so a make's
+  // models are only drawn once that make is opened. A search opens its matches by itself, unless
+  // it is so broad that it matches a large part of the catalogue.
+  const [openMakes, setOpenMakes] = useState<Set<number>>(new Set());
+  const matched = tree?.reduce((n, mk) => n + mk.models.reduce((m, mo) => m + mo.variants.length, 0), 0) ?? 0;
+  const autoOpen = searching && matched <= 250;
+  const isOpen = (id: number) => autoOpen || openMakes.has(id);
+  const toggleMake = (id: number, open: boolean) => setOpenMakes((prev) => {
+    if (prev.has(id) === open) return prev;
+    const next = new Set(prev);
+    if (open) next.add(id); else next.delete(id);
+    return next;
+  });
 
   const save = async () => {
     if (!edit) return;
@@ -82,13 +95,13 @@ function Vehicles() {
   if (q.error) return <ErrorState message={q.error.message} onRetry={q.reload} />;
   return (
     <div className="stack">
-      <div className="row row--between row--wrap-sm"><p className="small muted">Sellers attach parts to these variants. Deactivate rather than delete — existing fitment keeps working.</p><Button variant="primary" icon={LuPlus} onClick={() => setEdit({ kind: "make", name: "", country: "", is_active: true })}>Add make</Button></div>
+      <div className="row row--between row--wrap-sm"><p className="small muted">{q.data ? `${q.data.length} makes · ${q.data.reduce((n, mk) => n + mk.models.length, 0)} models · ${q.data.reduce((n, mk) => n + mk.models.reduce((m, mo) => m + mo.variants.length, 0), 0)} variants. ` : ""}Sellers attach parts to these variants. Deactivate rather than delete — existing fitment keeps working.</p><Button variant="primary" icon={LuPlus} onClick={() => setEdit({ kind: "make", name: "", country: "", is_active: true })}>Add make</Button></div>
       <FilterBox value={find} onChange={setFind} placeholder="Search make, model, variant or engine code" />
       {!q.data && <Card><SkeletonList rows={6} /></Card>}
       {tree && tree.length === 0 && <Card><NoMatches query={find} /></Card>}
       <div className="vehicle-tree">
         {tree?.map((mk) => (
-          <details key={mk.id} className="card tree-make" open={searching ? true : undefined}>
+          <details key={mk.id} className="card tree-make" open={isOpen(mk.id)} onToggle={(e: { currentTarget: HTMLDetailsElement }) => { if (!autoOpen) toggleMake(mk.id, e.currentTarget.open); }}>
             <summary>
               <span className="grow">{mk.name} <span className="small muted">· {mk.models.length} models · {mk.models.reduce((s, m) => s + m.variants.length, 0)} variants</span></span>
               {!mk.is_active && <Badge>Inactive</Badge>}
@@ -97,7 +110,7 @@ function Vehicles() {
                 <Button size="sm" icon={LuPlus} onClick={() => setEdit({ kind: "model", make_id: mk.id, name: "", body_type: "hatchback", is_active: true })}>Model</Button>
               </span>
             </summary>
-            {mk.models.map((mo) => (
+            {isOpen(mk.id) && mk.models.map((mo) => (
               <div key={mo.id} className="tree-model">
                 <div className="row row--between mb-2">
                   <span><strong>{mo.name}</strong> <span className="small muted">{mo.body_type}</span> {!mo.is_active && <Badge>Inactive</Badge>}</span>
@@ -107,10 +120,10 @@ function Vehicles() {
                   </span>
                 </div>
                 <div className="table-wrap"><table className="table">
-                  <thead><tr><th>Variant</th><th>Code</th><th>Years</th><th>Engine</th><th>Fuel / gearbox</th><th className="right">Listings</th><th /></tr></thead>
+                  <thead><tr><th>Variant</th><th>Years</th><th>Engine</th><th>Fuel / gearbox</th><th className="right">Listings</th><th /></tr></thead>
                   <tbody>{mo.variants.map((v) => (
                     <tr key={v.id}>
-                      <td className="strong">{v.name}<span className="cell-sub">{v.generation}</span></td><td className="pn xs">{v.code}</td><td className="nowrap">{v.years}</td>
+                      <td className="strong">{v.name}<span className="cell-sub">{v.generation}</span></td><td className="nowrap">{v.years}</td>
                       <td>{v.engine_cc ? `${v.engine_cc} cc` : "—"}<span className="cell-sub">{v.engine_code}</span></td><td>{v.fuel_label} · {v.transmission_label}</td>
                       <td className="right">{v.fitment_count}</td>
                       <td>{!v.is_active && <Badge>Inactive</Badge>} <Button size="sm" variant="ghost" icon={LuPencil} aria-label={`Edit ${v.name}`} onClick={() => setEdit(variantEdit(mo.id, v))} /></td>

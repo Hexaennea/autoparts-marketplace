@@ -1,7 +1,7 @@
 // Marketplace building blocks in the "parts-box label" language.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { LuBadgeCheck, LuCheck, LuCopy, LuHeart, LuShoppingCart, LuStar, LuTriangleAlert } from "react-icons/lu";
+import { LuBadgeCheck, LuCheck, LuCopy, LuHeart, LuShare2, LuShoppingCart, LuStar, LuTriangleAlert } from "react-icons/lu";
 import airFilter from "../assets/art/air-filter.svg";
 import battery from "../assets/art/battery.svg";
 import brakeDisc from "../assets/art/brake-disc.svg";
@@ -12,20 +12,44 @@ import mirror from "../assets/art/mirror.svg";
 import radiator from "../assets/art/radiator.svg";
 import shock from "../assets/art/shock.svg";
 import sparkPlug from "../assets/art/spark-plug.svg";
+import acCompressor from "../assets/art/ac-compressor.svg";
+import carCare from "../assets/art/car-care.svg";
+import evBattery from "../assets/art/ev-battery.svg";
+import fuelPump from "../assets/art/fuel-pump.svg";
+import muffler from "../assets/art/muffler.svg";
+import steeringWheel from "../assets/art/steering-wheel.svg";
+import tools from "../assets/art/tools.svg";
+import wheel from "../assets/art/wheel.svg";
 import { barcodeWidth, code128 } from "../lib/barcode";
-import { percentOff, rupees } from "../lib/format";
+import { day, percentOff, rupees } from "../lib/format";
 import { Link } from "../lib/router";
 import type { FulfilmentStatus, ProductCard as Card } from "../lib/types";
 import { useCart, useToast, useVehicle } from "../state/app";
 import { Badge, Button, Skeleton } from "./core";
+import { FadeImg } from "./motion";
 
 export const CATEGORY_ART: Record<string, string> = {
   brakes: brakeDisc, filters: airFilter, engine: sparkPlug, "suspension-steering": shock, "clutch-transmission": clutch,
   electricals: battery, lighting: headlight, cooling: radiator, "body-exterior": mirror, "oils-fluids": engineOil,
+  "fuel-system": fuelPump, "exhaust-emission": muffler, "wheels-tyres": wheel, "ac-heating": acCompressor, interior: steeringWheel,
+  "accessories-car-care": carCare, "tools-garage-equipment": tools, "ev-hybrid": evBattery,
 };
 export const FALLBACK_ART = brakeDisc;
 
-export function Price({ price, mrp, large }: { price: number; mrp?: number; large?: boolean }) {
+/**
+ * A part's price with its MRP struck through. `trade` is an approved mechanic's per-unit price: when
+ * set it becomes the main figure and the list price is struck through instead.
+ */
+export function Price({ price, mrp, large, trade }: { price: number; mrp?: number; large?: boolean; trade?: number | null }) {
+  if (trade !== null && trade !== undefined && trade < price) {
+    return (
+      <div className="price-row">
+        <span className={`price ${large ? "price--lg" : ""}`}>{rupees(trade)}</span>
+        <span className="mrp"><span className="sr-only">List price </span>{rupees(price)}</span>
+        <span className="off">Trade price</span>
+      </div>
+    );
+  }
   const off = mrp ? percentOff(price, mrp) : 0;
   return (
     <div className="price-row">
@@ -176,24 +200,50 @@ export function ProductCard({ product, wished, onWish }: { product: Card; wished
   const href = `/p/${product.id}/${product.slug}`;
   const shortLabel = vehicle ? `${vehicle.variant.model} ${vehicle.variant.name.split(" ")[0]}` : null;
 
+  const share = async () => {
+    const url = window.location.origin + href;
+    if (navigator.share) {
+      try { await navigator.share({ title: product.title, text: `${product.brand} ${product.title} (${product.part_number})`, url }); } catch { /* closed the share sheet */ }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Link copied. Paste it anywhere to share this part.");
+    } catch {
+      toast("Couldn't copy the link.", "bad");
+    }
+  };
+
+  // After a successful add the button reads "Added" with a tick for a moment, then goes back.
+  const [added, setAdded] = useState(false);
+  useEffect(() => {
+    if (!added) return;
+    const t = window.setTimeout(() => setAdded(false), 1600);
+    return () => window.clearTimeout(t);
+  }, [added]);
   const addToCart = async () => {
     setBusy(true);
-    if (await add(product.id)) toast(`Added to cart — ${product.title}`);
+    if (await add(product.id)) { setAdded(true); toast(`Added to cart — ${product.title}`); }
     setBusy(false);
   };
 
   return (
     <article className="pcard">
       <Link to={href} className="pcard__media" aria-label={product.title}>
-        {product.image ? <img src={product.image} alt="" loading="lazy" width={480} height={480} /> : <img src={FALLBACK_ART} alt="" />}
+        {product.image ? <FadeImg src={product.image} alt="" loading="lazy" width={480} height={480} /> : <img src={FALLBACK_ART} alt="" />}
         {product.brand_is_oem && <span className="pcard__oem">Genuine</span>}
       </Link>
-      {onWish && (
-        <button type="button" className={`pcard__wish ${wished ? "is-on" : ""}`} onClick={() => { if (!wished) fly(); onWish(product.id, !wished); }} aria-pressed={wished} aria-label={wished ? "Remove from wishlist" : "Save to wishlist"}>
-          {wished ? <LuHeart fill="currentColor" /> : <HeartPlusIcon />}
-          {hearts}
+      <div className="pcard__tools">
+        {onWish && (
+          <button type="button" className={`pcard__wish ${wished ? "is-on" : ""}`} onClick={() => { if (!wished) fly(); onWish(product.id, !wished); }} aria-pressed={wished} aria-label={wished ? "Remove from wishlist" : "Save to wishlist"}>
+            {wished ? <LuHeart fill="currentColor" /> : <HeartPlusIcon />}
+            {hearts}
+          </button>
+        )}
+        <button type="button" className="pcard__wish pcard__share" onClick={share} aria-label={`Share ${product.title}`}>
+          <LuShare2 aria-hidden="true" />
         </button>
-      )}
+      </div>
       <div className="pcard__body">
         <div className="pcard__brand">{product.brand}</div>
         <Link to={href} className="pcard__title clamp-2">{product.title}</Link>
@@ -201,14 +251,15 @@ export function ProductCard({ product, wished, onWish }: { product: Card; wished
         {product.rating_count > 0 && <Stars value={product.rating_avg} count={product.rating_count} />}
         {vehicle && product.fits !== null && <FitStamp fits={product.fits} universal={product.is_universal} label={shortLabel} />}
         <div className="pcard__foot">
-          <Price price={product.price_paise} mrp={product.mrp_paise} />
+          <Price price={product.price_paise} mrp={product.mrp_paise} trade={product.trade_price_paise} />
           <div className="pcard__meta">
-            {!product.in_stock ? <span className="bad-text">Out of stock</span> : product.low_stock ? <span className="warn-text">Few left</span> : null}
+            {!product.in_stock ? <span className="bad-text">Out of stock</span> : product.low_stock ? <span className="warn-text">{product.stock_left ? `Only ${product.stock_left} left` : "Few left"}</span> : null}
           </div>
         </div>
-        <Button variant="buy" size="sm" block icon={LuShoppingCart} busy={busy} disabled={!product.in_stock} onClick={addToCart} className="pcard__buy" aria-label={`Add ${product.title} to cart`}>
-          {product.in_stock ? "Add to cart" : "Out of stock"}
+        <Button variant="buy" size="sm" block icon={added ? LuCheck : LuShoppingCart} busy={busy} disabled={!product.in_stock} onClick={addToCart} className={`pcard__buy${added ? " is-added" : ""}`} aria-label={`Add ${product.title} to cart`}>
+          {!product.in_stock ? "Out of stock" : added ? "Added" : "Add to cart"}
         </Button>
+        <span className="sr-only" aria-live="polite">{added ? `${product.title} added to cart` : ""}</span>
         <div className="pcard__seller small muted">Sold by {product.seller.name}, {product.seller.city}</div>
       </div>
     </article>
@@ -284,7 +335,7 @@ export function TrackingRoute({ status, events }: { status: FulfilmentStatus; ev
           <li key={stop.status} className={`route__stop ${done ? "is-done" : ""} ${current ? "is-current" : ""}`}>
             <span className="route__dot" aria-hidden="true" />
             <div className="route__label">{stop.label}</div>
-            <div className="route__date">{at ? new Date(at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : current ? "In progress" : "—"}</div>
+            <div className="route__date">{at ? day(at) : current ? "In progress" : "—"}</div>
           </li>
         );
       })}

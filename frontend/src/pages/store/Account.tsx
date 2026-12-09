@@ -3,8 +3,8 @@ import { LuCar, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
 import heartArt from "../../assets/art/headlight.svg";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { useQuery } from "../../lib/query";
-import { useSearchParams } from "../../lib/router";
-import type { Address, GarageEntry, ProductCard, User } from "../../lib/types";
+import { Link, useSearchParams } from "../../lib/router";
+import type { Address, GarageEntry, Order, Paged, ProductCard, User } from "../../lib/types";
 import { useAuth, useConfig, useToast, useVehicle } from "../../state/app";
 import { ProductGrid } from "../../ui/commerce";
 import { Badge, Button, Card, Dialog, Empty, Field, PageHeader, SkeletonCards, SkeletonList, Tabs } from "../../ui/core";
@@ -41,6 +41,37 @@ function Profile() {
         <Field label="Email" hint="Contact support to change your sign-in email.">{(p) => <input className="input" {...p} value={user?.email ?? ""} disabled />}</Field>
         <div className="span-2"><Button type="submit" variant="primary" busy={busy}>Save changes</Button></div>
       </form>
+    </Card>
+  );
+}
+
+/** Orders by status, from the same counts as the tabs on the orders page. */
+const ORDER_STATUS_ROWS: { key: string; label: string }[] = [
+  { key: "awaiting_payment", label: "Awaiting payment" },
+  { key: "active", label: "In progress" },
+  { key: "delivered", label: "Delivered" },
+  { key: "returns", label: "Returns" },
+  { key: "cancelled", label: "Cancelled" },
+];
+
+function OrdersOverview() {
+  const orders = useQuery<Paged<Order> & { counts: Record<string, number> }>("/api/orders", { per_page: 1 });
+  const c = orders.data?.counts;
+  return (
+    <Card title="Orders" actions={<Link to="/orders" className="small">View all orders</Link>} pad>
+      {!c && orders.loading && <SkeletonList rows={3} />}
+      {c && (c.all ?? 0) === 0 && <p className="muted">You haven't placed any orders yet.</p>}
+      {c && (c.all ?? 0) > 0 && (
+        <dl className="summary">
+          {ORDER_STATUS_ROWS.filter((r) => r.key !== "awaiting_payment" || (c[r.key] ?? 0) > 0).map((r) => (
+            <div key={r.key} className="summary__row">
+              <dt><Link to={`/orders?status=${r.key}`}>{r.label}</Link></dt>
+              <dd>{c[r.key] ?? 0}</dd>
+            </div>
+          ))}
+          <div className="summary__row summary__total"><dt>All orders</dt><dd>{c.all}</dd></div>
+        </dl>
+      )}
     </Card>
   );
 }
@@ -101,7 +132,9 @@ function Garage() {
           return (
             <li key={g.id} className={current ? "is-current" : ""}>
               <LuCar aria-hidden="true" />
-              <div className="grow"><strong>{g.variant.make} {g.variant.model} {g.variant.name}</strong><div className="small muted">{g.year} · {g.variant.fuel_label} · {g.variant.transmission_label}{g.variant.engine_cc ? ` · ${g.variant.engine_cc} cc` : ""}</div></div>
+              <div className="grow">
+                {g.nickname && <div className="micro">{g.nickname}</div>}
+                <strong>{g.variant.make} {g.variant.model} {g.variant.name}</strong><div className="small muted">{g.year} · {g.variant.fuel_label} · {g.variant.transmission_label}{g.variant.engine_cc ? ` · ${g.variant.engine_cc} cc` : ""}</div></div>
               {current ? <Badge kind="ok">Shopping for this car</Badge> : <Button size="sm" onClick={() => setVehicle({ variant: g.variant, year: g.year })}>Shop for this car</Button>}
               <Button size="sm" variant="ghost" icon={LuTrash2} aria-label={`Remove ${g.label}`} onClick={() => void remove(g.id)} />
             </li>
@@ -116,8 +149,19 @@ function Garage() {
 function Wishlist() {
   const list = useQuery<ProductCard[]>("/api/me/wishlist");
   const wish = useWishlist();
-  if (list.data?.length === 0) return <Card pad><Empty art={heartArt} title="Nothing saved yet" action={<Button to="/search">Browse parts</Button>}>Tap the heart on any part to keep it here.</Empty></Card>;
-  return <ProductGrid products={list.data?.filter((p) => wish.ids.has(p.id) || !wish.ids.size)} loading={list.loading} wishlist={wish.ids} onWish={wish.toggle} skeletons={4} />;
+  // Saved parts the list leaves out because the seller took them down.
+  const shown = new Set((list.data ?? []).map((p) => p.id));
+  const hidden = list.data ? [...wish.ids].filter((id) => !shown.has(id)).length : 0;
+  const note = hidden > 0 && <p className="small muted">{hidden} saved part{hidden === 1 ? " is" : "s are"} no longer available.</p>;
+  if (list.data?.length === 0) {
+    return <Card pad><Empty art={heartArt} title={hidden > 0 ? "None of your saved parts are on sale now" : "Nothing saved yet"} action={<Button to="/search">Browse parts</Button>}>Tap the heart on any part to keep it here.</Empty>{note}</Card>;
+  }
+  return (
+    <div className="stack" style={{ "--gap": "12px" }}>
+      {note}
+      <ProductGrid products={list.data?.filter((p) => wish.ids.has(p.id) || !wish.ids.size)} loading={list.loading} wishlist={wish.ids} onWish={wish.toggle} skeletons={4} />
+    </div>
+  );
 }
 
 function Security() {
@@ -164,7 +208,7 @@ export function AccountPage() {
         ]}
       />
       <div className="account-body">
-        {tab === "profile" && <Profile />}
+        {tab === "profile" && <div className="stack" style={{ "--gap": "16px" }}><OrdersOverview /><Profile /></div>}
         {tab === "addresses" && <Addresses />}
         {tab === "garage" && <Garage />}
         {tab === "wishlist" && <Wishlist />}

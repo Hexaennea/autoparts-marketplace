@@ -20,7 +20,13 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": []
+    "types": [],
+    "jsxImportSource": "@partzit/i18n",
+    "paths": {
+      "@partzit/i18n/jsx-runtime": [
+        "./src/i18n/jsx-runtime.ts"
+      ]
+    }
   },
   "include": [
     "src"

@@ -11,6 +11,8 @@ import { firebaseVerifier } from "./security/google.js";
 import { RateLimiter } from "./security/ratelimit.js";
 import { sweep } from "./jobs.js";
 import { DEFAULT_THEME, getTheme } from "./services/theme.js";
+import { getSettings } from "./services/commerce.js";
+import { ensureMasterData } from "./services/master_data.js";
 import { configureStorage, mediaOrigin } from "./services/storage.js";
 import { kickOutboxIfDirty } from "./services/notify.js";
 import { paymentGateway } from "./services/payments.js";
@@ -25,6 +27,16 @@ export interface App {
 export async function createApp(settings: Settings = loadSettings(), database?: Database): Promise<App> {
   const db = database ?? new Database(settings.databaseUrl, settings.dbPoolMax, settings.dbSsl);
   await db.migrate();
+  // Add any makes, models, variants, categories and brands the bundled India catalogue has and the
+  // database lacks (once per catalogue version). A problem here must not keep the site from starting.
+  try {
+    const added = await ensureMasterData(db);
+    if (added && settings.env !== "test") {
+      console.log(`Catalogue updated: +${added.makes} makes, +${added.models} models, +${added.variants} variants, +${added.categories} categories, +${added.brands} brands`);
+    }
+  } catch (err) {
+    console.error("Catalogue update failed (the site starts anyway; run `npm run catalog-sync` to retry)", err);
+  }
   configureStorage(settings);
   fs.mkdirSync(settings.uploadDir, { recursive: true });
   const state: AppState = { settings, database: db, limiter: new RateLimiter(settings.rateLimitEnabled),
@@ -46,6 +58,8 @@ export async function createApp(settings: Settings = loadSettings(), database?: 
   app.get("/api/config", async (_req, res) => {
     // A theme lookup failure must never break the storefront: fall back to the default palette.
     const theme = await getTheme(db.reader()).catch(() => DEFAULT_THEME);
+    // Shop rules the storefront quotes (returns, free delivery); fall back to the configured defaults.
+    const rules = await getSettings(db.reader(), settings).catch(() => null);
     res.set("Cache-Control", "no-cache");
     res.json({
       data: {
@@ -54,6 +68,8 @@ export async function createApp(settings: Settings = loadSettings(), database?: 
         payments_test_mode: settings.paymentsTestMode,
         max_addresses: settings.maxAddresses,
         google_sign_in: state.google !== null,
+        return_window_days: rules?.return_window_days ?? settings.returnWindowDays,
+        free_shipping_threshold_paise: rules?.free_shipping_threshold_paise ?? settings.freeShippingThresholdPaise,
         theme,
       },
     });

@@ -11,6 +11,7 @@ import { NotFound } from "./pages/store/NotFound";
 import { OrderPage, OrdersPage } from "./pages/store/Orders";
 import { ProductPage } from "./pages/store/Product";
 import { SearchPage } from "./pages/store/Search";
+import { PartSheetPage, PartsHubPage } from "./pages/store/Parts";
 import { SellPage } from "./pages/store/Sell";
 import { useAuth } from "./state/app";
 import { Skeleton } from "./ui/core";
@@ -19,6 +20,7 @@ import type { Role } from "./lib/types";
 
 const SellerApp = lazy(() => import("./pages/seller/SellerApp"));
 const AdminApp = lazy(() => import("./pages/admin/AdminApp"));
+const MechanicApp = lazy(() => import("./pages/mechanic/MechanicApp"));
 
 function PageLoading() {
   return (
@@ -92,6 +94,10 @@ export function App() {
       </RequireAuth>
     );
   }
+  // The mechanic counter has its own plain screen (and its own sign-in), outside the store layout.
+  if (pathname === "/mechanic" || pathname.startsWith("/mechanic/")) {
+    return <Suspense fallback={<PageLoading />}><MechanicApp /></Suspense>;
+  }
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     return (
       <RequireAuth role="admin" skeleton="portal">
@@ -119,6 +125,8 @@ export function App() {
           { path: "/login", render: () => <LoginPage /> },
           { path: "/register", render: () => <RegisterPage /> },
           { path: "/sell", render: () => <SellPage /> },
+          { path: "/parts", render: () => <PartsHubPage /> },
+          { path: "/parts/:slug", render: (p) => <PartSheetPage key={p.slug} slug={String(p.slug)} /> },
         ]}
       />
     </StoreLayout>

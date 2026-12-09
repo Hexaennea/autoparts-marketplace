@@ -15,6 +15,7 @@
     "seed": "tsx src/cli.ts seed",
     "seed:reset": "tsx src/cli.ts seed --reset",
     "push-media": "tsx src/cli.ts push-media",
+    "catalog-sync": "tsx src/cli.ts catalog-sync",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts"
   },
   "dependencies": {

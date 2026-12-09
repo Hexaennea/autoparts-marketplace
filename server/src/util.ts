@@ -81,6 +81,25 @@ export function gstIncluded(amountPaise: number, rateBps: number): number {
   return roundHalfEven((amountPaise * rateBps) / (10_000 + rateBps));
 }
 
+/**
+ * GST rate carried by a shipment's delivery charge. Delivery is part of the supply of the goods
+ * (a composite supply), so it takes the highest GST rate among the parts in that shipment.
+ */
+export function deliveryGstRateBps(itemRatesBps: readonly number[]): number {
+  return Math.max(0, ...itemRatesBps.map(Number));
+}
+
+/**
+ * GST contained in one shipment: the GST inside every part line plus the GST inside its delivery
+ * charge. The cart, the order pages and the tax invoice all use this, so they always agree.
+ */
+export function gstInShipment(lines: readonly { totalPaise: number; rateBps: number }[], shippingPaise: number): number {
+  let gst = 0;
+  for (const l of lines) gst += gstIncluded(l.totalPaise, l.rateBps);
+  if (shippingPaise > 0) gst += gstIncluded(shippingPaise, deliveryGstRateBps(lines.map((l) => l.rateBps)));
+  return gst;
+}
+
 export function bpsOf(amountPaise: number, bps: number): number {
   return roundHalfEven((amountPaise * bps) / 10_000);
 }

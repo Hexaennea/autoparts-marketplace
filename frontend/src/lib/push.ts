@@ -207,7 +207,7 @@ export async function listenForPushes(onMessage: (push: IncomingPush) => void, o
     const { push } = await nativePush();
     const a = await push.addListener("pushNotificationReceived", (n) => {
       const data = (n.data ?? {}) as Record<string, string>;
-      onMessage({ title: n.title ?? "PartPilot", body: n.body ?? "", link: data.link ?? null });
+      onMessage({ title: n.title ?? "Partzit", body: n.body ?? "", link: data.link ?? null });
     });
     const b = await push.addListener("pushNotificationActionPerformed", (e) => {
       const link = (e.notification.data as Record<string, string> | undefined)?.link;
@@ -220,7 +220,7 @@ export async function listenForPushes(onMessage: (push: IncomingPush) => void, o
   if (!m) return () => undefined;
   return m.messaging.onMessage(m.instance, (payload) => {
     const incoming: IncomingPush = {
-      title: payload.notification?.title ?? "PartPilot",
+      title: payload.notification?.title ?? "Partzit",
       body: payload.notification?.body ?? "",
       link: payload.data?.link ?? null,
     };

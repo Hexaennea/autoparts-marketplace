@@ -231,26 +231,27 @@
 /* Seller/admin portals: when a table's own space is too narrow for its columns (phones, tablets,
    or a laptop with the sidebar open) each row becomes a card instead of scrolling sideways. The
    first cell (order, part or person) is the card title; every other cell shows its column name,
-   copied onto data-label by ui/stackTables.ts. Wider cards lay the fields out in two columns. */
+   copied onto data-label by ui/stackTables.ts. Wider cards lay the fields out in two columns.
+   Small summary tables (a few short columns) add .table--keep and stay a table at every width. */
 .portal .table-wrap { container: table / inline-size; }
 @container table (max-width: 768px) {
-  .portal .table, .portal .table tbody, .portal .table tr { display: block; width: 100%; }
-  .portal .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .portal .table:not(.table--keep), .portal .table:not(.table--keep) tbody, .portal .table:not(.table--keep) tr { display: block; width: 100%; }
+  .portal .table:not(.table--keep) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   /* Each row is a compact card: title across the top, then the fields two to a line, each with
      its small column name above the value. Cells holding inputs (price, stock) take a full line. */
-  .portal .table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3) var(--s4); padding: var(--s4); border-bottom: 1px solid var(--rule); }
-  .portal .table tbody tr:last-child { border-bottom: 0; }
-  .portal .table td { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0; border: 0; white-space: normal; text-align: left; overflow-wrap: anywhere; min-width: 0; }
-  .portal .table td::before { content: attr(data-label); font-size: var(--fs-xs); font-weight: 500; color: var(--ink-3); }
-  .portal .table td:first-child, .portal .table td[data-label=""], .portal .table td:has(input) { grid-column: 1 / -1; }
-  .portal .table td:first-child, .portal .table td[data-label=""] { display: block; }
-  .portal .table td[data-label=""]:last-child { justify-self: start; }
-  .portal .table td:first-child::before, .portal .table td[data-label=""]::before { content: none; }
-  .portal .table td:empty { display: none; }
-  .portal .table td .clamp-2 { min-width: 0; }
+  .portal .table:not(.table--keep) tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3) var(--s4); padding: var(--s4); border-bottom: 1px solid var(--rule); }
+  .portal .table:not(.table--keep) tbody tr:last-child { border-bottom: 0; }
+  .portal .table:not(.table--keep) td { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0; border: 0; white-space: normal; text-align: left; overflow-wrap: anywhere; min-width: 0; }
+  .portal .table:not(.table--keep) td::before { content: attr(data-label); font-size: var(--fs-xs); font-weight: 500; color: var(--ink-3); }
+  .portal .table:not(.table--keep) td:first-child, .portal .table:not(.table--keep) td[data-label=""], .portal .table:not(.table--keep) td:has(input) { grid-column: 1 / -1; }
+  .portal .table:not(.table--keep) td:first-child, .portal .table:not(.table--keep) td[data-label=""] { display: block; }
+  .portal .table:not(.table--keep) td[data-label=""]:last-child { justify-self: start; }
+  .portal .table:not(.table--keep) td:first-child::before, .portal .table:not(.table--keep) td[data-label=""]::before { content: none; }
+  .portal .table:not(.table--keep) td:empty { display: none; }
+  .portal .table:not(.table--keep) td .clamp-2 { min-width: 0; }
 }
 @container table (min-width: 500px) and (max-width: 768px) {
-  .portal .table tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: var(--s4) var(--s5); }
+  .portal .table:not(.table--keep) tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: var(--s4) var(--s5); }
 }
 .table .pn, .table-title.pn { white-space: nowrap; }
 .table-title { font-weight: 600; color: var(--ink); }
@@ -293,6 +294,8 @@
 .empty__art { width: 120px; height: 120px; padding: 20px; border-radius: 50%; background: var(--shelf); }
 .empty h2, .empty h3 { font-family: var(--font-heading); font-weight: var(--fw-heading); font-size: var(--fs-h3); letter-spacing: var(--track-heading); }
 .empty p { color: var(--ink-3); max-width: 46ch; }
+/* "No data found": a list with nothing for the chosen tab, filter or search */
+.no-data { margin: 0; padding: var(--s12) var(--s6); text-align: center; color: var(--ink-3); font-weight: 500; }
 
 /* ---------- Dialog / drawer ---------- */
 .dialog { border: 0; padding: 0; border-radius: var(--r-xl); box-shadow: var(--lift-3); width: min(540px, calc(100vw - 32px)); max-height: calc(100vh - 48px); color: var(--ink); background: var(--label); }

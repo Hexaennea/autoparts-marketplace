@@ -13,7 +13,7 @@ function contentSecurityPolicy(imageOrigin: string | null): string {
     "script-src 'self' https://checkout.razorpay.com https://apis.google.com",
     "frame-src https://api.razorpay.com https://checkout.razorpay.com https://*.firebaseapp.com",
     "style-src 'self'",
-    `img-src 'self' data: blob: https://cdn.razorpay.com${imageOrigin ? ` ${imageOrigin}` : ""}`,
+    `img-src 'self' data: blob: https://cdn.razorpay.com https://cdn.jsdelivr.net${imageOrigin ? ` ${imageOrigin}` : ""}`,
     "font-src 'self'",
     // Web push: the Firebase SDK registers the browser with these two Google endpoints (lib/push.ts).
     // Razorpay Checkout talks to its API and logging endpoint.

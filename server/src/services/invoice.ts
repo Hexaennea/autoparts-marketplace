@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
 import type { Db, Row } from "../db.js";
-import { gstIncluded } from "../util.js";
+import { deliveryGstRateBps, gstIncluded } from "../util.js";
 
 const FONTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fonts");
 
@@ -117,7 +117,7 @@ export async function loadInvoice(db: Db, f: Row, appName: string): Promise<Invo
     ),
   );
   if (f.shipping_paise > 0) {
-    const topRate = Math.max(0, ...items.map((i) => Number(i.gst_rate_bps)));
+    const topRate = deliveryGstRateBps(items.map((i) => Number(i.gst_rate_bps)));
     lines.push(line("Delivery charges", "Part of the supply of goods above", "996812", 1, topRate, f.shipping_paise));
   }
   const sum = (k: "taxablePaise" | "taxPaise" | "totalPaise") => lines.reduce((s, l) => s + l[k], 0);

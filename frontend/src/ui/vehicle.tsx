@@ -7,6 +7,9 @@ import type { GarageEntry, Make, Model, Variant, Vehicle } from "../lib/types";
 import { useAuth, useToast, useVehicle } from "../state/app";
 import { Button, Dialog, SkeletonList } from "./core";
 
+/** The makes most Indian buyers drive, listed first so they are one tap away. */
+const POPULAR_MAKES = ["maruti-suzuki", "hyundai", "tata", "mahindra", "toyota", "honda", "kia", "renault", "volkswagen", "skoda", "mg", "nissan", "ford"];
+
 export function VehicleSelector({ onSelect, submitLabel = "Find parts", layout = "row", initial, initialMakeId }: {
   onSelect: (vehicle: Vehicle) => void; submitLabel?: string; layout?: "row" | "stack"; initial?: Vehicle | null;
   /** Start with this make chosen (e.g. picked from the car brand bar). */
@@ -26,6 +29,8 @@ export function VehicleSelector({ onSelect, submitLabel = "Find parts", layout =
     if (variants.data && variants.data.length === 1 && !variantId) setVariantId(variants.data[0]!.id);
   }, [variants.data, variantId]);
 
+  const popular = POPULAR_MAKES.flatMap((slug) => makes.data?.find((m) => m.slug === slug) ?? []);
+  const others = makes.data?.filter((m) => !POPULAR_MAKES.includes(m.slug)) ?? [];
   const variant = variants.data?.find((v) => v.id === variantId);
   const submit = () => {
     if (variant && year) onSelect({ variant, year });
@@ -41,7 +46,12 @@ export function VehicleSelector({ onSelect, submitLabel = "Find parts", layout =
         <span className="vsel__label"><span className="vsel__step" aria-hidden="true">1</span>Make</span>
         <select className="select" value={makeId} onChange={(e) => { setMakeId(Number(e.target.value) || ""); setModelId(""); setYear(""); setVariantId(""); }}>
           <option value="">{makes.loading ? "Loading…" : "Choose"}</option>
-          {makes.data?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          {popular.length > 0 && others.length > 0 ? (
+            <>
+              <optgroup label="Popular makes">{popular.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</optgroup>
+              <optgroup label="All makes (A–Z)">{makes.data?.map((m) => <option key={`all-${m.id}`} value={m.id}>{m.name}</option>)}</optgroup>
+            </>
+          ) : makes.data?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
       </label>
       <label className="vsel__cell">

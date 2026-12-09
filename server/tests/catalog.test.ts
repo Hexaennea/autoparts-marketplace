@@ -18,7 +18,7 @@ async function swiftVxi(anon: Client): Promise<any> {
   const models: any[] = (await anon.get(`/api/vehicles/makes/${maruti.id}/models`)).body.data;
   const swift = models.find((m) => m.name === "Swift");
   const years: number[] = (await anon.get(`/api/vehicles/models/${swift.id}/years`)).body.data;
-  assert.ok(years.includes(2019) && !years.includes(2017));
+  assert.ok(years.includes(2019) && years.includes(2006) && !years.includes(2004)); // Swift went on sale in 2005
   const variants: any[] = (await anon.get(`/api/vehicles/models/${swift.id}/variants`).query({ year: 2019 })).body.data;
   assert.ok(variants.length > 0 && variants.every((v) => v.year_from <= 2019));
   assert.ok(variants.every((v) => !v.name.includes("Z-Series"))); // 4th gen starts 2024
@@ -135,6 +135,47 @@ test("home and taxonomy", () =>
     const tree: any[] = (await anon.get("/api/categories")).body.data;
     assert.ok(tree.every((node) => node.children.length > 0));
     assert.ok((await anon.get("/api/brands")).body.data.length > 0);
+  }));
+
+test("part sheet lists every part type with its best listings", () =>
+  withEnv(async (env, anon) => {
+    const sheet = (await anon.get("/api/part-sheets/brakes")).body.data;
+    assert.equal(sheet.category.slug, "brakes");
+    assert.equal(sheet.vehicle, null);
+    const types = await env.db.all(
+      "SELECT c.slug FROM categories c JOIN categories g ON g.id = c.parent_id WHERE g.slug = 'brakes' AND c.is_active ORDER BY c.position, c.name",
+    );
+    assert.deepEqual(sheet.parts.map((p: any) => p.slug), types.map((t) => t.slug)); // empty part types are listed too
+    const pads = sheet.parts.find((p: any) => p.slug === "brake-pads");
+    assert.ok(pads.total > 0 && pads.fitting === pads.total);
+    assert.ok(pads.items.length > 0 && pads.items.length <= 3);
+    assert.ok(pads.items.every((item: any) => item.category_slug === "brake-pads" && item.fits === null));
+    for (const part of sheet.parts) assert.ok(part.items.length <= Math.min(3, part.total));
+
+    // With a car, only what fits is counted and shown.
+    const variant = await swiftVxi(anon);
+    const fitted = (await anon.get("/api/part-sheets/brakes").query({ vehicle: variant.id })).body.data;
+    assert.equal(fitted.vehicle.id, variant.id);
+    const fittedPads = fitted.parts.find((p: any) => p.slug === "brake-pads");
+    assert.equal(fittedPads.total, pads.total);
+    assert.ok(fittedPads.fitting > 0 && fittedPads.fitting <= fittedPads.total);
+    assert.ok(fitted.parts.some((p: any) => p.fitting < p.total));
+    for (const part of fitted.parts) {
+      assert.ok(part.items.length <= Math.min(3, part.fitting));
+      assert.ok(part.items.every((item: any) => item.fits === true || item.is_universal));
+    }
+
+    // Hidden listings never show: suspend a seller and their parts leave the sheet.
+    const seller = (await env.db.one("SELECT seller_id AS id FROM products WHERE id = ?", [pads.items[0].id]))!;
+    await env.db.execute("UPDATE sellers SET kyc_status = 'suspended' WHERE id = ?", [seller.id]);
+    const after = (await anon.get("/api/part-sheets/brakes")).body.data.parts.find((p: any) => p.slug === "brake-pads");
+    assert.ok(after.total < pads.total);
+    assert.ok(after.items.every((item: any) => item.seller.id !== Number(seller.id)));
+
+    // Only top-level groups have a sheet.
+    assert.equal((await anon.get("/api/part-sheets/brake-pads")).status, 404);
+    assert.equal((await anon.get("/api/part-sheets/no-such-system")).status, 404);
+    assert.equal((await anon.get("/api/part-sheets/brakes").query({ vehicle: "abc" })).status, 422);
   }));
 
 test("suggest", () =>

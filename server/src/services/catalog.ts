@@ -115,7 +115,7 @@ export const PRODUCT_CARD_SELECT = `
            p.rating_avg, p.rating_count, p.is_universal, p.warranty_months, p.status,
            b.name AS brand, b.is_oem AS brand_is_oem,
            c.name AS category, c.slug AS category_slug,
-           s.id AS seller_id, s.display_name AS seller_name, s.city AS seller_city,
+           s.id AS seller_id, s.display_name AS seller_name, s.city AS seller_city, s.low_stock_threshold,
            (SELECT m.thumb_path FROM media m WHERE m.product_id = p.id ORDER BY m.position, m.id LIMIT 1) AS thumb
     FROM products p
     JOIN brands b ON b.id = p.brand_id
@@ -125,6 +125,13 @@ export const PRODUCT_CARD_SELECT = `
 
 export function mediaUrl(path: string | null | undefined): string | null {
   return path ? `${mediaBase()}/${path}` : null;
+}
+
+/** True when a listing is in stock but at or below the seller's low-stock limit (0 = never). */
+export function isLowStock(stock: unknown, threshold: unknown): boolean {
+  const n = Number(stock);
+  const limit = threshold === null || threshold === undefined ? 3 : Number(threshold);
+  return n > 0 && limit > 0 && n <= limit;
 }
 
 export function cardOut(row: Row, fits: boolean | null = null) {
@@ -137,7 +144,9 @@ export function cardOut(row: Row, fits: boolean | null = null) {
     price_paise: row.price_paise,
     mrp_paise: row.mrp_paise,
     in_stock: row.stock > 0,
-    low_stock: row.stock > 0 && row.stock <= 3,
+    low_stock: isLowStock(row.stock, row.low_stock_threshold),
+    // Exact count only when it is low, for "Only N left"; otherwise stock stays private to the seller.
+    stock_left: isLowStock(row.stock, row.low_stock_threshold) ? Number(row.stock) : null,
     rating_avg: round1(row.rating_avg),
     rating_count: row.rating_count,
     is_universal: Boolean(row.is_universal),

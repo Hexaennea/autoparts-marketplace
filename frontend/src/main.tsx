@@ -9,29 +9,38 @@ import "./styles/base.css";
 import "./styles/components.css";
 import "./styles/store.css";
 import { PushBridge } from "./ui/notifications";
+import { ExitConfirm } from "./ui/exitConfirm";
 import "./styles/portal.css";
 import { stackTablesOnPhones } from "./ui/stackTables";
+import "./styles/motion.css";
+import "./styles/partsheet.css";
+import "./styles/i18n.css";
+import { initLanguage } from "./i18n";
 
 restoreTheme();
 stackTablesOnPhones();
+// The saved language (if any) is loaded before the first render, so the page never flashes English.
 const root = document.getElementById("root");
 if (root) {
-  createRoot(root).render(
-    <StrictMode>
-      <RouterProvider>
-        <ConfigProvider>
-          <ToastProvider>
-            <AuthProvider>
-              <VehicleProvider>
-                <CartProvider>
-                  <PushBridge />
-                  <App />
-                </CartProvider>
-              </VehicleProvider>
-            </AuthProvider>
-          </ToastProvider>
-        </ConfigProvider>
-      </RouterProvider>
-    </StrictMode>,
-  );
+  void initLanguage().then(() => {
+    createRoot(root).render(
+      <StrictMode>
+        <RouterProvider>
+          <ConfigProvider>
+            <ToastProvider>
+              <AuthProvider>
+                <VehicleProvider>
+                  <CartProvider>
+                    <PushBridge />
+                    <ExitConfirm />
+                    <App />
+                  </CartProvider>
+                </VehicleProvider>
+              </AuthProvider>
+            </ToastProvider>
+          </ConfigProvider>
+        </RouterProvider>
+      </StrictMode>,
+    );
+  });
 }

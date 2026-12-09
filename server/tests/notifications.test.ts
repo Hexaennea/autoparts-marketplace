@@ -135,7 +135,7 @@ test("cancellations notify the other side", () =>
     assert.match(toBuyer[0]!.body, /Out of stock/);
   }));
 
-test("admin cancelling a shipment tells the seller, and the buyer hears it was PartPilot", () =>
+test("admin cancelling a shipment tells the seller, and the buyer hears it was Partzit", () =>
   withEnv(async (env) => {
     const buyer = await env.client(BUYER);
     const admin = await env.client(ADMIN);
@@ -147,10 +147,10 @@ test("admin cancelling a shipment tells the seller, and the buyer hears it was P
     const toSeller = await noticesFor(env.db, SELLER_A[0], since);
     assert.equal(toSeller.length, 1, "the seller must not pack a cancelled shipment");
     assert.equal(toSeller[0]!.kind, "seller_order_updated");
-    assert.match(toSeller[0]!.body, /PartPilot support cancelled/);
+    assert.match(toSeller[0]!.body, /Partzit support cancelled/);
     const toBuyer = await noticesFor(env.db, BUYER[0], since);
     assert.equal(toBuyer.length, 1);
-    assert.match(toBuyer[0]!.body, /^PartPilot support cancelled the items from /);
+    assert.match(toBuyer[0]!.body, /^Partzit support cancelled the items from /);
   }));
 
 test("listing review: admins hear about submissions, the seller hears the decision", () =>

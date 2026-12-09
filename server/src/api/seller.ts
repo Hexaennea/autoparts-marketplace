@@ -41,7 +41,7 @@ const ApplyFields = z.object({
   state: State,
   pincode: Pincode,
   bank_account_name: Text(3, 120),
-  bank_account_number: pattern(/^\d{9,18}$/, "^\\d{9,18}$"),
+  bank_account_number: z.string().regex(/^\d{9,18}$/, "Enter your bank account number (9 to 18 digits)"),
   bank_ifsc: IFSC,
 });
 
@@ -59,7 +59,7 @@ export const ApplyIn = z.unknown().transform((value, ctx) => {
   return parsed.data;
 });
 
-api.route("POST", "/api/seller/apply", { auth: "user", body: ApplyIn, rate: "register", status: 201 }, async (ctx) => {
+api.route("POST", "/api/seller/apply", { auth: "user", body: ApplyIn, rate: "seller_apply", status: 201 }, async (ctx) => {
   const user = ctx.requireUser();
   const body = ctx.body;
   if (user.role === "admin") throw new ApiError(403, "forbidden", "Admin accounts can't register as sellers.");
@@ -114,6 +114,7 @@ const PROFILE_FIELDS = [
   "kyc_note",
   "rating_avg",
   "rating_count",
+  "low_stock_threshold",
   "created_at",
   "reviewed_at",
 ];
@@ -133,6 +134,9 @@ const ProfileIn = z.object({
   city: Text(2, 60),
   state: State,
   pincode: Pincode,
+  // When shoppers see "Only N left" and the seller gets a low-stock notice. 0 = off. Optional so
+  // older clients that don't send it keep the current value.
+  low_stock_threshold: z.coerce.number().int().min(0).max(100).optional(),
 });
 
 api.route("PATCH", "/api/seller/profile", { auth: "seller", body: ProfileIn, rate: "write" }, async (ctx) => {
@@ -141,12 +145,16 @@ api.route("PATCH", "/api/seller/profile", { auth: "seller", body: ProfileIn, rat
     "UPDATE sellers SET display_name=?, phone=?, address_line=?, city=?, state=?, pincode=? WHERE id=?",
     [b.display_name, b.phone, b.address_line, b.city, b.state, b.pincode, ctx.sellerId()],
   );
+  if (b.low_stock_threshold !== undefined) {
+    await ctx.db.execute("UPDATE sellers SET low_stock_threshold=? WHERE id=?", [b.low_stock_threshold, ctx.sellerId()]);
+  }
   return profile(ctx);
 });
 
 // ---- dashboard -----------------------------------------------------------------------------------------
 
 const LIVE = "('placed','packed','shipped','delivered','return_requested')";
+const SELLER_STATUSES = ["placed", "packed", "shipped", "delivered", "return_requested", "returned", "cancelled"];
 
 function isoDay(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -161,12 +169,15 @@ api.route("GET", "/api/seller/dashboard", { auth: "seller" }, async (ctx) => {
        COALESCE((SELECT SUM(items_paise) FROM fulfilments WHERE seller_id = ? AND status IN ${LIVE} AND created_at >= ?), 0) AS sales_30d,
        (SELECT COUNT(*) FROM fulfilments WHERE seller_id = ? AND status IN ${LIVE} AND created_at >= ?) AS orders_30d,
        (SELECT COUNT(*) FROM fulfilments WHERE seller_id = ? AND status IN ('placed','packed')) AS to_ship,
+       (SELECT COUNT(*) FROM fulfilments WHERE seller_id = ? AND status = 'placed') AS to_pack,
+       (SELECT COUNT(*) FROM fulfilments WHERE seller_id = ? AND status = 'packed') AS packed,
        (SELECT COUNT(*) FROM fulfilments WHERE seller_id = ? AND status = 'return_requested') AS returns_open,
        (SELECT COUNT(*) FROM products WHERE seller_id = ? AND status = 'active') AS active_listings,
        (SELECT COUNT(*) FROM products WHERE seller_id = ? AND status = 'pending') AS pending_listings,
        (SELECT COUNT(*) FROM products WHERE seller_id = ? AND status = 'rejected') AS rejected_listings,
-       (SELECT COUNT(*) FROM products WHERE seller_id = ? AND status = 'active' AND stock <= 3) AS low_stock`,
-    [sellerId, since, sellerId, since, sellerId, sellerId, sellerId, sellerId, sellerId, sellerId],
+       (SELECT COUNT(*) FROM products pr WHERE pr.seller_id = ? AND pr.status = 'active' AND pr.stock <= (SELECT s.low_stock_threshold FROM sellers s WHERE s.id = pr.seller_id)) AS low_stock,
+       (SELECT low_stock_threshold FROM sellers WHERE id = ?) AS low_stock_threshold`,
+    [sellerId, since, sellerId, since, sellerId, sellerId, sellerId, sellerId, sellerId, sellerId, sellerId, sellerId, sellerId],
   );
   const days = await ctx.db.all(
     `SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, SUM(items_paise) AS sales, COUNT(*) AS orders
@@ -196,11 +207,69 @@ api.route("GET", "/api/seller/dashboard", { auth: "seller" }, async (ctx) => {
      WHERE f.seller_id = ? AND f.status IN ('placed','packed','return_requested') ORDER BY f.created_at LIMIT 6`,
     [sellerId],
   );
+  // 30-day breakdown by status (unpaid online orders excluded). value_paise is items only, so the live
+  // statuses add up to kpis.sales_30d.
+  const statusRows = await ctx.db.all(
+    `SELECT status, COUNT(*) AS n, COALESCE(SUM(items_paise), 0) AS value
+     FROM fulfilments WHERE seller_id = ? AND status != 'pending_payment' AND created_at >= ? GROUP BY status`,
+    [sellerId, since],
+  );
+  const byStatus = new Map(statusRows.map((r) => [r.status as string, r]));
+  const breakdown = SELLER_STATUSES.map((s) => ({
+    status: s,
+    label: STATUS_LABEL[s] ?? s,
+    orders: Number(byStatus.get(s)?.n ?? 0),
+    value_paise: Number(byStatus.get(s)?.value ?? 0),
+    counted_in_sales: s !== "cancelled" && s !== "returned",
+  }));
+  const allOrders = breakdown.reduce((n, b) => n + b.orders, 0);
+  const money = await ctx.db.one(
+    `SELECT COALESCE(SUM(items_paise), 0) AS items, COALESCE(SUM(shipping_paise), 0) AS shipping,
+            COALESCE(SUM(commission_paise), 0) AS commission, COALESCE(SUM(tcs_paise), 0) AS tcs
+     FROM fulfilments WHERE seller_id = ? AND status IN ${LIVE} AND created_at >= ?`,
+    [sellerId, since],
+  );
+  const items = Number(money?.items ?? 0);
+  const shipping = Number(money?.shipping ?? 0);
+  const commission = Number(money?.commission ?? 0);
+  const tcs = Number(money?.tcs ?? 0);
+  const lines = await payoutLines(ctx, sellerId);
+  const sumNet = (rows: Row[]) => rows.reduce((s, r) => s + Number(r.net_paise), 0);
+  // The earliest day a line inside the return window becomes payable, and how much becomes payable that day.
+  let nextDay: string | null = null;
+  for (const r of lines.holding) if (nextDay === null || String(r.payable_at) < nextDay) nextDay = String(r.payable_at);
+  const nextDate = nextDay ? nextDay.slice(0, 10) : null;
+  const nextLines = nextDate ? lines.holding.filter((r) => String(r.payable_at).slice(0, 10) === nextDate) : [];
   return {
     kpis,
     series,
     top_products: top,
     queue: queue.map((q) => ({ ...q, status_label: STATUS_LABEL[q.status] })),
+    breakdown,
+    earnings: {
+      items_paise: items,
+      shipping_paise: shipping,
+      commission_paise: commission,
+      tcs_paise: tcs,
+      net_paise: items + shipping - commission - tcs,
+    },
+    rates: {
+      orders: allOrders,
+      cancelled: Number(byStatus.get("cancelled")?.n ?? 0),
+      returns: Number(byStatus.get("return_requested")?.n ?? 0) + Number(byStatus.get("returned")?.n ?? 0),
+    },
+    payout: {
+      due_now_paise: sumNet(lines.eligible),
+      due_now_count: lines.eligible.length,
+      on_hold_paise: sumNet(lines.on_hold),
+      on_hold_count: lines.on_hold.length,
+      in_window_paise: sumNet(lines.holding),
+      in_window_count: lines.holding.length,
+      next_payable_at: nextDay,
+      next_payable_paise: sumNet(nextLines),
+      next_payable_count: nextLines.length,
+      return_window_days: lines.return_window_days,
+    },
   };
 });
 
@@ -298,7 +367,7 @@ api.route("GET", "/api/seller/products", { auth: "seller", query: ListingsQuery 
   const where = ["p.seller_id = ?"];
   const params: unknown[] = [sellerId];
   if (q.status === "low_stock") {
-    where.push("p.status = 'active' AND p.stock <= 3");
+    where.push("p.status = 'active' AND p.stock <= (SELECT s.low_stock_threshold FROM sellers s WHERE s.id = p.seller_id)");
   } else if (q.status) {
     where.push("p.status = ?");
     params.push(q.status);
@@ -330,7 +399,7 @@ api.route("GET", "/api/seller/products", { auth: "seller", query: ListingsQuery 
     counts[r.status] = r.n;
   }
   counts.low_stock = Number(
-    await ctx.db.scalar("SELECT COUNT(*) FROM products WHERE seller_id = ? AND status = 'active' AND stock <= 3", [
+    await ctx.db.scalar("SELECT COUNT(*) FROM products pr WHERE pr.seller_id = ? AND pr.status = 'active' AND pr.stock <= (SELECT s.low_stock_threshold FROM sellers s WHERE s.id = pr.seller_id)", [
       sellerId,
     ]),
   );
@@ -687,6 +756,7 @@ api.route("GET", "/api/seller/orders", { auth: "seller", query: SellerOrdersQuer
   );
   const rows = await ctx.db.all(
     `SELECT f.id, f.status, f.items_paise, f.shipping_paise, f.created_at, f.tracking_number, f.carrier,
+            f.commission_paise, f.tcs_paise, f.refund_paise, f.payout_id, f.payout_hold_note, f.delivered_at,
             o.number, o.ship_city, o.ship_state, o.payment_method,
             (SELECT SUM(quantity) FROM order_items WHERE fulfilment_id = f.id) AS units,
             (SELECT title FROM order_items WHERE fulfilment_id = f.id ORDER BY id LIMIT 1) AS first_item
@@ -708,12 +778,38 @@ api.route("GET", "/api/seller/orders", { auth: "seller", query: SellerOrdersQuer
   counts.all = Object.entries(counts)
     .filter(([s]) => ["placed", "packed", "shipped", "delivered", "cancelled", "return_requested", "returned"].includes(s))
     .reduce((sum, [, n]) => sum + Number(n), 0);
+  const days = (await getSettings(ctx.db, ctx.settings)).return_window_days;
   return {
-    items: rows.map((r) => ({ ...r, status_label: STATUS_LABEL[r.status] })),
+    items: rows.map((r) => ({
+      ...r,
+      status_label: STATUS_LABEL[r.status],
+      net_paise: fulfilmentNet(r),
+      ...payoutState(r, days),
+    })),
     counts,
     ...pageMeta(total, q.page, limit),
   };
 });
+
+/** What the seller receives for one fulfilment; the same rule as the order page's "Your earnings" card. */
+function fulfilmentNet(f: Row): number {
+  if (f.status === "cancelled" || f.status === "returned") return 0;
+  return Number(f.items_paise) + Number(f.shipping_paise) - Number(f.commission_paise) - Number(f.tcs_paise);
+}
+
+/** Payout state of a delivered fulfilment: paid, in the return window, on hold, or due. Null otherwise. */
+function payoutState(f: Row, days: number): { payout_state: string | null; payable_at: string | null } {
+  if (f.status !== "delivered" || !f.delivered_at) return { payout_state: null, payable_at: null };
+  const payableMs = new Date(f.delivered_at).getTime() + days * DAY;
+  const payable_at = new Date(payableMs).toISOString();
+  if (f.payout_id !== null && f.payout_id !== undefined) return { payout_state: "paid", payable_at };
+  // Same whole-second cut-off as payoutLines.
+  if (new Date(f.delivered_at).getTime() > Math.floor((Date.now() - days * DAY) / 1000) * 1000) {
+    return { payout_state: "in_window", payable_at };
+  }
+  if (f.payout_hold_note !== null && f.payout_hold_note !== undefined) return { payout_state: "on_hold", payable_at };
+  return { payout_state: "due", payable_at };
+}
 
 async function ownFulfilment(ctx: Ctx, sellerId: number, opts: { lock?: boolean } = {}): Promise<Row> {
   const f = await ctx.db.one(
@@ -744,6 +840,9 @@ export async function sellerFulfilmentDetail(ctx: Ctx, f: Row) {
   f.seller_name = seller.display_name;
   const days = (await getSettings(ctx.db, ctx.settings)).return_window_days;
   const out = await fulfilmentOut(ctx.db, f, { returnDays: days, perspective: "seller" });
+  const paidIn = f.payout_id
+    ? await ctx.db.one("SELECT reference, created_at FROM payouts WHERE id = ?", [f.payout_id])
+    : null;
   return {
     ...out,
     order: {
@@ -753,6 +852,8 @@ export async function sellerFulfilmentDetail(ctx: Ctx, f: Row) {
       payment_method: order.payment_method,
       payment_status: order.payment_status,
       vehicle_label: order.vehicle_label,
+      // A mechanic's order: sold at the tier's trade price, with the tier's commission.
+      mechanic_tier: order.mechanic_tier ?? null,
     },
     ship_to: {
       full_name: order.ship_name,
@@ -770,6 +871,13 @@ export async function sellerFulfilmentDetail(ctx: Ctx, f: Row) {
     tcs_paise: f.tcs_paise,
     net_paise: f.items_paise + f.shipping_paise - f.commission_paise - f.tcs_paise,
     cod_amount_paise: order.payment_method === "cod" ? f.items_paise + f.shipping_paise : 0,
+    return_window_days: days,
+    payout: {
+      ...payoutState(f, days),
+      reference: paidIn?.reference ?? null,
+      paid_at: paidIn?.created_at ?? null,
+      hold_note: f.payout_hold_note ?? null,
+    },
     actions: Object.entries(SELLER_ACTIONS)
       .filter(([, allowed]) => allowed.has(f.status))
       .map(([a]) => a),
@@ -880,19 +988,25 @@ export async function payoutLines(ctx: Ctx, sellerId: number) {
   const cutoff = Date.now() - days * DAY;
   const rows = await ctx.db.all(
     `SELECT f.id, f.items_paise, f.shipping_paise, f.commission_paise, f.tcs_paise, f.delivered_at,
-            o.number FROM fulfilments f JOIN orders o ON o.id = f.order_id
+            f.invoice_number, f.payout_hold_note, o.number, o.mechanic_tier
+     FROM fulfilments f JOIN orders o ON o.id = f.order_id
      WHERE f.seller_id = ? AND f.status = 'delivered' AND f.payout_id IS NULL ORDER BY f.delivered_at`,
     [sellerId],
   );
   const eligible: Row[] = [];
   const holding: Row[] = [];
+  const onHold: Row[] = [];
   for (const r of rows) {
     r.net_paise = r.items_paise + r.shipping_paise - r.commission_paise - r.tcs_paise;
+    r.payable_at = new Date(new Date(r.delivered_at).getTime() + days * DAY).toISOString();
     // Whole seconds, like the Python ISO-string comparison.
     const deliveredMs = new Date(r.delivered_at).getTime();
-    (deliveredMs <= Math.floor(cutoff / 1000) * 1000 ? eligible : holding).push(r);
+    if (deliveredMs > Math.floor(cutoff / 1000) * 1000) holding.push(r);
+    // Past the return window but kept back by an admin until a problem with this invoice is sorted out.
+    else if (r.payout_hold_note !== null && r.payout_hold_note !== undefined) onHold.push(r);
+    else eligible.push(r);
   }
-  return { eligible, holding, return_window_days: days };
+  return { eligible, holding, on_hold: onHold, return_window_days: days };
 }
 
 api.route("GET", "/api/seller/payouts", { auth: "seller" }, async (ctx) => {
@@ -904,13 +1018,47 @@ api.route("GET", "/api/seller/payouts", { auth: "seller" }, async (ctx) => {
      FROM fulfilments WHERE seller_id = ? AND status IN ('placed','packed','shipped')`,
     [sellerId],
   );
+  // Lifetime totals over every payout (history above is only the latest 50).
+  const totals = await ctx.db.one(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(gross_paise), 0) AS gross, COALESCE(SUM(commission_paise), 0) AS commission,
+            COALESCE(SUM(tcs_paise), 0) AS tcs, COALESCE(SUM(refund_paise), 0) AS refund, COALESCE(SUM(net_paise), 0) AS net
+     FROM payouts WHERE seller_id = ?`,
+    [sellerId],
+  );
+  // The orders each listed settlement covered.
+  const covered = history.length
+    ? await ctx.db.all(
+        `SELECT f.payout_id, f.id, f.invoice_number, f.delivered_at, o.number,
+                f.items_paise + f.shipping_paise AS gross_paise, f.commission_paise, f.tcs_paise,
+                f.items_paise + f.shipping_paise - f.commission_paise - f.tcs_paise AS net_paise
+         FROM fulfilments f JOIN orders o ON o.id = f.order_id
+         WHERE f.seller_id = ? AND f.payout_id = ANY(?::bigint[]) ORDER BY f.delivered_at, f.id`,
+        [sellerId, history.map((p) => Number(p.id))],
+      )
+    : [];
+  const byPayout = new Map<number, Row[]>();
+  for (const c of covered) {
+    const key = Number(c.payout_id);
+    const { payout_id: _omit, ...rest } = c;
+    byPayout.set(key, [...(byPayout.get(key) ?? []), rest]);
+  }
   const sum = (rows: Row[]) => rows.reduce((s, r) => s + Number(r.net_paise), 0);
   return {
     eligible_paise: sum(lines.eligible),
     holding_paise: sum(lines.holding),
+    on_hold_paise: sum(lines.on_hold),
     in_transit_paise: inTransit ? inTransit.net : 0,
-    paid_paise: sum(history),
+    in_transit_count: inTransit ? Number(inTransit.n) : 0,
+    paid_paise: Number(totals?.net ?? 0),
+    paid_count: Number(totals?.n ?? 0),
+    lifetime: {
+      gross_paise: Number(totals?.gross ?? 0),
+      commission_paise: Number(totals?.commission ?? 0),
+      tcs_paise: Number(totals?.tcs ?? 0),
+      refund_paise: Number(totals?.refund ?? 0),
+      net_paise: Number(totals?.net ?? 0),
+    },
     ...lines,
-    history,
+    history: history.map((p) => ({ ...p, orders: byPayout.get(Number(p.id)) ?? [] })),
   };
 });

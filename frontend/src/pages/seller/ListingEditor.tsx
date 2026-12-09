@@ -343,7 +343,10 @@ export function ListingEditor({ id }: { id?: number }) {
       invalidate("/api/seller/");
       listing.mutate(saved);
       toast(saved.status === "pending" ? "Submitted for review. We usually review within a day." : "Saved.");
-      if (!id) navigate(`/seller/listings/${saved.id}`, { replace: true });
+      // Submitted for review: leave the editor for the Listings page, where the listing now shows as
+      // "In review". (A new listing replaces the blank form in history so Back doesn't reopen it.)
+      if (submit && saved.status === "pending") navigate("/seller/listings", { replace: !id });
+      else if (!id) navigate(`/seller/listings/${saved.id}`, { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         const mapped: Record<string, string> = {};

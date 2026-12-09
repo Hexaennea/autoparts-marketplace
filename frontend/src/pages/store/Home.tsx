@@ -5,14 +5,17 @@ import heroLargeWebm from "../../assets/media/hero-1600.webm";
 import heroSmall from "../../assets/media/hero-960.mp4";
 import heroSmallWebm from "../../assets/media/hero-960.webm";
 import heroPoster from "../../assets/media/hero-poster.jpg";
+import { carLogoUrl } from "../../lib/car-logos";
 import { rupees, warranty } from "../../lib/format";
 import { useQuery } from "../../lib/query";
 import { Link, useRouter } from "../../lib/router";
 import type { Category, ProductCard, ProductDetail, Variant } from "../../lib/types";
-import { useVehicle } from "../../state/app";
+import { useConfig, useVehicle } from "../../state/app";
 import { CATEGORY_ART, FALLBACK_ART, FitStamp, PartNumber, ProductGrid, SpecLabel } from "../../ui/commerce";
 import { Button, Skeleton } from "../../ui/core";
-import { VehicleSelector } from "../../ui/vehicle";
+import { FadeImg, useReveal } from "../../ui/motion";
+import { CarFinder } from "../../ui/partsheet";
+import { MyCarDialog, VehicleSelector } from "../../ui/vehicle";
 import { useWishlist } from "./wishlist";
 
 interface Home {
@@ -36,13 +39,12 @@ function ProofLabel({ product }: { product: ProductCard }) {
         brand={product.brand}
         oem={product.brand_is_oem}
         cols={2}
-        sku={d?.sku}
         cells={[
           { label: "Part no.", value: <PartNumber value={product.part_number} tag="" />, wide: true, pn: true },
           { label: "Part", value: <Link to={`/p/${product.id}/${product.slug}`} className="proof__title">{product.title}</Link>, wide: true },
           { label: "Fits", value: d ? (d.is_universal ? "Universal" : `${d.fitment_count} car variants`) : "…" },
           { label: "Warranty", value: warranty(product.warranty_months) },
-          { label: "Price", value: rupees(product.price_paise) },
+          { label: "Price", value: rupees(product.trade_price_paise ?? product.price_paise) },
           { label: "Seller", value: product.seller.city },
         ]}
         footer={vehicle ? <FitStamp fits={d?.fits ?? null} universal={product.is_universal} label={`${vehicle.variant.model} ${vehicle.variant.name.split(" ")[0]}`} /> : <span className="small muted">Every listing carries its part number and the exact cars it fits.</span>}
@@ -81,18 +83,67 @@ function HeroVideo() {
   );
 }
 
+interface Make { id: number; name: string; slug: string; model_count: number }
+
+/**
+ * Car makers we have parts for, as a strip of logos that slides slowly to the left without end.
+ * The list is drawn twice so the loop is seamless; the second copy is hidden from screen readers
+ * and the keyboard. It pauses on hover or focus, and stands still (swipeable) for reduced motion.
+ * Clicking a logo opens "My car" with that maker already picked.
+ */
+function BrandStrip() {
+  const makes = useQuery<Make[]>("/api/vehicles/makes");
+  const [picked, setPicked] = useState<number | null>(null);
+  const list = makes.data ?? [];
+  if (makes.data && list.length === 0) return null;
+
+  const tile = (m: Make, copy: boolean) => {
+    const src = carLogoUrl(m.name);
+    return (
+      <li key={`${copy ? "b" : "a"}${m.id}`} className="brandstrip__item">
+        <button type="button" className="brandstrip__logo" title={m.name} aria-label={copy ? undefined : `${m.name}: pick your model`} tabIndex={copy ? -1 : undefined} onClick={() => setPicked(m.id)}>
+          {src ? <img src={src} alt="" decoding="async" width={88} height={56} /> : <span className="brandstrip__name">{m.name}</span>}
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <section className="brandstrip" aria-labelledby="makes-h">
+      <div className="container">
+        <h2 id="makes-h" className="brandstrip__title">Parts for {list.length || "all"} car makers</h2>
+      </div>
+      <div className="brandstrip__viewport">
+        {!makes.data ? (
+          <ul className="brandstrip__track is-still">{Array.from({ length: 10 }, (_, i) => <li key={i} className="brandstrip__item"><Skeleton width={104} height={72} style={{ borderRadius: 12 }} /></li>)}</ul>
+        ) : (
+          <ul className="brandstrip__track" style={{ ["--slide-time" as string]: `${Math.max(30, list.length * 2.4)}s` }}>
+            {list.map((m) => tile(m, false))}
+            {list.map((m) => tile(m, true))}
+          </ul>
+        )}
+      </div>
+      <MyCarDialog open={picked !== null} onClose={() => setPicked(null)} makeId={picked} />
+    </section>
+  );
+}
+
 export function HomePage() {
   const { vehicle, setVehicle } = useVehicle();
   const { navigate } = useRouter();
+  const { return_window_days } = useConfig();
+  const returnDays = return_window_days ?? 7;
   const home = useQuery<Home>("/api/home", { vehicle: vehicle?.variant.id });
   const wish = useWishlist();
   const data = home.data;
   const lead = data?.popular[0];
   const short = vehicle ? `${vehicle.variant.make} ${vehicle.variant.model} ${vehicle.variant.name}` : "";
   const scope = vehicle ? `&vehicle=${vehicle.variant.id}` : "";
+  // Sections below the hero fade up as they scroll into view (styles/motion.css).
+  const page = useReveal<HTMLDivElement>();
 
   return (
-    <>
+    <div className="reveal-root" ref={page}>
       <section className="vhero" aria-labelledby="hero-title">
         <HeroVideo />
         <div className="container vhero__inner">
@@ -122,26 +173,39 @@ export function HomePage() {
       </section>
 
       <div className="container">
-        <ul className="trust" aria-label="Why buy here">
+        <ul className="trust reveal" aria-label="Why buy here">
           <li><span className="trust__icon"><LuBadgeCheck aria-hidden="true" /></span><div><strong>Verified sellers</strong><span>GSTIN and bank checked</span></div></li>
           <li><span className="trust__icon"><LuReceipt aria-hidden="true" /></span><div><strong>GST invoice</strong><span>On every order</span></div></li>
-          <li><span className="trust__icon"><LuRotateCcw aria-hidden="true" /></span><div><strong>7-day wrong-fit returns</strong><span>If it doesn’t fit, send it back</span></div></li>
+          <li><span className="trust__icon"><LuRotateCcw aria-hidden="true" /></span><div><strong>{returnDays > 0 ? `${returnDays}-day wrong-fit returns` : "Wrong-fit returns"}</strong><span>If it doesn’t fit, send it back</span></div></li>
           <li><span className="trust__icon"><LuBanknote aria-hidden="true" /></span><div><strong>Cash on delivery</strong><span>Or pay online securely</span></div></li>
         </ul>
       </div>
 
-      <section className="container section" aria-labelledby="cats">
+      <BrandStrip />
+
+      <section className="container section reveal" aria-labelledby="finder-h">
         <div className="section__head">
+          <div>
+            <h2 id="finder-h">Find the part on your car</h2>
+            <p className="section__sub">Tap a system on the car to open its part sheet: every part numbered on a drawing, with the listings beside it.</p>
+          </div>
+          <Link to="/parts" className="section__more">All part sheets <LuArrowRight aria-hidden="true" /></Link>
+        </div>
+        <CarFinder />
+      </section>
+
+      <section className="container section" aria-labelledby="cats">
+        <div className="section__head reveal">
           <h2 id="cats">{vehicle ? `${vehicle.variant.model} parts by category` : "Shop by category"}</h2>
         </div>
         <div className="cat-grid">
-          {(data?.categories ?? []).map((c) => (
-            <div key={c.id} className="cat-tile">
+          {(data?.categories ?? []).map((c, i) => (
+            <div key={c.id} className="cat-tile reveal" style={{ "--i": i % 6 }}>
               <Link to={`/search?category=${c.slug}${scope}`} className="cat-tile__main">
-                <span className="cat-tile__art"><img src={c.image ?? CATEGORY_ART[c.slug] ?? FALLBACK_ART} alt="" width={320} height={240} loading="lazy" /></span>
+                <span className="cat-tile__art"><FadeImg src={c.image ?? CATEGORY_ART[c.slug] ?? FALLBACK_ART} alt="" width={320} height={240} loading="lazy" /></span>
                 <span>
                   <span className="cat-tile__name">{c.name}</span>
-                  <span className="cat-tile__count">{c.total_count} parts</span>
+                  {c.total_count > 0 && <span className="cat-tile__count">{c.total_count} {c.total_count === 1 ? "part" : "parts"}</span>}
                 </span>
               </Link>
               {c.children.length > 0 && (
@@ -153,7 +217,7 @@ export function HomePage() {
               )}
             </div>
           ))}
-          {!data && Array.from({ length: 10 }, (_, i) => (
+          {!data && Array.from({ length: 12 }, (_, i) => (
             <div key={i} className="cat-tile" aria-hidden="true">
               <Skeleton height="auto" style={{ aspectRatio: "4 / 3", borderRadius: "var(--r)" }} />
               <div className="skel-text"><Skeleton height={15} width={`${[70, 55, 80, 62, 74][i % 5]}%`} /><Skeleton height={10} width="35%" /></div>
@@ -162,7 +226,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="container section" aria-labelledby="popular">
+      <section className="container section reveal" aria-labelledby="popular">
         <div className="section__head">
           <h2 id="popular">{vehicle ? `Popular for your ${vehicle.variant.model}` : "Popular right now"}</h2>
           <Link to={`/search${vehicle ? `?vehicle=${vehicle.variant.id}` : ""}`} className="section__more">See all parts <LuArrowRight aria-hidden="true" /></Link>
@@ -170,7 +234,7 @@ export function HomePage() {
         <ProductGrid products={data?.popular} loading={home.loading} wishlist={wish.ids} onWish={wish.toggle} />
       </section>
 
-      <section className="container section" aria-labelledby="story">
+      <section className="container section reveal" aria-labelledby="story">
         <div className="story">
           <div className="story__copy">
             <h2 id="story">Every listing reads like the box it ships in.</h2>
@@ -178,7 +242,7 @@ export function HomePage() {
             <ol className="story__points">
               <li><b>01</b><span>Search by part name, or type the number printed on the old part.</span></li>
               <li><b>02</b><span>Choose your car once. Every result says whether it fits.</span></li>
-              <li><b>03</b><span>Wrong fit after all? Send it back within 7 days.</span></li>
+              <li><b>03</b><span>{returnDays > 0 ? `Wrong fit after all? Send it back within ${returnDays} days.` : "Wrong fit after all? Ask the seller about a return."}</span></li>
             </ol>
           </div>
           {lead ? <ProofLabel product={lead} /> : <div className="card skel-card" style={{ minHeight: 460 }} aria-hidden="true"><Skeleton height={10} width={110} /><Skeleton height={28} width="75%" /><Skeleton height={12} /><Skeleton height={12} width="85%" /><div style={{ flex: 1 }} /><Skeleton height={56} /><Skeleton height={12} width="60%" /></div>}
@@ -199,7 +263,7 @@ export function HomePage() {
         </section>
       )}
       {data && data.brands.length > 0 && (
-        <section className="container section" aria-labelledby="brands">
+        <section className="container section reveal" aria-labelledby="brands">
           <div className="section__head"><h2 id="brands">Genuine and branded parts</h2></div>
           <div className="brand-rows">
             <div>
@@ -218,7 +282,7 @@ export function HomePage() {
 
       <section className="sell-band" aria-labelledby="sell">
         <div className="sell-band__bg" aria-hidden="true" />
-        <div className="container sell-band__inner">
+        <div className="container sell-band__inner reveal">
           <div>
             <h2 id="sell">Sell parts to car owners and garages across India.</h2>
             <p>List once with exact fitment, get orders from buyers who already know it fits, and get paid after delivery.</p>
@@ -231,6 +295,6 @@ export function HomePage() {
           </ul>
         </div>
       </section>
-    </>
+    </div>
   );
 }

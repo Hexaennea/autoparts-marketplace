@@ -69,7 +69,7 @@ async function request<T>(method: string, path: string, options: Options = {}, r
     });
   } catch (error) {
     if ((error as Error).name === "AbortError") throw error;
-    throw new ApiError(0, "network", "Can't reach PartPilot. Check your connection and try again.");
+    throw new ApiError(0, "network", "Can't reach Partzit. Check your connection and try again.");
   }
   const isJson = response.headers.get("content-type")?.includes("application/json");
   const payload = isJson ? await response.json().catch(() => null) : null;

@@ -1,6 +1,6 @@
-# PartPilot — car parts marketplace
+# Partzit — auto parts marketplace
 
-> Working name. Rename in one place: `PARTPILOT_APP_NAME`.
+> The product is called **Partzit**. Internal names (the `PARTPILOT_*` settings, database names, the Android app ID and the demo e-mail addresses) keep the earlier working name on purpose, so nothing that is already deployed has to be re-created. The name shown in messages and invoices comes from `PARTPILOT_APP_NAME`.
 
 A multi-seller marketplace built only for **car spare parts**. Buyers pick their car once (make → model → year → variant) and every part says plainly whether it fits. Sellers list parts against exact vehicle variants. Admins verify sellers, review listings and settle payouts.
 
@@ -16,7 +16,7 @@ A multi-seller marketplace built only for **car spare parts**. Buyers pick their
 
 | Area | Highlights |
 |---|---|
-| **Buyer** | Car selector + saved garage · fitment-aware search with a **FITS** stamp on every result · part-number search (OEM & cross-references, any formatting) · "swift brake pads" understands the car in the query · filters & facets · product page with compatibility table and part label · cart split by seller · checkout (COD + online) · order tracking per shipment · cancel / wrong-fit returns · verified reviews · wishlist |
+| **Buyer** | Car selector + saved garage · fitment-aware search with a **FITS** stamp on every result · part-number search (OEM & cross-references, any formatting) · "swift brake pads" understands the car in the query · filters & facets · product page with compatibility table and part label · cart split by seller · checkout (COD + online) · order tracking per shipment · cancel / wrong-fit returns · verified reviews · wishlist · **Find the part on your car** — a see-through car with a pin for each of the 18 systems, and a numbered part sheet for each (drawing ⇄ realistic view, tick parts and add them to the cart) |
 | **Seller** | KYC onboarding (GSTIN checksum, PAN ↔ GSTIN match, IFSC) · dashboard · listing editor with **fitment picker** · photo upload · inline price/stock edits · CSV bulk import with row-level errors · pack → ship → deliver · packing slip with barcodes · earnings and payouts (commission + 1 % TCS shown per order) |
 | **Admin** | Marketplace KPIs · seller verification · listing moderation (duplicate part-number check) · vehicle / category / brand master data · orders and shipment overrides · user suspension · payout settlement · runtime commission & shipping settings · full audit log |
 | **Platform** | Server-side sessions + CSRF · role and ownership checks on every endpoint · rate limits & account lockout · strict CSP and security headers · stock reserved atomically (no overselling) · idempotent checkout · re-encoded image uploads · structured access logs with request IDs |
@@ -46,7 +46,7 @@ Use `.\start-windows.ps1 -Reset` for a fresh demo database, or `-Port 8080` for 
 
 ```bash
 make install        # server + frontend (npm)
-make seed           # demo database: 78 listings, 59 car variants, 4 sellers, 19 orders
+make seed           # demo database: 78 listings, 4 sellers, 19 orders + the full Indian vehicle catalogue
 make dev            # builds the UI and serves everything on http://localhost:8000
 ```
 
@@ -58,10 +58,13 @@ make dev            # builds the UI and serves everything on http://localhost:80
 | Seller (verified) | `lakshmi.autospares@partpilot.test` | `Demo@12345` |
 | Seller (awaiting KYC) | `bengaluru.carcare@partpilot.test` | `Demo@12345` |
 | Admin | `admin@partpilot.test` | `Admin@12345` |
+| Mechanic, Tier 2 (sign in at `/mechanic`) | `ravi.garage@partpilot.test` | `Demo@12345` |
+| Mechanic, Tier 1 | `imran.motors@partpilot.test` | `Demo@12345` |
+| Mechanic, waiting for approval | `newstar.garage@partpilot.test` | `Demo@12345` |
 
 The sign-in page has one-click buttons for these while `PARTPILOT_DEMO_MODE` is on.
 
-> ⚠️ **All sellers, part numbers, prices, buyers, orders and reviews are synthetic demo data.** Vehicle makes/models/variants are representative of the Indian market. Replace before launch — see [`docs/LAUNCH-CHECKLIST.md`](docs/LAUNCH-CHECKLIST.md).
+> ⚠️ **All sellers, part numbers, prices, buyers, orders and reviews are synthetic demo data.** The vehicle catalogue (43 makes, about 380 models and 1,350 engine / fuel / gearbox variants from the 1970s to today), the 18 part groups and the brand list ship with the code and are added to any database automatically — see "Indian catalogue" in [`docs/RELEASE-NOTES.md`](docs/RELEASE-NOTES.md). Check it against your own sources before launch. Replace before launch — see [`docs/LAUNCH-CHECKLIST.md`](docs/LAUNCH-CHECKLIST.md).
 
 ---
 
@@ -71,7 +74,7 @@ The sign-in page has one-click buttons for these while `PARTPILOT_DEMO_MODE` is 
 |---|---|
 | `make test-api` | 74 server tests (node:test, real PostgreSQL): auth, CSRF, RBAC/IDOR, search, checkout, concurrency, payments, fulfilment, payouts, uploads, CSV import |
 | `make test-web` | Frontend unit tests (money formatting, barcode encoder) |
-| `make e2e` | 9 browser journeys (buyer, seller, admin, mobile) on a freshly seeded server |
+| `make e2e` | 14 browser journeys (buyer, mechanic, seller, admin, mobile) on a freshly seeded server |
 | `make lint` | TypeScript strict (server + frontend) |
 | `make check` | Everything CI runs |
 | `make docker` | Production image (non-root, health-checked) |
@@ -93,7 +96,8 @@ server/
     services/          catalog, search (tsvector + trigram), commerce (pricing, state machine, payments), listings, media, CSV
     api/               auth · account · catalog · cart · orders · seller · admin
     seed.ts            demo data (refuses to run in production)
-    cli.ts             migrate · seed · create-admin · purge-sessions · expire-unpaid
+    cli.ts             migrate · seed · catalog-sync · create-admin · purge-sessions · expire-unpaid
+    catalog/           the Indian vehicle list, part groups and brands that ship with the code
   tests/               node:test suite
 frontend/
   src/
@@ -101,8 +105,10 @@ frontend/
     state/             session, my car, cart, toasts
     ui/                design-system components (core, commerce, vehicle selector, chart)
     layouts/           storefront + portal shells
-    pages/store|seller|admin
-    styles/            tokens.css → base → components → store / portal
+    pages/store|seller|admin|mechanic
+    styles/            tokens.css → base → components → store / portal → motion → partsheet → i18n
+    ui/partglyphs.ts   the 176 part drawings; lib/partsheets.ts the 18 part sheets ("Find the part on your car", /parts)
+    i18n/              Hindi and Tamil word lists (hi.ts, ta.ts) and the translator; `npm run i18n` lists untranslated text
   build.mjs            esbuild production build
 e2e/                   Playwright journeys + screenshot script
 docs/                  architecture, security, API reference, ADRs, launch checklist

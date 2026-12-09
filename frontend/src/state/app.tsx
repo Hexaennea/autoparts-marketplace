@@ -12,13 +12,17 @@ import type { AppConfig, Quote, Session, User, Vehicle } from "../lib/types";
 /* ---------------- toasts ---------------- */
 
 type ToastKind = "ok" | "bad" | "info";
-interface Toast { id: number; kind: ToastKind; text: string }
+interface Toast { id: number; kind: ToastKind; text: string; leaving?: boolean }
 const ToastContext = createContext<(text: string, kind?: ToastKind) => void>(() => undefined);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const next = useRef(1);
-  const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
+  // A toast first plays its exit (styles/motion.css), then leaves the list.
+  const dismiss = useCallback((id: number) => {
+    setToasts((all) => all.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    window.setTimeout(() => setToasts((all) => all.filter((t) => t.id !== id)), 180);
+  }, []);
   const push = useCallback(
     (text: string, kind: ToastKind = "ok") => {
       const id = next.current++;
@@ -32,7 +36,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast toast--${t.kind}`}>
+          <div key={t.id} className={`toast toast--${t.kind}${t.leaving ? " is-leaving" : ""}`}>
             {t.kind === "ok" ? <LuCircleCheck /> : t.kind === "bad" ? <LuCircleAlert /> : <LuInfo />}
             <span>{t.text}</span>
             <button className="toast__close" onClick={() => dismiss(t.id)} aria-label="Dismiss">
@@ -98,7 +102,7 @@ export const useAuth = () => useContext(AuthContext);
 
 /* ---------------- runtime config ---------------- */
 
-const DEFAULT_CONFIG: AppConfig = { app_name: "PartPilot", demo_mode: false, payments_test_mode: false, max_addresses: 3, theme: DEFAULT_THEME };
+const DEFAULT_CONFIG: AppConfig = { app_name: "Partzit", demo_mode: false, payments_test_mode: false, max_addresses: 3, theme: DEFAULT_THEME };
 const ConfigContext = createContext<AppConfig & { setTheme: (t: ThemeSettings) => void }>({ ...DEFAULT_CONFIG, setTheme: () => undefined });
 
 export function ConfigProvider({ children }: { children: ReactNode }) {

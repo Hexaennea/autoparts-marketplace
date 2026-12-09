@@ -10,6 +10,7 @@ import { useCart, useConfig, useToast, useVehicle } from "../../state/app";
 import { FALLBACK_ART, FitStamp, HeartPlusIcon, PartNumber, Price, ProductGrid, SpecLabel, Stars, useHeartFly } from "../../ui/commerce";
 import { Badge, Button, ErrorState, Field, Quantity, Skeleton } from "../../ui/core";
 import { MyCarDialog } from "../../ui/vehicle";
+import { WhereItSits } from "../../ui/partsheet";
 import { NotFound } from "./NotFound";
 import { useWishlist } from "./wishlist";
 
@@ -228,7 +229,7 @@ export function ProductPage({ id }: { id: number }) {
   const { add } = useCart();
   const toast = useToast();
   const { navigate } = useRouter();
-  const { app_name } = useConfig();
+  const { app_name, return_window_days, free_shipping_threshold_paise } = useConfig();
   const wish = useWishlist();
   const heart = useHeartFly();
   const product = useQuery<ProductDetail>(Number.isFinite(id) ? `/api/products/${id}` : null, { vehicle: vehicle?.variant.id });
@@ -303,11 +304,18 @@ export function ProductPage({ id }: { id: number }) {
           <div className="buybox card">
             <div className="card__body stack" style={{ "--gap": "14px" }}>
               <div>
-                <Price price={p.price_paise} mrp={p.mrp_paise} large />
-                <div className="xs muted">Inclusive of {gstPercent(p.gst_rate_bps)} GST{off ? ` · You save ${rupees(p.mrp_paise - p.price_paise)}` : ""}</div>
+                <Price price={p.price_paise} mrp={p.mrp_paise} large trade={p.trade_price_paise} />
+                {p.trade_price_paise != null && p.trade_price_paise < p.price_paise ? (
+                  <div className="xs muted">
+                    Inclusive of {gstPercent(p.gst_rate_bps)} GST · Your trade price saves {rupees(p.price_paise - p.trade_price_paise)} per unit
+                    {off ? ` · MRP ${rupees(p.mrp_paise)}` : ""}
+                  </div>
+                ) : (
+                  <div className="xs muted">Inclusive of {gstPercent(p.gst_rate_bps)} GST{off ? ` · You save ${rupees(p.mrp_paise - p.price_paise)}` : ""}</div>
+                )}
               </div>
               {p.in_stock ? (
-                <div className={`small strong ${p.stock <= 3 ? "warn-text" : "ok-text"}`}>{p.stock <= 3 ? `Only ${p.stock} left in stock` : "In stock"}</div>
+                <div className={`small strong ${p.low_stock ? "warn-text" : "ok-text"}`}>{p.low_stock ? `Only ${p.stock} left in stock` : "In stock"}</div>
               ) : (
                 <div className="small strong bad-text">Out of stock</div>
               )}
@@ -319,8 +327,8 @@ export function ProductPage({ id }: { id: number }) {
             </div>
             <ul className="buybox__facts">
               <li><LuStore aria-hidden="true" /><span>Sold and shipped by <strong>{p.seller.name}</strong>, {p.seller.city}{p.seller.rating_count > 0 ? ` · ${p.seller.rating_avg.toFixed(1)}★ seller` : ""}</span></li>
-              <li><LuTruck aria-hidden="true" /><span>Free delivery on orders from this seller over ₹999. Cash on delivery available.</span></li>
-              <li><LuRotateCcw aria-hidden="true" /><span>7-day returns if it doesn't fit your listed car.</span></li>
+              <li><LuTruck aria-hidden="true" /><span>{(free_shipping_threshold_paise ?? 99_900) > 0 ? `Free delivery on orders from this seller over ${rupees(free_shipping_threshold_paise ?? 99_900)}.` : "Free delivery."} Cash on delivery available.</span></li>
+              <li><LuRotateCcw aria-hidden="true" /><span>{(return_window_days ?? 7) > 0 ? `${return_window_days ?? 7}-day returns if it doesn't fit your listed car.` : "Returns as per the seller's policy."}</span></li>
               <li><LuShieldCheck aria-hidden="true" /><span>{warranty(p.warranty_months)} warranty · GST invoice included</span></li>
             </ul>
           </div>
@@ -333,20 +341,19 @@ export function ProductPage({ id }: { id: number }) {
           <SpecLabel
             brand={p.brand.name}
             oem={p.brand.is_oem}
-            sku={p.sku}
             cells={[
               { label: "Part number", value: p.part_number, pn: true, wide: true },
               { label: "Category", value: p.category.name },
               { label: "Type", value: p.condition === "oem_genuine" ? "OEM genuine" : "Branded aftermarket" },
               { label: "Warranty", value: warranty(p.warranty_months) },
-              { label: "HSN", value: <span className="pn">{p.hsn_code}</span> },
-              { label: "GST", value: gstPercent(p.gst_rate_bps) },
               { label: "Weight", value: `${(p.weight_grams / 1000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} kg` },
               ...(oemRefs.length ? [{ label: "Cross-reference numbers", value: <span className="pn">{oemRefs.map((n) => n.number).join("  ·  ")}</span>, wide: true }] : []),
             ]}
-            footer={<span className="xs muted">Scan or type the part number at any parts counter to double-check.</span>}
+            footer={<span className="xs muted">Quote the part number at any parts counter to double-check.</span>}
           />
         </section>
+
+        <WhereItSits slug={p.category.slug} name={p.category.name} />
 
         <section className="pdp-section" aria-labelledby="fit-h">
           <div className="row row--between row--wrap">

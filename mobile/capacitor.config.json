@@ -1,6 +1,6 @@
 {
   "appId": "com.harsivautotech.partpilot",
-  "appName": "PartPilot",
+  "appName": "Partzit",
   "webDir": "www",
   "server": {
     "url": "https://partpilot-mn2miqghfq-el.a.run.app",

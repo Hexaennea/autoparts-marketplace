@@ -13,6 +13,7 @@ import { ListingsPage } from "./Listings";
 import { SellerOrderPage, SellerOrdersPage } from "./Orders";
 import { PayoutsPage } from "./Payouts";
 import { SellerSettings } from "./Settings";
+import "../../styles/seller.css";
 
 export default function SellerApp() {
   const { user } = useAuth();

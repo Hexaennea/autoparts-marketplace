@@ -1,6 +1,7 @@
 // Authentication: session bootstrap, register, login, logout, password change.
 
 import { randomBytes } from "node:crypto";
+import { mechanicOut } from "../services/mechanics.js";
 import { z } from "zod";
 import { type GoogleIdentity, InvalidGoogleToken } from "../security/google.js";
 import { type Db, MINUTE, addMs, utcnow } from "../db.js";
@@ -33,8 +34,9 @@ const PasswordIn = z.object({
 export async function userPayload(db: Db, userId: number) {
   const row = await db.one(
     `SELECT u.id, u.email, u.full_name, u.phone, u.role, u.created_at, u.is_super_admin, u.must_change_password,
-            s.id AS seller_id, s.kyc_status, s.display_name, s.kyc_note
-     FROM users u LEFT JOIN sellers s ON s.user_id = u.id WHERE u.id = ?`,
+            s.id AS seller_id, s.kyc_status, s.display_name, s.kyc_note,
+            m.id AS mechanic_id, m.status AS mechanic_status, m.tier AS mechanic_tier, m.garage_name
+     FROM users u LEFT JOIN sellers s ON s.user_id = u.id LEFT JOIN mechanics m ON m.user_id = u.id WHERE u.id = ?`,
     [userId],
   );
   if (!row) throw new Error(`user ${userId} missing`);
@@ -52,6 +54,8 @@ export async function userPayload(db: Db, userId: number) {
     must_change_password: Boolean(row.must_change_password),
     created_at: row.created_at,
     seller,
+    /** Set when this account belongs to a garage: { id, status, tier, garage_name }. */
+    mechanic: mechanicOut(row),
   };
 }
 
@@ -187,7 +191,7 @@ api.route("POST", "/api/auth/google", { body: GoogleIn, rate: "login" }, async (
       const now = utcnow();
       const fallbackName = identity.email.split("@")[0] ?? "";
       let name = (identity.name ?? fallbackName).trim().slice(0, 80);
-      if (name.length < 2) name = "PartPilot shopper";
+      if (name.length < 2) name = "Partzit shopper";
       const id = await ctx.db.insert(
         `INSERT INTO users (email, password_hash, full_name, role, google_uid, created_at, updated_at)
          VALUES (?, ?, ?, 'buyer', ?, ?, ?)`,

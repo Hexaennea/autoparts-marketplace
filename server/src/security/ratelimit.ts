@@ -10,6 +10,9 @@ export interface Rule {
 export const RULES: Record<string, Rule> = {
   login: { limit: 10, windowSeconds: 60 },
   register: { limit: 5, windowSeconds: 600 },
+  // A seller application is corrected and re-sent a few times (GSTIN, PAN, bank details), right after
+  // registering. Its own allowance, so those tries don't run into the sign-up limit above.
+  seller_apply: { limit: 15, windowSeconds: 600 },
   password: { limit: 5, windowSeconds: 600 },
   write: { limit: 120, windowSeconds: 60 },
   upload: { limit: 30, windowSeconds: 60 },

@@ -13,6 +13,8 @@ export interface User {
   is_super_admin?: boolean;
   /** Someone else chose this password; the admin portal asks for a new one first. */
   must_change_password?: boolean;
+  /** Set when this account belongs to a garage (see /mechanic). Trade prices apply once approved. */
+  mechanic?: { id: number; status: "pending" | "approved" | "rejected" | "suspended"; tier: 1 | 2; garage_name: string } | null;
   created_at: string;
   seller: { id: number; status: KycStatus; display_name: string; note: string | null } | null;
 }
@@ -83,6 +85,8 @@ export interface ProductCard {
   mrp_paise: number;
   in_stock: boolean;
   low_stock: boolean;
+  /** Exact count, sent only when low (for "Only N left"). */
+  stock_left?: number | null;
   rating_avg: number;
   rating_count: number;
   is_universal: boolean;
@@ -94,6 +98,8 @@ export interface ProductCard {
   seller: { id: number; name: string; city: string };
   image: string | null;
   fits: boolean | null;
+  /** Approved mechanics: what they pay per unit after the trade discount (null for everyone else). */
+  trade_price_paise?: number | null;
 }
 
 export interface FitmentGroup { make: string; model: string; model_id: number; variants: Variant[] }
@@ -108,8 +114,12 @@ export interface ProductDetail {
   condition: "new" | "oem_genuine";
   price_paise: number;
   mrp_paise: number;
+  /** Approved mechanics: their per-unit trade price and discount (null for everyone else). */
+  trade_price_paise?: number | null;
+  trade_discount_bps?: number | null;
   stock: number;
   in_stock: boolean;
+  low_stock?: boolean;
   gst_rate_bps: number;
   hsn_code: string;
   warranty_months: number;
@@ -167,6 +177,8 @@ export interface CartLine {
   brand: string;
   part_number: string;
   price_paise: number;
+  /** The price before a mechanic's trade discount (same as price_paise for everyone else). */
+  list_price_paise?: number;
   mrp_paise: number;
   quantity: number;
   max_quantity: number;
@@ -180,11 +192,18 @@ export interface Quote {
     items_paise: number;
     shipping_paise: number;
     free_shipping_remaining_paise: number;
+    /** Parts plus this seller's delivery charge. */
+    subtotal_paise?: number;
+    item_count?: number;
     lines: CartLine[];
   }[];
   issues: { product_id: number; code: string; message: string; title: string | null; available?: number }[];
-  summary: { items_paise: number; shipping_paise: number; total_paise: number; gst_paise: number; savings_paise: number; item_count: number };
-  rules: { free_shipping_threshold_paise: number; shipping_fee_paise: number };
+  summary: { items_paise: number; shipping_paise: number; total_paise: number; gst_paise: number; savings_paise: number; item_count: number; mechanic_discount_paise?: number;
+    /** MRP less the list price only (the trade discount is mechanic_discount_paise). */
+    mrp_savings_paise?: number };
+  /** Set for an approved mechanic: prices in the quote already include the tier discount. */
+  mechanic?: { tier: 1 | 2; discount_bps: number } | null;
+  rules: { free_shipping_threshold_paise: number; shipping_fee_paise: number; return_window_days?: number };
 }
 
 export interface Address {
@@ -211,6 +230,8 @@ export interface OrderItem {
   part_number: string;
   sku: string;
   unit_price_paise: number;
+  /** The price before the mechanic trade discount; null when the line had none. */
+  list_price_paise?: number | null;
   quantity: number;
   line_total_paise: number;
   gst_rate_bps: number;
@@ -227,6 +248,9 @@ export interface Fulfilment {
   seller: { id: number; name: string | null };
   items_paise: number;
   shipping_paise: number;
+  /** Parts plus delivery for this shipment. */
+  subtotal_paise?: number;
+  item_count?: number;
   carrier: string | null;
   tracking_number: string | null;
   cancel_reason: string | null;
@@ -253,7 +277,15 @@ export interface Order {
   items_paise: number;
   shipping_paise: number;
   total_paise: number;
+  /** Refunded for cancelled or returned shipments, and the total less that. */
+  refunded_paise?: number;
+  net_paid_paise?: number;
+  item_count?: number;
+  shipment_count?: number;
   gst_paise: number;
+  /** A mechanic's order: their tier and what the trade discount took off. */
+  mechanic_tier?: 1 | 2 | null;
+  mechanic_discount_paise?: number;
   vehicle_label: string | null;
   address: Omit<Address, "id" | "is_default">;
   /** While an online payment is owed. provider "razorpay": intent_id is the Razorpay order id, key_id the public key. */
@@ -266,7 +298,9 @@ export interface Order {
 export interface GarageEntry { id: number; year: number; nickname: string | null; variant: Variant; label: string }
 
 export type { ThemeName, ThemeSettings } from "./theme";
-export interface AppConfig { app_name: string; demo_mode: boolean; payments_test_mode: boolean; max_addresses: number; google_sign_in?: boolean; theme: import("./theme").ThemeSettings }
+export interface AppConfig { app_name: string; demo_mode: boolean; payments_test_mode: boolean; max_addresses: number; google_sign_in?: boolean;
+  /** Shop rules quoted on the storefront. */
+  return_window_days?: number; free_shipping_threshold_paise?: number; theme: import("./theme").ThemeSettings }
 
 export interface AppNotification {
   id: number;
