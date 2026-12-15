@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { LuArrowRight, LuBadgeCheck, LuBanknote, LuCarFront, LuFileSpreadsheet, LuListChecks, LuPause, LuPlay, LuReceipt, LuRotateCcw, LuWallet } from "react-icons/lu";
+import { LuArrowRight, LuCarFront, LuFileSpreadsheet, LuListChecks, LuPause, LuPlay, LuWallet } from "react-icons/lu";
 import heroLarge from "../../assets/media/hero-1600.mp4";
 import heroLargeWebm from "../../assets/media/hero-1600.webm";
 import heroSmall from "../../assets/media/hero-960.mp4";
@@ -102,7 +102,7 @@ function BrandStrip() {
     return (
       <li key={`${copy ? "b" : "a"}${m.id}`} className="brandstrip__item">
         <button type="button" className="brandstrip__logo" title={m.name} aria-label={copy ? undefined : `${m.name}: pick your model`} tabIndex={copy ? -1 : undefined} onClick={() => setPicked(m.id)}>
-          {src ? <img src={src} alt="" decoding="async" width={88} height={56} /> : <span className="brandstrip__name">{m.name}</span>}
+          {src ? <img src={src} alt="" decoding="async" width={100} height={68} /> : <span className="brandstrip__name">{m.name}</span>}
         </button>
       </li>
     );
@@ -111,11 +111,11 @@ function BrandStrip() {
   return (
     <section className="brandstrip" aria-labelledby="makes-h">
       <div className="container">
-        <h2 id="makes-h" className="brandstrip__title">Parts for {list.length || "all"} car makers</h2>
+        <h2 id="makes-h" className="brandstrip__title"><span>Parts for {list.length || "all"} car makers</span></h2>
       </div>
       <div className="brandstrip__viewport">
         {!makes.data ? (
-          <ul className="brandstrip__track is-still">{Array.from({ length: 10 }, (_, i) => <li key={i} className="brandstrip__item"><Skeleton width={104} height={72} style={{ borderRadius: 12 }} /></li>)}</ul>
+          <ul className="brandstrip__track is-still">{Array.from({ length: 10 }, (_, i) => <li key={i} className="brandstrip__item"><Skeleton width={140} height={96} style={{ borderRadius: 16 }} /></li>)}</ul>
         ) : (
           <ul className="brandstrip__track" style={{ ["--slide-time" as string]: `${Math.max(30, list.length * 2.4)}s` }}>
             {list.map((m) => tile(m, false))}
@@ -174,10 +174,10 @@ export function HomePage() {
 
       <div className="container">
         <ul className="trust reveal" aria-label="Why buy here">
-          <li><span className="trust__icon"><LuBadgeCheck aria-hidden="true" /></span><div><strong>Verified sellers</strong><span>GSTIN and bank checked</span></div></li>
-          <li><span className="trust__icon"><LuReceipt aria-hidden="true" /></span><div><strong>GST invoice</strong><span>On every order</span></div></li>
-          <li><span className="trust__icon"><LuRotateCcw aria-hidden="true" /></span><div><strong>{returnDays > 0 ? `${returnDays}-day wrong-fit returns` : "Wrong-fit returns"}</strong><span>If it doesn’t fit, send it back</span></div></li>
-          <li><span className="trust__icon"><LuBanknote aria-hidden="true" /></span><div><strong>Cash on delivery</strong><span>Or pay online securely</span></div></li>
+          <li><span className="trust__num" aria-hidden="true">01</span><div><strong>Verified sellers</strong><span>GSTIN and bank checked</span></div></li>
+          <li><span className="trust__num" aria-hidden="true">02</span><div><strong>GST invoice</strong><span>On every order</span></div></li>
+          <li><span className="trust__num" aria-hidden="true">03</span><div><strong>{returnDays > 0 ? `${returnDays}-day wrong-fit returns` : "Wrong-fit returns"}</strong><span>If it doesn’t fit, send it back</span></div></li>
+          <li><span className="trust__num" aria-hidden="true">04</span><div><strong>Cash on delivery</strong><span>Or pay online securely</span></div></li>
         </ul>
       </div>
 
@@ -242,7 +242,7 @@ export function HomePage() {
             <ol className="story__points">
               <li><b>01</b><span>Search by part name, or type the number printed on the old part.</span></li>
               <li><b>02</b><span>Choose your car once. Every result says whether it fits.</span></li>
-              <li><b>03</b><span>{returnDays > 0 ? `Wrong fit after all? Send it back within ${returnDays} days.` : "Wrong fit after all? Ask the seller about a return."}</span></li>
+              <li><b>03</b><span>{returnDays > 0 ? `Wrong fit after all? Send it back within ${returnDays} ${returnDays === 1 ? "day" : "days"}.` : "Wrong fit after all? Ask the seller about a return."}</span></li>
             </ol>
           </div>
           {lead ? <ProofLabel product={lead} /> : <div className="card skel-card" style={{ minHeight: 460 }} aria-hidden="true"><Skeleton height={10} width={110} /><Skeleton height={28} width="75%" /><Skeleton height={12} /><Skeleton height={12} width="85%" /><div style={{ flex: 1 }} /><Skeleton height={56} /><Skeleton height={12} width="60%" /></div>}

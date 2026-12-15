@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { timingSafeEqual } from "node:crypto";
 import express from "express";
 import { type Settings, isProduction, loadSettings } from "./config.js";
 import { Database } from "./db.js";
@@ -17,6 +18,7 @@ import { configureStorage, mediaOrigin } from "./services/storage.js";
 import { kickOutboxIfDirty } from "./services/notify.js";
 import { paymentGateway } from "./services/payments.js";
 import { handleRazorpayEvent } from "./services/razorpay_webhook.js";
+import { type CourierWebhook, handleCourierWebhook } from "./services/shipping.js";
 import "./api/index.js"; // registers every route on `api`
 
 export interface App {
@@ -86,6 +88,25 @@ export async function createApp(settings: Settings = loadSettings(), database?: 
     }
     await sweep(db);
     res.json({ status: "ok" });
+  });
+
+  // Shiprocket tracking webhook (Shiprocket -> Settings -> API -> Webhooks). Shiprocket refuses URLs
+  // containing words like "shiprocket", hence the neutral path. It sends the token we gave it in the
+  // x-api-key header; without SHIPROCKET_WEBHOOK_TOKEN set the endpoint doesn't exist.
+  app.post("/api/webhooks/courier-tracking", express.json({ limit: "256kb" }), async (req, res) => {
+    const token = process.env.SHIPROCKET_WEBHOOK_TOKEN?.trim();
+    if (!token || !safeEqual(String(req.get("x-api-key") ?? ""), token)) {
+      res.status(404).json(errorBody("not_found", "This API endpoint doesn't exist."));
+      return;
+    }
+    try {
+      const outcome = await handleCourierWebhook(db, (req.body ?? {}) as CourierWebhook);
+      kickOutboxIfDirty(); // "out for delivery" / "delivered" pushes
+      res.json({ status: outcome });
+    } catch (err) {
+      console.error("courier webhook failed", err);
+      res.status(500).json(errorBody("server_error", "Couldn't process the update."));
+    }
   });
 
   // Razorpay webhooks. Needs the raw body for the signature, so it lives outside the JSON API router.
@@ -180,4 +201,11 @@ export async function createApp(settings: Settings = loadSettings(), database?: 
   });
 
   return { express: app, state };
+}
+
+/** Constant-time string compare for shared secrets. */
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
 }

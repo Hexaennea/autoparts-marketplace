@@ -6,7 +6,7 @@ import { LuExternalLink, LuLogOut, LuMenu, LuX } from "react-icons/lu";
 import { Link, NavLink, useRouter } from "../lib/router";
 import { useAuth } from "../state/app";
 import { useSignOut } from "../ui/exitConfirm";
-import { usePageFade } from "../ui/motion";
+import { useAutoReveal, usePageFade } from "../ui/motion";
 import { LanguageSwitch } from "../ui/language";
 import { Logo } from "./StoreLayout";
 
@@ -25,6 +25,8 @@ export function PortalLayout({ area, nav, children, banner }: { area: string; na
   const signOut = useSignOut(); // asks "Are you sure you want to exit?" first
   const [open, setOpen] = useState(false);
   const main = usePageFade<HTMLElement>(pathname);
+  // Cards and product tiles fade up as they scroll into view, on every page.
+  useAutoReveal(main, ".kpi, .card:not(.card .card)");
   useEffect(() => setOpen(false), [pathname]);
   // The page the rail marks as current, repeated as the top bar title.
   const [detail, setDetail] = useState<string | null>(null);

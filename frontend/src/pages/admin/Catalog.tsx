@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { LuImageUp, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
+import { useChanged } from "../../lib/changed";
 import { invalidate, useQuery } from "../../lib/query";
 import { useSearchParams } from "../../lib/router";
 import type { Brand, Category, Variant } from "../../lib/types";
@@ -28,6 +29,7 @@ function Vehicles() {
   const q = useQuery<MakeNode[]>("/api/admin/vehicles");
   const toast = useToast();
   const [edit, setEdit] = useState<Editing | null>(null);
+  const { changed: editChanged } = useChanged(edit, edit !== null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [find, setFind] = useState("");
@@ -135,7 +137,7 @@ function Vehicles() {
           </details>
         ))}
       </div>
-      <Dialog open={edit !== null} onClose={() => setEdit(null)} title={edit ? `${edit.id ? "Edit" : "Add"} ${edit.kind}` : ""} wide footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" busy={busy} onClick={() => void save()}>Save</Button></>}>
+      <Dialog open={edit !== null} onClose={() => setEdit(null)} title={edit ? `${edit.id ? "Edit" : "Add"} ${edit.kind}` : ""} wide footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" busy={busy} disabled={!edit || (edit.id ? !editChanged : !edit.name.trim())} onClick={() => void save()}>Save</Button></>}>
         {edit && (
           <div className="form-grid">
             <Field label="Name" error={errors.name}>{(p) => <input className="input" {...p} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />}</Field>
@@ -203,6 +205,8 @@ function Categories() {
   const q = useQuery<Category[]>("/api/admin/categories");
   const toast = useToast();
   const [edit, setEdit] = useState<{ id?: number; name: string; parent_id: string; position: string; is_active: boolean; icon: string; slug: string; image: string | null } | null>(null);
+  // The picture uploads on its own, so it doesn't count as an unsaved change.
+  const { changed: editChanged } = useChanged(edit && { ...edit, image: undefined }, edit !== null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = async () => {
     if (!edit) return;
@@ -232,7 +236,7 @@ function Categories() {
           </Card>
         ))}
       </div>
-      <Dialog open={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? "Edit category" : "Add category"} footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" onClick={() => void save()}>Save</Button></>}>
+      <Dialog open={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? "Edit category" : "Add category"} footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" disabled={!edit || (edit.id ? !editChanged : !edit.name.trim())} onClick={() => void save()}>Save</Button></>}>
         {edit && (
           <div className="stack">
             <Field label="Name" error={errors.name}>{(p) => <input className="input" {...p} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />}</Field>
@@ -253,6 +257,7 @@ function Brands() {
   const q = useQuery<Brand[]>("/api/admin/brands");
   const toast = useToast();
   const [edit, setEdit] = useState<{ id?: number; name: string; is_oem: boolean; is_active: boolean } | null>(null);
+  const { changed: editChanged } = useChanged(edit, edit !== null);
   const [error, setError] = useState<string | undefined>();
   const [find, setFind] = useState("");
   const brands = q.data?.filter((b) => matchesSearch(find, b.name, b.is_oem ? "oem" : "aftermarket"));
@@ -275,7 +280,7 @@ function Brands() {
           <tbody>{brands.map((b) => <tr key={b.id}><td className="strong">{b.name}</td><td>{b.is_oem ? <Badge kind="oem">OEM</Badge> : "Aftermarket"}</td><td className="right">{b.product_count}</td><td>{b.is_active ? <Badge kind="ok">Active</Badge> : <Badge>Inactive</Badge>}</td><td><Button size="sm" variant="ghost" icon={LuPencil} onClick={() => setEdit({ id: b.id, name: b.name, is_oem: b.is_oem, is_active: b.is_active ?? true })}>Edit</Button></td></tr>)}</tbody>
         </table></div>}
       </Card>
-      <Dialog open={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? "Edit brand" : "Add brand"} footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" onClick={() => void save()}>Save</Button></>}>
+      <Dialog open={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? "Edit brand" : "Add brand"} footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" disabled={!edit || (edit.id ? !editChanged : !edit.name.trim())} onClick={() => void save()}>Save</Button></>}>
         {edit && <div className="stack">
           <Field label="Name" error={error}>{(p) => <input className="input" {...p} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />}</Field>
           <label className="toggle"><input type="checkbox" checked={edit.is_oem} onChange={(e) => setEdit({ ...edit, is_oem: e.target.checked })} />Vehicle maker (OEM)</label>

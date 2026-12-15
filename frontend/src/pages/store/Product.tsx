@@ -7,7 +7,7 @@ import { invalidate, useQuery } from "../../lib/query";
 import { Link, useRouter, useSearchParams } from "../../lib/router";
 import type { Paged, ProductDetail, Review } from "../../lib/types";
 import { useCart, useConfig, useToast, useVehicle } from "../../state/app";
-import { FALLBACK_ART, FitStamp, HeartPlusIcon, PartNumber, Price, ProductGrid, SpecLabel, Stars, useHeartFly } from "../../ui/commerce";
+import { FALLBACK_ART, FitStamp, HeartPlusIcon, PartNumber, Price, ProductGrid, SpecLabel, Stars, StockBadge, useHeartFly } from "../../ui/commerce";
 import { Badge, Button, ErrorState, Field, Quantity, Skeleton } from "../../ui/core";
 import { MyCarDialog } from "../../ui/vehicle";
 import { WhereItSits } from "../../ui/partsheet";
@@ -315,7 +315,7 @@ export function ProductPage({ id }: { id: number }) {
                 )}
               </div>
               {p.in_stock ? (
-                <div className={`small strong ${p.low_stock ? "warn-text" : "ok-text"}`}>{p.low_stock ? `Only ${p.stock} left in stock` : "In stock"}</div>
+                p.low_stock ? <div><StockBadge left={p.stock} /></div> : <div className="small strong ok-text">In stock</div>
               ) : (
                 <div className="small strong bad-text">Out of stock</div>
               )}

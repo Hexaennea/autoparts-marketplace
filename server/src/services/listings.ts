@@ -30,6 +30,8 @@ export interface ListingData {
   hsnCode: string;
   warrantyMonths: number;
   weightGrams: number;
+  /** Packed box size in cm [length, breadth, height]; undefined = leave as it is. */
+  packageCm?: [number, number, number];
   description: string;
   isUniversal: boolean;
   oemNumbers?: string[];
@@ -212,6 +214,11 @@ export async function saveListing(
     );
   }
 
+  // Box size for courier booking (not reviewed: changing it never sends a listing back to review).
+  if (data.packageCm) {
+    await db.execute("UPDATE products SET length_cm = ?, breadth_cm = ?, height_cm = ? WHERE id = ?", [...data.packageCm, id]);
+  }
+
   // Part numbers: primary + OEM / cross references.
   await db.execute("DELETE FROM product_part_numbers WHERE product_id = ?", [id]);
   const numbers = new Map<string, [string, string]>([[normalizePartNumber(data.partNumber), [data.partNumber, "primary"]]]);
@@ -285,6 +292,9 @@ const EDITABLE_KEYS = [
   "hsn_code",
   "warranty_months",
   "weight_grams",
+  "length_cm",
+  "breadth_cm",
+  "height_cm",
   "status",
   "moderation_note",
   "created_at",

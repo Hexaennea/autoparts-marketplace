@@ -40,6 +40,18 @@ export const FALLBACK_ART = brakeDisc;
  * A part's price with its MRP struck through. `trade` is an approved mechanic's per-unit price: when
  * set it becomes the main figure and the list price is struck through instead.
  */
+/** "Only N left!" badge: red tag with a white alert mark, alert mark. */
+export function StockBadge({ left, small }: { left: number | null | undefined; small?: boolean }) {
+  return (
+    <span className={`stock-badge${small ? " stock-badge--sm" : ""}`}>
+      <span className="stock-badge__tag">
+        <span className="stock-badge__mark" aria-hidden="true">!</span>
+        {left ? `Only ${left} left!` : "Few left!"}
+      </span>
+    </span>
+  );
+}
+
 export function Price({ price, mrp, large, trade }: { price: number; mrp?: number; large?: boolean; trade?: number | null }) {
   if (trade !== null && trade !== undefined && trade < price) {
     return (
@@ -253,7 +265,7 @@ export function ProductCard({ product, wished, onWish }: { product: Card; wished
         <div className="pcard__foot">
           <Price price={product.price_paise} mrp={product.mrp_paise} trade={product.trade_price_paise} />
           <div className="pcard__meta">
-            {!product.in_stock ? <span className="bad-text">Out of stock</span> : product.low_stock ? <span className="warn-text">{product.stock_left ? `Only ${product.stock_left} left` : "Few left"}</span> : null}
+            {!product.in_stock ? <span className="bad-text">Out of stock</span> : product.low_stock ? <StockBadge small left={product.stock_left} /> : null}
           </div>
         </div>
         <Button variant="buy" size="sm" block icon={added ? LuCheck : LuShoppingCart} busy={busy} disabled={!product.in_stock} onClick={addToCart} className={`pcard__buy${added ? " is-added" : ""}`} aria-label={`Add ${product.title} to cart`}>

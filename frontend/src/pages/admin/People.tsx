@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
+import { AdminDepositCard } from "../Deposit";
 import { LuSearch } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { date, dateTime, relative, rupees } from "../../lib/format";
@@ -203,10 +204,11 @@ export function SellerReviewPage({ id }: { id: number }) {
                 { label: <>Paid<span className="cell-sub">{po.payout_count} payouts</span></>, value: rupees(po.paid_paise) },
                 { label: <>Due now<span className="cell-sub">{po.due_count} invoices past the return window</span></>, value: rupees(po.due_paise) },
                 { label: <>On hold<span className="cell-sub">{po.on_hold_count} invoices held by an admin</span></>, value: rupees(po.on_hold_paise) },
-                { label: <>In return window<span className="cell-sub">{po.holding_count} invoices, {po.return_window_days} days after delivery</span></>, value: rupees(po.holding_paise) },
+                { label: <>In return window<span className="cell-sub">{po.holding_count} invoices, {po.return_window_days} {po.return_window_days === 1 ? "day" : "days"} after delivery</span></>, value: rupees(po.holding_paise) },
               ]} />
             </Card>
           )}
+          <AdminDepositCard sellerId={id} />
           <Card title="Decision history">
             {s.history.length === 0 ? <p className="card__body muted">No decisions recorded yet.</p> : (
               <ul className="events events--pad">{s.history.map((h, i) => {

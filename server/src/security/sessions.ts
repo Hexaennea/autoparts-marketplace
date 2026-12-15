@@ -4,7 +4,7 @@
 // its own CSRF token, which the SPA echoes in the X-CSRF-Token header on every write.
 
 import { createHash, randomBytes } from "node:crypto";
-import { type Db, HOUR, MINUTE, addMs, utcnow } from "../db.js";
+import { type Db, DAY, HOUR, MINUTE, addMs, utcnow } from "../db.js";
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token.replace(/[^\x00-\x7f]/g, ""), "ascii").digest("hex");
@@ -97,5 +97,7 @@ export async function destroyUserSessions(db: Db, userId: number, exceptSession?
 }
 
 export async function purgeExpired(db: Db): Promise<number> {
+  // Reset links are kept a day past expiry (so "link expired" can be told apart from "wrong link").
+  await db.execute("DELETE FROM password_resets WHERE expires_at <= ?", [addMs(-DAY)]);
   return db.execute("DELETE FROM sessions WHERE expires_at <= ?", [utcnow()]);
 }

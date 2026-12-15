@@ -1,6 +1,7 @@
 // Admin portal: dashboard, seller KYC, listing moderation, master data, orders, users, payouts,
 // settings and the audit trail. Every state-changing action writes an audit entry.
 
+import { addDepositEntry, depositBalance, depositCut, depositOut } from "../services/deposit.js";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { DAY, type Row, placeholders, utcnow, addMs } from "../db.js";
@@ -11,7 +12,7 @@ import { SETTING_KEYS, STATUS_LABEL, cancelUnpaidOrder, getSettings } from "../s
 import { ThemeSchema, getTheme, saveTheme } from "../services/theme.js";
 import { listingEditable, setStatus } from "../services/listings.js";
 import { storeImage } from "../services/media.js";
-import { listingDecisionNotice, mechanicDecisionNotice, sellerReviewNotice } from "../services/notify.js";
+import { codRefundPaidNotice, listingDecisionNotice, mechanicDecisionNotice, sellerReviewNotice } from "../services/notify.js";
 import { publish } from "../realtime.js";
 import { Int, LongText, Text, optional, slugify } from "../util.js";
 import { fulfilmentOut, invoiceResponse, orderOut } from "./orders.js";
@@ -954,6 +955,7 @@ api.route("GET", "/api/admin/payouts", { auth: "admin" }, async (ctx) => {
     net_paise: r.net_paise, mechanic_tier: r.mechanic_tier ?? null, hold_note: r.payout_hold_note ?? null,
   });
   const summary: Row[] = [];
+  const rules = await getSettings(ctx.db, ctx.settings);
   for (const s of sellers) {
     const lines = await payoutLines(ctx, s.id);
     const eligibleRows: Row[] = lines.eligible;
@@ -962,9 +964,13 @@ api.route("GET", "/api/admin/payouts", { auth: "admin" }, async (ctx) => {
     const eligible = eligibleRows.reduce((sum, r) => sum + Number(r.net_paise), 0);
     const holding = holdingRows.reduce((sum, r) => sum + Number(r.net_paise), 0);
     const held = heldRows.reduce((sum, r) => sum + Number(r.net_paise), 0);
-    if (eligible || holding || held) {
+    const balance = await depositBalance(ctx.db, s.id);
+    if (eligible || holding || held || balance < 0) {
+      // What paying everything due now would keep for the deposit (paying fewer invoices keeps less).
+      const cut = depositCut(balance, eligible, rules);
       summary.push({
         ...s, eligible_paise: eligible, eligible_count: eligibleRows.length, holding_paise: holding,
+        deposit_balance_paise: balance, deposit_cut_paise: cut.total, deposit_recover_paise: cut.recover, pay_now_paise: eligible - cut.total,
         on_hold_paise: held, on_hold_count: heldRows.length,
         // The invoices behind the totals: what can be paid now, and what an admin has put on hold.
         lines: eligibleRows.map(line), held_lines: heldRows.map(line),
@@ -983,6 +989,8 @@ api.route("GET", "/api/admin/payouts", { auth: "admin" }, async (ctx) => {
   const total = (k: string) => summary.reduce((s, r) => s + Number(r[k] ?? 0), 0);
   const totals = {
     due_paise: total("eligible_paise"),
+    deposit_cut_paise: total("deposit_cut_paise"),
+    pay_now_paise: total("pay_now_paise"),
     due_count: total("eligible_count"),
     on_hold_paise: total("on_hold_paise"),
     on_hold_count: total("on_hold_count"),
@@ -990,7 +998,7 @@ api.route("GET", "/api/admin/payouts", { auth: "admin" }, async (ctx) => {
     paid_this_month_paise: Number(month?.paid_paise ?? 0),
     paid_this_month_count: Number(month?.n ?? 0),
   };
-  return { sellers: summary, history, totals };
+  return { sellers: summary, history, totals, deposit_rules: { target_paise: rules.deposit_target_paise, rate_bps: rules.deposit_rate_bps } };
 });
 
 const IdList = z.array(Int.pipe(z.number().gt(0))).min(1).max(500);
@@ -1028,13 +1036,23 @@ async function settleSeller(ctx: Ctx, sellerId: number, only: number[] | undefin
   const gross = lines.reduce((s, r) => s + Number(r.items_paise) + Number(r.shipping_paise), 0);
   const commission = lines.reduce((s, r) => s + Number(r.commission_paise), 0);
   const tcs = lines.reduce((s, r) => s + Number(r.tcs_paise), 0);
-  const net = gross - commission - tcs;
+  const earned = gross - commission - tcs;
+  // Security deposit: first what the seller owes (warranty refunds past the deposit), then the deposit share.
+  const cut = depositCut(await depositBalance(ctx.db, sellerId), earned, await getSettings(ctx.db, ctx.settings));
+  const net = earned - cut.total;
   const reference = payoutReference("PO");
   const payoutId = await ctx.db.insert(
     `INSERT INTO payouts (seller_id, reference, gross_paise, commission_paise, tcs_paise, refund_paise, net_paise,
-         fulfilment_count, created_by, created_at, batch_reference) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
-    [sellerId, reference, gross, commission, tcs, net, lines.length, ctx.requireUser().id, utcnow(), batch],
+         fulfilment_count, created_by, created_at, batch_reference, deposit_paise) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+    [sellerId, reference, gross, commission, tcs, net, lines.length, ctx.requireUser().id, utcnow(), batch, cut.total],
   );
+  if (cut.total) {
+    await addDepositEntry(ctx.db, sellerId, "payout_hold", cut.total, {
+      payoutId,
+      createdBy: ctx.requireUser().id,
+      note: cut.recover ? `Payout ${reference}: ₹${(cut.recover / 100).toFixed(2)} owed paid back${cut.hold ? `, ₹${(cut.hold / 100).toFixed(2)} to deposit` : ""}` : `Payout ${reference}`,
+    });
+  }
   const ids = lines.map((r) => r.id as number);
   // Conditional claim as a second guard: only lines still unpaid (and still delivered) are attached.
   const updated = await ctx.db.execute(
@@ -1043,7 +1061,7 @@ async function settleSeller(ctx: Ctx, sellerId: number, only: number[] | undefin
   );
   if (updated !== ids.length) throw conflict("Payout lines changed while settling. Try again.", "stale_state");
   await ctx.audit("payout.created", "payout", payoutId, {
-    seller_id: sellerId, net_paise: net, reference, invoices: lines.length, left_unpaid: due.length - lines.length, ...(batch ? { batch } : {}),
+    seller_id: sellerId, net_paise: net, deposit_paise: cut.total, reference, invoices: lines.length, left_unpaid: due.length - lines.length, ...(batch ? { batch } : {}),
   });
   return { id: payoutId, seller_id: sellerId, reference, net_paise: net, fulfilment_count: lines.length };
 }
@@ -1189,6 +1207,9 @@ const SettingsIn = z.object({
   mechanic_t1_commission_bps: Int.pipe(z.number().min(0).max(3000)).optional(),
   mechanic_t2_discount_bps: Int.pipe(z.number().min(0).max(3000)).optional(),
   mechanic_t2_commission_bps: Int.pipe(z.number().min(0).max(3000)).optional(),
+  // Seller security deposit (optional, like the tiers).
+  deposit_target_paise: Int.pipe(z.number().min(0).max(10_000_000)).optional(),
+  deposit_rate_bps: Int.pipe(z.number().min(0).max(10_000)).optional(),
 });
 
 api.route("PUT", "/api/admin/settings", { auth: "admin", body: SettingsIn, rate: "write" }, async (ctx) => {
@@ -1263,4 +1284,88 @@ api.route("GET", "/api/admin/audit", { auth: "admin", query: AuditQuery }, async
   for (const r of rows) r.detail = r.detail ? JSON.parse(r.detail) : null;
   const entities = (await ctx.db.all("SELECT DISTINCT entity FROM audit_log ORDER BY entity")).map((r) => r.entity as string);
   return { items: rows, entities, ...pageMeta(total, q.page, limit) };
+});
+
+// ---- seller security deposit ----------------------------------------------------------------------------
+
+
+api.route("GET", "/api/admin/sellers/{seller_id:int}/deposit", { auth: "admin" }, async (ctx) => {
+  const id = pathInt(ctx, "seller_id");
+  if (!(await ctx.db.scalar("SELECT 1 FROM sellers WHERE id = ?", [id]))) throw notFound("Seller");
+  return depositOut(ctx.db, ctx.settings, id);
+});
+
+const DepositEntryIn = z.object({
+  kind: z.enum(["seller_payment", "release", "adjustment"]),
+  amount_paise: Int.pipe(z.number().gt(0).max(100_000_000)),
+  // adjustment only: add to (true) or take from (false) the deposit.
+  add: z.boolean().default(true),
+  note: Text(3, 300),
+});
+
+api.route("POST", "/api/admin/sellers/{seller_id:int}/deposit", { auth: "admin", body: DepositEntryIn, rate: "write" }, async (ctx) => {
+  const id = pathInt(ctx, "seller_id");
+  if (!(await ctx.db.scalar("SELECT 1 FROM sellers WHERE id = ?", [id]))) throw notFound("Seller");
+  const b = ctx.body;
+  const balance = await depositBalance(ctx.db, id);
+  if (b.kind === "release" && b.amount_paise > balance) {
+    throw conflict(`Only ₹${(Math.max(0, balance) / 100).toFixed(2)} is in this seller's deposit.`, "too_much");
+  }
+  const sign = b.kind === "release" || (b.kind === "adjustment" && !b.add) ? -1 : 1;
+  await addDepositEntry(ctx.db, id, b.kind, sign * b.amount_paise, { note: b.note, createdBy: ctx.requireUser().id });
+  await ctx.audit(`deposit.${b.kind}`, "seller", id, { amount_paise: sign * b.amount_paise, note: b.note });
+  return depositOut(ctx.db, ctx.settings, id);
+});
+
+// ---- cash on delivery refunds ---------------------------------------------------------------------------
+// A returned cash on delivery shipment: the buyer is owed the cash back. An admin sends it by UPI and
+// records the reference here.
+
+const RefundsQuery = z.object({ status: z.enum(["due", "paid"]).default("due") });
+
+api.route("GET", "/api/admin/refunds", { auth: "admin", query: RefundsQuery }, async (ctx) => {
+  const due = ctx.query.status === "due";
+  const rows = await ctx.db.all(
+    `SELECT f.id, f.order_id, o.number AS order_number, f.refund_due_paise, f.refund_due_at, f.refund_upi, f.refund_reference,
+            f.refund_paid_at, f.return_reason, s.display_name AS seller, u.full_name AS buyer, u.email AS buyer_email,
+            o.ship_phone AS buyer_phone, pb.full_name AS paid_by
+     FROM fulfilments f JOIN orders o ON o.id = f.order_id JOIN users u ON u.id = o.buyer_id
+     JOIN sellers s ON s.id = f.seller_id LEFT JOIN users pb ON pb.id = f.refund_paid_by
+     WHERE f.refund_due_paise > 0 AND f.refund_paid_at IS ${due ? "NULL" : "NOT NULL"}
+     ORDER BY ${due ? "f.refund_due_at ASC" : "f.refund_paid_at DESC"} LIMIT 200`,
+  );
+  const counts = await ctx.db.one(
+    `SELECT COUNT(*) FILTER (WHERE refund_paid_at IS NULL) AS due, COUNT(*) FILTER (WHERE refund_paid_at IS NOT NULL) AS paid,
+            COALESCE(SUM(refund_due_paise) FILTER (WHERE refund_paid_at IS NULL), 0) AS due_paise
+     FROM fulfilments WHERE refund_due_paise > 0`,
+  );
+  return {
+    items: rows.map((r) => ({ ...r, refund_due_paise: Number(r.refund_due_paise) })),
+    counts: { due: Number(counts?.due ?? 0), paid: Number(counts?.paid ?? 0), due_paise: Number(counts?.due_paise ?? 0) },
+  };
+});
+
+const RefundPaidIn = z.object({ reference: Text(4, 80) });
+
+api.route("POST", "/api/admin/refunds/{fulfilment_id:int}/paid", { auth: "admin", body: RefundPaidIn, rate: "write" }, async (ctx) => {
+  const f = await ctx.db.one(
+    `SELECT f.*, o.number AS order_number, o.buyer_id FROM fulfilments f JOIN orders o ON o.id = f.order_id
+     WHERE f.id = ? FOR UPDATE OF f`,
+    [pathInt(ctx, "fulfilment_id")],
+  );
+  if (!f || Number(f.refund_due_paise) <= 0) throw notFound("Refund");
+  if (f.refund_paid_at) throw conflict("This refund is already recorded as sent.", "already_paid");
+  const amount = Number(f.refund_due_paise);
+  const userId = ctx.requireUser().id;
+  await ctx.db.execute(
+    "UPDATE fulfilments SET refund_paise = ?, refund_reference = ?, refund_paid_at = ?, refund_paid_by = ?, updated_at = ? WHERE id = ?",
+    [amount, ctx.body.reference, utcnow(), userId, utcnow(), f.id],
+  );
+  await ctx.db.execute(
+    "INSERT INTO fulfilment_events (fulfilment_id, status, note, actor_user_id, created_at) VALUES (?, ?, ?, ?, ?)",
+    [f.id, f.status, `Refund of ₹${(amount / 100).toFixed(2)} sent by UPI (${ctx.body.reference})`, userId, utcnow()],
+  );
+  await codRefundPaidNotice(ctx.db, Number(f.buyer_id), String(f.order_number), amount, ctx.body.reference);
+  await ctx.audit("refund.cod_paid", "fulfilment", f.id, { order: f.order_number, amount_paise: amount, reference: ctx.body.reference });
+  return { ok: true };
 });

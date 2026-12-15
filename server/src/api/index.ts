@@ -9,3 +9,4 @@ import "./admin.js";
 import "./notifications.js";
 import "./admins.js";
 import "./mechanic.js";
+import "./warranty.js";

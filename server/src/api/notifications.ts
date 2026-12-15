@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { api, pageMeta, paginate } from "../http.js";
 import { notify } from "../services/notify.js";
+import { toneFor } from "../services/tones.js";
 import { Int } from "../util.js";
 
 const MAX_DEVICES_PER_USER = 10;
@@ -18,6 +19,7 @@ const ListQuery = z.object({
 const notificationOut = (r: Record<string, any>) => ({
   id: r.id,
   kind: r.kind,
+  tone: toneFor(String(r.kind)),
   title: r.title,
   body: r.body,
   link: r.link,

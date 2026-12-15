@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { LuBell, LuBellOff, LuBellRing, LuCheckCheck } from "react-icons/lu";
 import emptyArt from "../assets/art/battery.svg";
 import { api, errorMessage } from "../lib/api";
-import { type IncomingPush, type PushState, enablePush, showSystemNotification, isNativeApp, listenForPushes, pushDiagnostics, pushState, syncPushRegistration } from "../lib/push";
+import { type IncomingPush, type PushState, TONES, enablePush, showSystemNotification, isNativeApp, listenForPushes, msSinceLastTone, playTone, pushDiagnostics, pushState, setToneEnabled, syncPushRegistration, toneEnabled, toneOf } from "../lib/push";
 import { relative } from "../lib/format";
 import { useQuery } from "../lib/query";
 import { Link, useRouter, useSearchParams } from "../lib/router";
@@ -20,6 +20,8 @@ const POLL_MS = 60_000;
 // ---- shared unread counter -------------------------------------------------------------------
 
 let unread = 0;
+/** False until the first count arrives, so the first load never chimes. */
+let known = false;
 let subscribers = new Set<() => void>();
 let timer: number | undefined;
 let inFlight = false;
@@ -35,7 +37,17 @@ export async function refreshUnread(): Promise<void> {
   if (inFlight || document.visibilityState === "hidden") return;
   inFlight = true;
   try {
-    setUnread((await api.get<{ count: number }>("/api/notifications/unread")).count);
+    const { count } = await api.get<{ count: number }>("/api/notifications/unread");
+    const grew = known && count > unread;
+    known = true;
+    setUnread(count);
+    // Something new arrived without a push chiming for it (e.g. alerts are off on this device):
+    // play the tone of the newest notification. A push that just chimed is left alone.
+    if (grew && toneEnabled() && msSinceLastTone() > 15_000) {
+      const latest = await api.get<Paged<AppNotification>>("/api/notifications", { per_page: 1 }).catch(() => null);
+      const n = latest?.items[0];
+      if (n && !n.read) playTone(toneOf(n.tone));
+    }
   } catch {
     /* signed out or offline: keep the last value; the next poll retries */
   } finally {
@@ -60,6 +72,7 @@ function subscribe(fn: () => void) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       subscribers = new Set();
+      known = false; // the next person signed in starts fresh: no chime for what's already there
     }
   };
 }
@@ -237,7 +250,7 @@ function PushTest({ where }: { where: string }) {
     try {
       // 1: straight from this page, no server involved. Missing => the device blocks popups.
       if (!isNativeApp()) {
-        await showSystemNotification({ title: "Popup check 1 of 2", body: "This one comes straight from your browser.", link: "/notifications" }, { link: "/notifications" });
+        await showSystemNotification({ title: "Popup check 1 of 2", body: "This one comes straight from your browser.", link: "/notifications", tone: "update" }, { link: "/notifications" });
       }
       // 2: through the server and Firebase, like a real order alert.
       let res = await api.post<{ devices: number }>("/api/push/test");
@@ -281,6 +294,41 @@ function PushTest({ where }: { where: string }) {
   );
 }
 
+/** On/off for notification tones on this device, and a button to hear each one. */
+function ToneSetting() {
+  const { user } = useAuth();
+  const [on, setOn] = useState(toneEnabled);
+  // Admin tasks only ever reach admins.
+  const tones = TONES.filter((t) => t.group !== "admin" || user?.role === "admin");
+  return (
+    <details className="card tone-setting">
+      <summary className="card__body strong">Notification sounds</summary>
+      <div className="card__body stack" style={{ "--gap": "8px", paddingTop: 0 }}>
+      <label className="row small" style={{ "--gap": "8px" }}>
+        <input type="checkbox" checked={on} onChange={(e) => { setToneEnabled(e.target.checked); setOn(e.target.checked); }} />
+        Play a sound when a notification arrives
+      </label>
+      <table className="tone-table">
+        <tbody>
+          {tones.map((t) => (
+            <tr key={t.group}>
+              <th scope="row" className="small strong">{t.label}</th>
+              <td className="small muted">{t.description}</td>
+              <td><Button size="sm" variant="ghost" onClick={() => playTone(t.group, true)} aria-label={`Play the ${t.label} sound`}>Play</Button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="xs muted">
+        {isNativeApp()
+          ? <>These play while the app is open. When it's closed the phone plays them too; to change or silence one, open phone Settings &rarr; Apps &rarr; Partzit &rarr; Notifications.</>
+          : <>These play while this site is open. When it's closed, your computer plays its own notification sound.</>}
+      </p>
+      </div>
+    </details>
+  );
+}
+
 /**
  * Mounted once for the whole app: keeps this device's push registration with whoever is signed in,
  * refreshes the bell when a push arrives while the site is open, and (in the app) opens the page a
@@ -297,6 +345,7 @@ export function PushBridge() {
     let cleanup: (() => void) | null = null;
     let alive = true;
     const onPush = (push: IncomingPush) => {
+      playTone(push.tone);
       void refreshUnread();
       toast(push.title);
     };
@@ -407,6 +456,7 @@ export function NotificationsPage() {
         actions={count > 0 ? <Button size="sm" icon={LuCheckCheck} onClick={() => void markAll()}>Mark all read</Button> : undefined}
       />
       <PushOptIn />
+      <ToneSetting />
       {list.error && <ErrorState message={list.error.message} onRetry={list.reload} />}
       {!d && list.loading && <div className="card"><SkeletonList rows={5} lead trail={false} /></div>}
       {d?.total === 0 && <Empty art={emptyArt} title="No notifications yet">{words.empty}</Empty>}

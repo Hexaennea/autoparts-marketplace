@@ -452,3 +452,44 @@ p.push-optin--compact { display: block; }
   .pn__copy { width: 36px; height: 36px; }
   .toast__close { min-width: var(--tap); min-height: var(--tap); margin: -12px -12px -12px auto; display: grid; place-items: center; }
 }
+
+/* ---------- Low stock badge: red tag, white alert mark, white alert mark ---------- */
+.stock-badge { position: relative; display: inline-block; margin: 4px 0; }
+.stock-badge__tag { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 7px; border: 2px solid #f26b5f; border-radius: 9px; background: #e5281c; color: #fff; font-size: 16px; font-weight: 800; line-height: 1.2; white-space: nowrap; box-shadow: 0 0 0 1.5px #fff, 0 3px 8px rgb(229 40 28 / 0.3); }
+.stock-badge__mark { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #e5281c; font-size: 15px; font-weight: 900; line-height: 1; animation: stock-pulse 1.8s ease-out infinite; }
+.stock-badge--sm { margin: 2px 0; }
+.stock-badge--sm .stock-badge__tag { gap: 5px; padding: 3px 8px 3px 4px; border-width: 1.5px; border-radius: 7px; font-size: 12px; box-shadow: 0 0 0 1px #fff, 0 2px 5px rgb(229 40 28 / 0.28); }
+.stock-badge--sm .stock-badge__mark { width: 16px; height: 16px; font-size: 11px; }
+@keyframes stock-pulse { 0% { box-shadow: 0 0 0 0 rgb(255 255 255 / 0.7); } 70% { box-shadow: 0 0 0 5px rgb(255 255 255 / 0); } 100% { box-shadow: 0 0 0 0 rgb(255 255 255 / 0); } }
+@media (prefers-reduced-motion: reduce) { .stock-badge__mark { animation: none; } }
+
+/* Notification sounds: one row per tone with a Play button. */
+.tone-table { width: 100%; border-collapse: collapse; }
+.tone-table th, .tone-table td { padding: 6px 8px; border-top: 1px solid var(--rule); text-align: left; vertical-align: middle; }
+.tone-table th { padding-left: 0; white-space: nowrap; }
+.tone-table td:last-child { text-align: right; padding-right: 0; width: 1%; }
+@media (max-width: 560px) { .tone-table td.muted { display: none; } }
+
+/* Seller ship dialog: the Shiprocket option above the manual tracking-number form. */
+.ship-choice { display: grid; gap: 8px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--rule); }
+.ship-choice p { margin: 0; }
+.ship-choice__or { margin-top: 6px; }
+/* Practice-mode courier buttons on a seller order. */
+.practice-box { display: grid; gap: 8px; padding: 10px 12px; border: 1px dashed var(--rule); border-radius: 8px; background: var(--paper-2, #f8fafc); }
+/* Three short fields in a row (box length / breadth / height), also on phones. */
+.form-grid.form-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Warranty claims */
+.warranty-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; }
+.warranty-line__claim { font-weight: 600; }
+.claim-photos { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.claim-photos__item { position: relative; display: block; width: 88px; height: 88px; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--paper-2, #f8fafc); }
+.claim-photos__item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.claim-photos__item button { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(15, 23, 42, .75); color: #fff; cursor: pointer; }
+.claim-photos__add { width: 88px; height: 88px; display: grid; place-items: center; align-content: center; gap: 4px; border: 1px dashed var(--rule-strong); border-radius: 8px; background: transparent; font-size: var(--fs-sm); color: var(--ink); cursor: pointer; }
+.claim-photos__add:disabled { opacity: .6; cursor: progress; }
+.claim-problem { white-space: pre-wrap; margin: 0; }
+.claim-thumb { border-radius: 8px; border: 1px solid var(--rule); object-fit: cover; flex: none; }
+/* Seller security deposit */
+.deposit-bar { height: 8px; border-radius: 99px; background: var(--paper-2, #eef2f7); overflow: hidden; }
+.deposit-bar span { display: block; height: 100%; background: var(--ok, #15803d); border-radius: 99px; }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { LuCircleCheck, LuDownload, LuExternalLink, LuX } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { date, dateTime, paiseToInput, parseRupees, percentOff, relative, rupees, warranty } from "../../lib/format";
+import { useChanged } from "../../lib/changed";
 import { invalidate, useQuery } from "../../lib/query";
 import { Link } from "../../lib/router";
 import type { Fulfilment, Order, Paged, Variant } from "../../lib/types";
@@ -299,25 +300,35 @@ export function AdminOrderPage({ id }: { id: number }) {
 interface Settings {
   commission_bps: number; shipping_fee_paise: number; free_shipping_threshold_paise: number; return_window_days: number;
   mechanic_t1_discount_bps: number; mechanic_t1_commission_bps: number; mechanic_t2_discount_bps: number; mechanic_t2_commission_bps: number;
+  deposit_target_paise: number; deposit_rate_bps: number;
 }
 
 export function SettingsPage() {
   const q = useQuery<Settings>("/api/admin/settings");
   const toast = useToast();
-  const [form, setForm] = useState({ commission: "", fee: "", threshold: "", days: "", t1d: "", t1c: "", t2d: "", t2c: "" });
+  const [form, setForm] = useState({ commission: "", fee: "", threshold: "", days: "", t1d: "", t1c: "", t2d: "", t2c: "", depTarget: "", depRate: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (q.data) setForm({ commission: String(q.data.commission_bps / 100), fee: paiseToInput(q.data.shipping_fee_paise), threshold: paiseToInput(q.data.free_shipping_threshold_paise), days: String(q.data.return_window_days), t1d: String(q.data.mechanic_t1_discount_bps / 100), t1c: String(q.data.mechanic_t1_commission_bps / 100), t2d: String(q.data.mechanic_t2_discount_bps / 100), t2c: String(q.data.mechanic_t2_commission_bps / 100) }); }, [q.data]);
+  const { changed, reset } = useChanged(form);
+  useEffect(() => {
+    if (!q.data) return;
+    const next = { commission: String(q.data.commission_bps / 100), fee: paiseToInput(q.data.shipping_fee_paise), threshold: paiseToInput(q.data.free_shipping_threshold_paise), days: String(q.data.return_window_days), t1d: String(q.data.mechanic_t1_discount_bps / 100), t1c: String(q.data.mechanic_t1_commission_bps / 100), t2d: String(q.data.mechanic_t2_discount_bps / 100), t2c: String(q.data.mechanic_t2_commission_bps / 100), depTarget: paiseToInput(q.data.deposit_target_paise), depRate: String(q.data.deposit_rate_bps / 100) };
+    setForm(next);
+    reset(next);
+  }, [q.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     const fee = parseRupees(form.fee);
     const threshold = parseRupees(form.threshold);
     const commission = Math.round(Number(form.commission) * 100);
     const bps = (v: string) => Math.round(Number(v) * 100);
     const tiers = { mechanic_t1_discount_bps: bps(form.t1d), mechanic_t1_commission_bps: bps(form.t1c), mechanic_t2_discount_bps: bps(form.t2d), mechanic_t2_commission_bps: bps(form.t2c) };
+    const depTarget = parseRupees(form.depTarget);
+    const deposit = { deposit_target_paise: depTarget ?? 0, deposit_rate_bps: bps(form.depRate) };
+    if (depTarget === null || !Number.isFinite(deposit.deposit_rate_bps)) { toast("Enter valid deposit numbers.", "bad"); return; }
     if (fee === null || threshold === null || !Number.isFinite(commission) || Object.values(tiers).some((v) => !Number.isFinite(v))) { toast("Enter valid numbers.", "bad"); return; }
     setBusy(true);
     setErrors({});
-    try { q.mutate(await api.put<Settings>("/api/admin/settings", { commission_bps: commission, shipping_fee_paise: fee, free_shipping_threshold_paise: threshold, return_window_days: Number(form.days), ...tiers })); toast("Settings saved. They apply to new orders."); }
+    try { q.mutate(await api.put<Settings>("/api/admin/settings", { commission_bps: commission, shipping_fee_paise: fee, free_shipping_threshold_paise: threshold, return_window_days: Number(form.days), ...tiers, ...deposit })); toast("Settings saved. They apply to new orders."); }
     catch (err) { if (err instanceof ApiError) setErrors(err.fields); toast(errorMessage(err), "bad"); } finally { setBusy(false); }
   };
   if (q.error) return <ErrorState message={q.error.message} onRetry={q.reload} />;
@@ -339,7 +350,13 @@ export function SettingsPage() {
           <Field label="Tier 1 — commission from seller (%)" error={errors.mechanic_t1_commission_bps}>{(p) => <input className="input" {...p} inputMode="decimal" value={form.t1c} onChange={(e) => setForm({ ...form, t1c: e.target.value })} />}</Field>
           <Field label="Tier 2 — mechanic's discount (%)" error={errors.mechanic_t2_discount_bps} hint="The higher tier: usually a bigger discount.">{(p) => <input className="input" {...p} inputMode="decimal" value={form.t2d} onChange={(e) => setForm({ ...form, t2d: e.target.value })} />}</Field>
           <Field label="Tier 2 — commission from seller (%)" error={errors.mechanic_t2_commission_bps} hint="Usually a smaller commission.">{(p) => <input className="input" {...p} inputMode="decimal" value={form.t2c} onChange={(e) => setForm({ ...form, t2c: e.target.value })} />}</Field>
-          <div className="span-2"><Button type="submit" variant="primary" busy={busy}>Save settings</Button></div>
+          <div className="span-2 settings-tiers">
+            <h2>Seller security deposit</h2>
+            <p className="small muted">Partzit keeps a share of each seller payout until the seller's deposit reaches the amount below. Warranty refunds that Partzit pays to buyers come out of it. If refunds go past the deposit, the seller's next payouts pay it back first.</p>
+          </div>
+          <Field label="Deposit per seller (₹)" error={errors.deposit_target_paise} hint="0 turns the deposit off.">{(p) => <input className="input" {...p} inputMode="decimal" value={form.depTarget} onChange={(e) => setForm({ ...form, depTarget: e.target.value })} />}</Field>
+          <Field label="Kept from each payout (%)" error={errors.deposit_rate_bps} hint="Until the deposit is full. 100 = keep the whole payout.">{(p) => <input className="input" {...p} inputMode="decimal" value={form.depRate} onChange={(e) => setForm({ ...form, depRate: e.target.value })} />}</Field>
+          <div className="span-2"><Button type="submit" variant="primary" busy={busy} disabled={!changed}>Save settings</Button></div>
         </form>
       </Card>}
     </>

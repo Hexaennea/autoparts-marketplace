@@ -255,7 +255,7 @@ export async function listingDecisionNotice(db: Db, productId: number, decision:
   await notify(db, Number(p.seller_user_id), { kind: m[0], title: m[1], body: m[2], link: `/seller/listings/${p.id}` });
 }
 
-export const LOW_STOCK = 3;
+export const LOW_STOCK = 5;
 
 /** Stock just fell to or below the seller's own limit (Shop settings; 0 = they want no notice). */
 function crossedLowStock(after: number, before: number, threshold: unknown): boolean {
@@ -345,4 +345,59 @@ export async function mechanicDecisionNotice(db: Db, mechanicId: number, decisio
   const msg = messages[decision];
   if (!msg) return;
   await notify(db, Number(m.user_id), { kind: msg[0], title: msg[1], body: msg[2], link: "/mechanic" });
+}
+
+/**
+ * A courier update from Shiprocket that people should hear about: out for delivery (buyer), and a
+ * failed delivery or a parcel coming back (seller, who has to sort it out with the courier).
+ */
+export async function courierNotice(db: Db, fulfilmentId: number, stage: string, statusText: string): Promise<void> {
+  const c = await shipmentContext(db, fulfilmentId);
+  if (!c) return;
+  if (stage === "out_for_delivery") {
+    await notify(db, c.buyer_id, {
+      kind: "order_out_for_delivery",
+      title: "Out for delivery today",
+      body: `Your parts from ${c.seller_name} (order ${c.number}) are out for delivery${c.carrier ? ` with ${c.carrier}` : ""}. Keep your phone handy.`,
+      link: `/orders/${c.order_id}`,
+    });
+  } else if (stage === "failed" || stage === "rto") {
+    await notify(db, c.seller_user_id, {
+      kind: "seller_delivery_problem",
+      title: stage === "rto" ? `Parcel returning · ${c.number}` : `Delivery problem · ${c.number}`,
+      body: `Courier update: ${statusText}. ${stage === "rto" ? "The parcel is coming back to you." : "Check the shipment in Shiprocket and contact the buyer if needed."}`,
+      link: `/seller/orders/${c.id}`,
+    });
+  }
+}
+
+const rs = (paise: number) => `₹${(paise / 100).toFixed(2)}`;
+
+/** A cash on delivery return was accepted: tell the buyer when to expect the money and the admins to send it. */
+export async function codRefundDueNotices(db: Db, r: { fulfilmentId: number; orderNumber: string; buyerId: number; amountPaise: number; upi: string | null }): Promise<void> {
+  await notify(db, r.buyerId, {
+    kind: "order_refund_due",
+    title: `Return accepted · refund ${rs(r.amountPaise)}`,
+    body: r.upi ? `Partzit will send ${rs(r.amountPaise)} to ${r.upi} within 3 working days.` : `Partzit will contact you to send ${rs(r.amountPaise)} back.`,
+    link: "/account/orders",
+  });
+  const admins = await db.all("SELECT id FROM users WHERE role = 'admin' AND status = 'active' ORDER BY id");
+  for (const a of admins) {
+    await notify(db, Number(a.id), {
+      kind: "admin_refund_due",
+      title: `Send ${rs(r.amountPaise)} refund · ${r.orderNumber}`,
+      body: r.upi ? `Cash on delivery return. Pay the buyer by UPI to ${r.upi}, then record the reference.` : "Cash on delivery return. The buyer gave no UPI ID: contact them, pay, then record the reference.",
+      link: "/admin/refunds",
+    });
+  }
+}
+
+/** The admin sent a cash on delivery refund. */
+export async function codRefundPaidNotice(db: Db, buyerId: number, orderNumber: string, amountPaise: number, reference: string): Promise<void> {
+  await notify(db, buyerId, {
+    kind: "order_refund_sent",
+    title: `Refund sent · ${rs(amountPaise)}`,
+    body: `${rs(amountPaise)} for order ${orderNumber} was sent to you. Reference ${reference}.`,
+    link: "/account/orders",
+  });
 }

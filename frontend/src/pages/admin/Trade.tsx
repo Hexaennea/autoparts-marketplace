@@ -147,10 +147,11 @@ export function MechanicsAdminPage() {
 /* ------------------------------------------------ payouts ------------------------------------------------ */
 
 interface PayLine { id: number; order_number: string; invoice_number: string | null; delivered_at: string; gross_paise: number; commission_paise: number; tcs_paise: number; net_paise: number; mechanic_tier: 1 | 2 | null; hold_note: string | null }
-interface PaySeller { id: number; display_name: string; bank_account_last4: string; bank_ifsc: string; eligible_paise: number; eligible_count: number; holding_paise: number; on_hold_paise: number; on_hold_count: number; lines: PayLine[]; held_lines: PayLine[] }
+interface PaySeller { id: number; display_name: string; bank_account_last4: string; bank_ifsc: string; eligible_paise: number; eligible_count: number; holding_paise: number; on_hold_paise: number; on_hold_count: number; lines: PayLine[]; held_lines: PayLine[]; deposit_balance_paise?: number }
 interface AdminPayouts {
   sellers: PaySeller[];
   history: { id: number; reference: string; batch_reference: string | null; seller: string; gross_paise: number; commission_paise: number; tcs_paise: number; net_paise: number; fulfilment_count: number; created_at: string; created_by_name?: string | null }[];
+  deposit_rules?: { target_paise: number; rate_bps: number };
   totals?: { due_paise: number; due_count: number; on_hold_paise: number; on_hold_count: number; holding_paise: number; paid_this_month_paise: number; paid_this_month_count: number };
 }
 
@@ -185,7 +186,18 @@ export function PayoutsAdminPage() {
   }, [d]);
 
   const chosen = (s: PaySeller) => s.lines.filter((l) => !left.has(l.id));
-  const net = (lines: PayLine[]) => lines.reduce((sum, l) => sum + l.net_paise, 0);
+  const earned = (lines: PayLine[]) => lines.reduce((sum, l) => sum + l.net_paise, 0);
+  // Security deposit kept from this payout: what the seller owes first, then the deposit share up to the
+  // target (same rule as the server, services/deposit.ts depositCut).
+  const kept = (s: PaySeller, lines: PayLine[]) => {
+    const pay = Math.max(0, earned(lines));
+    const balance = s.deposit_balance_paise ?? 0;
+    const rules = d?.deposit_rules ?? { target_paise: 0, rate_bps: 0 };
+    const recover = Math.min(pay, Math.max(0, -balance));
+    const room = Math.max(0, rules.target_paise - (balance + recover));
+    return recover + Math.min(room, Math.round(((pay - recover) * rules.rate_bps) / 10_000));
+  };
+  const net = (lines: PayLine[], s?: PaySeller) => earned(lines) - (s ? kept(s, lines) : 0);
   const sellers = d?.sellers.filter((s) => matchesSearch(find, s.display_name, s.bank_ifsc, s.bank_account_last4, ...s.lines.map((l) => `${l.order_number} ${l.invoice_number ?? ""}`)));
   const history = d?.history.filter((p) => matchesSearch(find, p.reference, p.seller, p.batch_reference ?? ""));
   const payable = useMemo(() => (d?.sellers ?? []).filter((s) => s.lines.length > 0), [d]);
@@ -270,7 +282,7 @@ export function PayoutsAdminPage() {
                           </button>
                         </td>
                         <td className="right">{mine.length}{mine.length !== s.lines.length && <span className="cell-sub">of {s.lines.length}</span>}</td>
-                        <td className="right strong">{rupees(net(mine))}</td>
+                        <td className="right strong">{rupees(net(mine, s))}{kept(s, mine) > 0 && <span className="cell-sub">{rupees(kept(s, mine))} kept for deposit</span>}</td>
                         <td className="right">{s.on_hold_count > 0 ? <>{rupees(s.on_hold_paise)}<span className="cell-sub">{s.on_hold_count} {s.on_hold_count === 1 ? "invoice" : "invoices"}</span></> : <span className="muted">—</span>}</td>
                         <td className="right muted">{rupees(s.holding_paise)}</td>
                         <td className="right">{!bulk && mine.length > 0 && <Button size="sm" variant="primary" icon={LuWallet} onClick={() => setConfirm({ sellers: [s] })}>Settle</Button>}</td>
@@ -315,7 +327,7 @@ export function PayoutsAdminPage() {
               </table></div>
               {bulk && (
                 <div className="payout-bar">
-                  <span>{picked.length === 0 ? "No seller selected." : <><strong>{picked.length}</strong> {picked.length === 1 ? "seller" : "sellers"} · <strong>{picked.reduce((n, s) => n + chosen(s).length, 0)}</strong> invoices · <strong>{rupees(picked.reduce((n, s) => n + net(chosen(s)), 0))}</strong></>}</span>
+                  <span>{picked.length === 0 ? "No seller selected." : <><strong>{picked.length}</strong> {picked.length === 1 ? "seller" : "sellers"} · <strong>{picked.reduce((n, s) => n + chosen(s).length, 0)}</strong> invoices · <strong>{rupees(picked.reduce((n, s) => n + net(chosen(s), s), 0))}</strong></>}</span>
                   <Button variant="primary" icon={LuWallet} disabled={picked.length === 0} onClick={() => setConfirm({ sellers: picked })}>Pay selected</Button>
                 </div>
               )}
@@ -345,9 +357,9 @@ export function PayoutsAdminPage() {
         {confirm && (
           <div className="stack">
             <table className="table table--inner">
-              <thead><tr><th>Seller</th><th className="right">Invoices paid</th><th className="right">Left unpaid</th><th className="right">Net</th></tr></thead>
-              <tbody>{confirm.sellers.map((s) => <tr key={s.id}><td>{s.display_name}<span className="cell-sub pn">••••{s.bank_account_last4} · {s.bank_ifsc}</span></td><td className="right">{chosen(s).length}</td><td className="right">{s.lines.length - chosen(s).length + s.held_lines.length}</td><td className="right strong">{rupees(net(chosen(s)))}</td></tr>)}</tbody>
-              <tfoot><tr><td className="strong">Total</td><td className="right strong">{confirm.sellers.reduce((n, s) => n + chosen(s).length, 0)}</td><td /><td className="right strong">{rupees(confirm.sellers.reduce((n, s) => n + net(chosen(s)), 0))}</td></tr></tfoot>
+              <thead><tr><th>Seller</th><th className="right">Invoices paid</th><th className="right">Left unpaid</th><th className="right">Earned</th><th className="right">Kept for deposit</th><th className="right">Send to bank</th></tr></thead>
+              <tbody>{confirm.sellers.map((s) => <tr key={s.id}><td>{s.display_name}<span className="cell-sub pn">••••{s.bank_account_last4} · {s.bank_ifsc}</span></td><td className="right">{chosen(s).length}</td><td className="right">{s.lines.length - chosen(s).length + s.held_lines.length}</td><td className="right">{rupees(earned(chosen(s)))}</td><td className="right">{kept(s, chosen(s)) ? `− ${rupees(kept(s, chosen(s)))}` : "—"}</td><td className="right strong">{rupees(net(chosen(s), s))}</td></tr>)}</tbody>
+              <tfoot><tr><td className="strong">Total</td><td className="right strong">{confirm.sellers.reduce((n, s) => n + chosen(s).length, 0)}</td><td /><td className="right">{rupees(confirm.sellers.reduce((n, s) => n + earned(chosen(s)), 0))}</td><td className="right">{rupees(confirm.sellers.reduce((n, s) => n + kept(s, chosen(s)), 0))}</td><td className="right strong">{rupees(confirm.sellers.reduce((n, s) => n + net(chosen(s), s), 0))}</td></tr></tfoot>
             </table>
             <Alert kind="info">This records the settlement. Send the money from your bank using the payout reference; invoices left unpaid stay due and can be paid later.</Alert>
           </div>

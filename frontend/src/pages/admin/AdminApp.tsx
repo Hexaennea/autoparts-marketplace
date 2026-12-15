@@ -1,4 +1,6 @@
-import { LuArrowRight, LuBell, LuCar, LuChartColumn, LuClipboardCheck, LuHistory, LuPackage, LuPalette, LuSettings, LuShieldCheck, LuStore, LuUsers, LuWallet, LuWrench } from "react-icons/lu";
+import { LuArrowRight, LuBell, LuCar, LuChartColumn, LuClipboardCheck, LuHistory, LuPackage, LuPalette, LuSettings, LuShieldAlert, LuShieldCheck, LuStore, LuUsers, LuUndo2, LuWallet, LuWrench } from "react-icons/lu";
+import { type RefundList, RefundsPage } from "./Refunds";
+import { PortalClaimPage, PortalClaimsPage } from "../Warranty";
 import { PortalLayout } from "../../layouts/PortalLayout";
 import { rupees, rupeesShort } from "../../lib/format";
 import { useQuery } from "../../lib/query";
@@ -122,6 +124,8 @@ function AdminPortal({ superAdmin }: { superAdmin: boolean }) {
   const q = useQuery<Dash>("/api/admin/dashboard");
   const k = q.data?.kpis;
   const unread = useUnreadCount();
+  const claims = useQuery<{ counts: { escalated: number } }>("/api/admin/warranty", { status: "escalated", per_page: 1 }).data?.counts.escalated;
+  const refunds = useQuery<RefundList>("/api/admin/refunds", { status: "due" }).data?.counts.due;
   return (
     <PortalLayout
       area="Admin"
@@ -131,8 +135,10 @@ function AdminPortal({ superAdmin }: { superAdmin: boolean }) {
         { to: "/admin/mechanics", label: "Mechanics", icon: LuWrench, badge: k?.pending_mechanics },
         { to: "/admin/listings", label: "Listing review", icon: LuClipboardCheck, badge: k?.pending_listings },
         { to: "/admin/orders", label: "Orders", icon: LuPackage, badge: k?.open_returns },
+        { to: "/admin/warranty", label: "Warranty claims", icon: LuShieldAlert, badge: claims || undefined },
         { to: "/admin/notifications", label: "Notifications", icon: LuBell, badge: unread || undefined },
         { to: "/admin/payouts", label: "Payouts", icon: LuWallet },
+        { to: "/admin/refunds", label: "Refunds", icon: LuUndo2, badge: refunds || undefined },
         { to: "/admin/catalog", label: "Vehicles & catalogue", icon: LuCar },
         { to: "/admin/users", label: "Users", icon: LuUsers },
         ...(superAdmin ? [{ to: "/admin/admins", label: "Admins", icon: LuShieldCheck }] : []),
@@ -153,6 +159,9 @@ function AdminPortal({ superAdmin }: { superAdmin: boolean }) {
           { path: "/admin/orders/:id", render: (p) => <AdminOrderPage id={Number(p.id)} /> },
           { path: "/admin/notifications", render: () => <NotificationsPage /> },
           { path: "/admin/payouts", render: () => <PayoutsAdminPage /> },
+          { path: "/admin/refunds", render: () => <RefundsPage /> },
+          { path: "/admin/warranty", render: () => <PortalClaimsPage side="admin" /> },
+          { path: "/admin/warranty/:id", render: (p) => <PortalClaimPage side="admin" id={Number(p.id)} /> },
           { path: "/admin/mechanics", render: () => <MechanicsAdminPage /> },
           { path: "/admin/catalog", render: () => <CatalogPage /> },
           { path: "/admin/users", render: () => <UsersPage /> },

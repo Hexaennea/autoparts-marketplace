@@ -2,6 +2,7 @@
 //
 // * Janitor (every 5 minutes): expires unpaid online orders, purges dead sessions and old
 //   notifications, and sends any push notifications still due.
+//   Also asks Shiprocket about open shipments it hasn't heard about for 3 hours (missed webhooks).
 // * Push worker (every 15 seconds, and right after a request queues a push): sends due pushes.
 //
 // On Cloud Run an idle instance gets no CPU, so timers stop; a scheduler (Google Cloud Scheduler)
@@ -12,6 +13,10 @@ import { purgeExpired } from "./security/sessions.js";
 import { expireUnpaidOrders } from "./services/commerce.js";
 import { setOutboxKicker } from "./services/notify.js";
 import { processPushOutbox, purgeNotifications } from "./services/push.js";
+import { pollCourierTracking } from "./services/shipping.js";
+import { remindOverdueClaims } from "./services/warranty.js";
+import { remindOwedDeposits } from "./services/deposit.js";
+import { shippingGateway } from "./services/shiprocket.js";
 
 /** One janitor pass. Also run on demand by serverless deployments, which have no timers. */
 export async function sweep(database: Database): Promise<void> {
@@ -20,6 +25,16 @@ export async function sweep(database: Database): Promise<void> {
   if (expired) console.log(`expired ${expired} unpaid orders`);
   await purgeExpired(database.reader());
   await purgeNotifications(database.reader());
+  // Warranty claims nobody answered for 3 days: remind the seller, tell the admins.
+  await database.writer((db) => remindOverdueClaims(db)).catch((err: unknown) => console.error("warranty reminders failed", err));
+  // Sellers whose deposit has been below zero for a week: weekly reminder.
+  await database.writer((db) => remindOwedDeposits(db)).catch((err: unknown) => console.error("deposit reminders failed", err));
+  // Live Shiprocket only (shippingGateway(true) is null without the API user).
+  const tracked = await pollCourierTracking(database, shippingGateway(true)).catch((err: unknown) => {
+    console.error("courier tracking check failed", err);
+    return 0;
+  });
+  if (tracked) console.log(`courier tracking: ${tracked} shipments updated`);
   await processPushOutbox(database);
 }
 

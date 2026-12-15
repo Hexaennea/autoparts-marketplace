@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { FcGoogle } from "react-icons/fc";
 import { LuEye, LuEyeOff } from "react-icons/lu";
@@ -132,7 +132,10 @@ export function LoginPage() {
       {error && <Alert kind="bad">{error}</Alert>}
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <Field label="Email">{(p) => <input className="input" {...p} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} />}</Field>
-        <Field label="Password">{(p) => <PasswordInput {...p} value={password} onChange={setPassword} autoComplete="current-password" />}</Field>
+        <div className="auth__pw">
+          <Field label="Password">{(p) => <PasswordInput {...p} value={password} onChange={setPassword} autoComplete="current-password" />}</Field>
+          <Link to="/forgot-password" className="small auth__forgot">Forgot password?</Link>
+        </div>
         <Button type="submit" variant="primary" size="lg" block busy={busy}>Sign in</Button>
       </form>
       <GoogleSignIn onDone={finish} onError={setError} />
@@ -171,7 +174,7 @@ export function RegisterPage() {
   };
 
   return (
-    <AuthShell title="Create your account" aside={<><h2>Why an account?</h2><p>Save your cars to the garage, keep your delivery addresses, pay on delivery and return wrong-fit parts{returnDays > 0 ? ` within ${returnDays} days` : ""}.</p></>}>
+    <AuthShell title="Create your account" aside={<><h2>Why an account?</h2><p>Save your cars to the garage, keep your delivery addresses, pay on delivery and return wrong-fit parts{returnDays > 0 ? ` within ${returnDays} ${returnDays === 1 ? "day" : "days"}` : ""}.</p></>}>
       {error && <Alert kind="bad">{error}</Alert>}
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
         <Field label="Full name" error={errors.full_name}>{(p) => <input className="input" {...p} autoComplete="name" value={form.full_name} maxLength={80} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />}</Field>
@@ -183,6 +186,107 @@ export function RegisterPage() {
       </form>
       <GoogleSignIn onDone={(session) => { setSession(session); navigate(next, { replace: true }); }} onError={setError} />
       <p className="small">Already have an account? <Link to="/login">Sign in</Link></p>
+    </AuthShell>
+  );
+}
+
+/** Step 1 of a password reset: ask for the email and send the link. */
+export function ForgotPasswordPage() {
+  const [email, setEmail] = useState("");
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post("/api/auth/forgot", { email });
+      setSentTo(email.trim());
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <AuthShell title="Reset your password" aside={<><h2>Locked out?</h2><p>We will email you a link to choose a new password. The link works once, for 30 minutes. Signing in with Google? You can still use "Continue with Google" without a password.</p></>}>
+      {sentTo ? (
+        <>
+          <Alert kind="ok">If an account uses <strong>{sentTo}</strong>, a reset link is on its way. Check your inbox and spam folder.</Alert>
+          <p className="small">No email after a few minutes? Check the address and <button type="button" className="link-btn" onClick={() => setSentTo(null)}>send it again</button>.</p>
+        </>
+      ) : (
+        <>
+          <p className="muted">Enter the email you use to sign in.</p>
+          {error && <Alert kind="bad">{error}</Alert>}
+          <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+            <Field label="Email">{(p) => <input className="input" {...p} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} />}</Field>
+            <Button type="submit" variant="primary" size="lg" block busy={busy}>Send reset link</Button>
+          </form>
+        </>
+      )}
+      <p className="small">Remembered it? <Link to="/login">Sign in</Link></p>
+    </AuthShell>
+  );
+}
+
+/** Step 2: the page the emailed link opens. Takes the token from the address, then hides it. */
+export function ResetPasswordPage() {
+  const { setSession } = useAuth();
+  const { navigate } = useRouter();
+  const [params] = useSearchParams();
+  const [token] = useState(() => params.get("token") ?? "");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Keep the one-time token out of the address bar, history and any later page's referrer.
+  useEffect(() => {
+    if (window.location.search.includes("token=")) window.history.replaceState(null, "", "/reset-password");
+  }, []);
+
+  const submit = async () => {
+    setErrors({});
+    setError(null);
+    if (password !== confirm) { setErrors({ confirm: "The two passwords don't match." }); return; }
+    setBusy(true);
+    try {
+      const session = await api.post<Session>("/api/auth/reset", { token, new_password: password });
+      invalidate("/api/");
+      setSession(session);
+      const u = session.user;
+      navigate(u?.role === "admin" ? "/admin" : u?.role === "seller" ? "/seller" : u?.mechanic ? "/mechanic" : "/", { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError && Object.keys(err.fields).length) setErrors(err.fields);
+      else setError(errorMessage(err));
+    } finally { setBusy(false); }
+  };
+
+  if (!token) {
+    return (
+      <AuthShell title="Reset link missing" aside={null}>
+        <Alert kind="bad">This page needs the link from the reset email. Open the link from the email again, or ask for a new one.</Alert>
+        <Button to="/forgot-password" variant="primary" block>Ask for a new link</Button>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell title="Choose a new password" aside={<><h2>After you save</h2><p>You will be signed in here, and signed out on every other phone and computer that used the old password.</p></>}>
+      {error && (
+        <Alert kind="bad">{error} <Link to="/forgot-password">Ask for a new link</Link></Alert>
+      )}
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
+        <Field label="New password" error={errors.new_password} hint="10+ characters with a mix of letters, numbers and symbols.">
+          {(p) => <PasswordInput {...p} value={password} onChange={setPassword} autoComplete="new-password" />}
+        </Field>
+        <Field label="Type it again" error={errors.confirm}>
+          {(p) => <PasswordInput {...p} value={confirm} onChange={setConfirm} autoComplete="new-password" />}
+        </Field>
+        <Button type="submit" variant="primary" size="lg" block busy={busy}>Save new password</Button>
+      </form>
     </AuthShell>
   );
 }

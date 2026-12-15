@@ -3,6 +3,7 @@ import type { DragEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from
 import { LuArchive, LuArrowLeft, LuArrowRight, LuCheck, LuCircle, LuExternalLink, LuGripVertical, LuImagePlus, LuPlus, LuRotateCcw, LuSend, LuTrash2, LuX } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { paiseToInput, parseRupees, percentOff, rupees, warranty } from "../../lib/format";
+import { useChanged } from "../../lib/changed";
 import { invalidate, useQuery } from "../../lib/query";
 import { Link, useRouter } from "../../lib/router";
 import type { Brand, Category, Make, Model, Variant } from "../../lib/types";
@@ -16,7 +17,7 @@ const MAX_PHOTOS = 5;
 interface Listing {
   id: number; sku: string; title: string; description: string; category_id: number; brand_id: number; part_number: string;
   condition: "new" | "oem_genuine"; price_paise: number; mrp_paise: number; stock: number; gst_rate_bps: number; hsn_code: string;
-  warranty_months: number; weight_grams: number; status: string; moderation_note: string | null; is_universal: boolean;
+  warranty_months: number; weight_grams: number; length_cm?: number; breadth_cm?: number; height_cm?: number; status: string; moderation_note: string | null; is_universal: boolean;
   oem_numbers: string[]; specs: { label: string; value: string }[]; fitment: Variant[];
   images: { id: number; url: string; thumb: string }[]; brand: string; category: string;
 }
@@ -24,13 +25,13 @@ interface Listing {
 interface FormState {
   title: string; sku: string; category_id: string; brand_id: string; part_number: string; oem_numbers: string[];
   condition: "new" | "oem_genuine"; price: string; mrp: string; stock: string; gst_rate_bps: string; hsn_code: string;
-  warranty_months: string; weight_grams: string; description: string; specs: { label: string; value: string }[];
+  warranty_months: string; weight_grams: string; length_cm: string; breadth_cm: string; height_cm: string; description: string; specs: { label: string; value: string }[];
   is_universal: boolean; images: { id: number; url: string; thumb: string }[];
 }
 
 const EMPTY: FormState = {
   title: "", sku: "", category_id: "", brand_id: "", part_number: "", oem_numbers: [], condition: "new", price: "", mrp: "",
-  stock: "10", gst_rate_bps: "1800", hsn_code: "8708", warranty_months: "6", weight_grams: "500", description: "", specs: [],
+  stock: "10", gst_rate_bps: "1800", hsn_code: "8708", warranty_months: "6", weight_grams: "500", length_cm: "20", breadth_cm: "15", height_cm: "10", description: "", specs: [],
   is_universal: false, images: [],
 };
 
@@ -298,16 +299,20 @@ export function ListingEditor({ id }: { id?: number }) {
   const approved = user?.seller?.status === "approved";
   const l = listing.data;
 
+  // Photos and the vehicle list count as changes too (photos by id; fitment as sorted variant ids).
+  const { changed, reset } = useChanged({ form, fit: Array.from(fitment.keys()).sort((a, b) => a - b) });
   useEffect(() => {
     if (!l) return;
-    setForm({
+    const next: FormState = {
       title: l.title, sku: l.sku, category_id: String(l.category_id), brand_id: String(l.brand_id), part_number: l.part_number,
       oem_numbers: l.oem_numbers, condition: l.condition, price: paiseToInput(l.price_paise), mrp: paiseToInput(l.mrp_paise),
       stock: String(l.stock), gst_rate_bps: String(l.gst_rate_bps), hsn_code: l.hsn_code, warranty_months: String(l.warranty_months),
-      weight_grams: String(l.weight_grams), description: l.description, specs: l.specs, is_universal: l.is_universal, images: l.images,
-    });
+      weight_grams: String(l.weight_grams), length_cm: String(l.length_cm ?? 20), breadth_cm: String(l.breadth_cm ?? 15), height_cm: String(l.height_cm ?? 10), description: l.description, specs: l.specs, is_universal: l.is_universal, images: l.images,
+    };
+    setForm(next);
     setFitment(new Map(l.fitment.map((v) => [v.id, v])));
-  }, [l]);
+    reset({ form: next, fit: l.fitment.map((v) => v.id).sort((a, b) => a - b) });
+  }, [l]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
   const brand = brands.data?.find((b) => String(b.id) === form.brand_id);
@@ -334,6 +339,7 @@ export function ListingEditor({ id }: { id?: number }) {
       part_number: form.part_number, oem_numbers: form.oem_numbers, condition: brand?.is_oem ? form.condition : "new",
       price_paise: price, mrp_paise: mrp, stock: Number(form.stock) || 0, gst_rate_bps: Number(form.gst_rate_bps),
       hsn_code: form.hsn_code.trim(), warranty_months: Number(form.warranty_months) || 0, weight_grams: Number(form.weight_grams) || 1,
+      length_cm: Number(form.length_cm) || 1, breadth_cm: Number(form.breadth_cm) || 1, height_cm: Number(form.height_cm) || 1,
       description: form.description, specs: form.specs.filter((s) => s.label.trim() && s.value.trim()),
       is_universal: form.is_universal, variant_ids: form.is_universal ? [] : Array.from(fitment.keys()),
       image_ids: form.images.map((i) => i.id), submit,
@@ -376,6 +382,8 @@ export function ListingEditor({ id }: { id?: number }) {
   );
 
   const status = l?.status ?? "draft";
+  // Saving is offered only when something changed (a new listing: once it has a title).
+  const canSave = l ? changed : form.title.trim().length > 0;
   const live = status === "active";
   const cat = categories.data?.flatMap((c) => c.children).find((c) => String(c.id) === form.category_id);
 
@@ -448,6 +456,11 @@ export function ListingEditor({ id }: { id?: number }) {
               <Field label="Warranty (months)" error={errors.warranty_months}>{(p) => <input className="input" {...p} inputMode="numeric" value={form.warranty_months} onChange={(e) => set("warranty_months", e.target.value.replace(/\D/g, ""))} />}</Field>
               <Field label="Packed weight (grams)" error={errors.weight_grams}>{(p) => <input className="input" {...p} inputMode="numeric" value={form.weight_grams} onChange={(e) => set("weight_grams", e.target.value.replace(/\D/g, ""))} />}</Field>
             </div>
+            <div className="form-grid form-grid--3 mt-4">
+              {(["length_cm", "breadth_cm", "height_cm"] as const).map((k) => (
+                <Field key={k} label={`Box ${k.split("_")[0]} (cm)`} error={errors[k]} hint={k === "length_cm" ? "Packed box size, for courier charges" : undefined}>{(p) => <input className="input" {...p} inputMode="numeric" maxLength={3} value={form[k]} onChange={(e) => set(k, e.target.value.replace(/\D/g, ""))} />}</Field>
+              ))}
+            </div>
           </Card>
 
           <Card title="Details" pad>
@@ -502,11 +515,11 @@ export function ListingEditor({ id }: { id?: number }) {
         {status !== "archived" && (
           <div className="editor__bar span-all">
             {live ? (
-              <Button type="submit" variant="primary" busy={busy === "submit" || busy === "save"} icon={LuCheck}>Save changes</Button>
+              <Button type="submit" variant="primary" busy={busy === "submit" || busy === "save"} icon={LuCheck} disabled={!canSave}>Save changes</Button>
             ) : (
               <>
-                <Button busy={busy === "save"} onClick={() => void save(false)}>Save draft</Button>
-                <Button type="submit" variant="primary" icon={LuSend} busy={busy === "submit"} disabled={!approved} title={approved ? undefined : "Available after your seller account is approved"}>
+                <Button busy={busy === "save"} disabled={!canSave} onClick={() => void save(false)}>Save draft</Button>
+                <Button type="submit" variant="primary" icon={LuSend} busy={busy === "submit"} disabled={!approved || (status === "pending" && !changed)} title={approved ? undefined : "Available after your seller account is approved"}>
                   {status === "pending" ? "Update and keep in review" : "Submit for review"}
                 </Button>
               </>

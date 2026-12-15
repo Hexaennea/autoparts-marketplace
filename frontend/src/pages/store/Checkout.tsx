@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LuBanknote, LuCircleCheck, LuCreditCard, LuFlaskConical, LuLock, LuMapPin, LuPlus } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { openRazorpay } from "../../lib/razorpay";
@@ -34,12 +34,16 @@ export function CheckoutPage() {
   const [error, setError] = useState<string | null>(null);
   // One idempotency key per checkout visit: a double-click or retry can't create two orders.
   const key = useMemo(newKey, []);
+  const placed = useRef(false);
 
   useEffect(() => {
     if (addressId === null && addresses.data?.length) setAddressId((addresses.data.find((a) => a.is_default) ?? addresses.data[0]!).id);
   }, [addresses.data, addressId]);
 
-  if (quote && quote.groups.length === 0) return <Redirect to="/cart" />;
+  // An empty cart sends the shopper back to it, except right after placing an order: the cart
+  // empties then too, and that redirect must not beat the move to the payment / order page
+  // (page changes are animated, so they no longer happen instantly).
+  if (quote && quote.groups.length === 0 && !placed.current) return <Redirect to="/cart" />;
 
   const place = async () => {
     if (!addressId) { setError("Choose a delivery address."); return; }
@@ -50,6 +54,7 @@ export function CheckoutPage() {
         address_id: addressId, payment_method: method, idempotency_key: key,
         vehicle_label: vehicle ? `${vehicle.variant.make} ${vehicle.variant.model} ${vehicle.variant.name} (${vehicle.year})` : undefined,
       });
+      placed.current = true;
       invalidate("/api/orders");
       await reload();
       if (order.payment) navigate(`/orders/${order.id}/pay`, { replace: true });

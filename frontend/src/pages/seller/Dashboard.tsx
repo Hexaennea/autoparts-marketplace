@@ -146,7 +146,7 @@ export function SellerDashboard() {
                 <li><Link to="/seller/listings?status=active"><span className="grow">Live</span><StatusBadge status="active" label={String(d.kpis.active_listings)} /></Link></li>
                 <li><Link to="/seller/listings?status=rejected"><span className="grow">Need changes after review</span><StatusBadge status={d.kpis.rejected_listings ? "rejected" : "active"} label={String(d.kpis.rejected_listings)} /></Link></li>
                 <li><Link to="/seller/listings?status=pending"><span className="grow">Waiting for review</span><StatusBadge status="pending" label={String(d.kpis.pending_listings)} /></Link></li>
-                <li><Link to="/seller/listings?status=low_stock"><span className="grow">Live with {d.kpis.low_stock_threshold ?? 3} or fewer in stock</span><StatusBadge status={d.kpis.low_stock ? "pending" : "active"} label={String(d.kpis.low_stock)} /></Link></li>
+                <li><Link to="/seller/listings?status=low_stock"><span className="grow">Live with {d.kpis.low_stock_threshold ?? 5} or fewer in stock</span><StatusBadge status={d.kpis.low_stock ? "pending" : "active"} label={String(d.kpis.low_stock)} /></Link></li>
               </ul>
             )}
           </Card>

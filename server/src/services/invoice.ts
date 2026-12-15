@@ -251,11 +251,14 @@ function brandMark(doc: PDFKit.PDFDocument, appName: string, right: number, top:
     .text(word, right - wordW, markY + 5.5, { lineBreak: false, characterSpacing: tracking });
 }
 
-export function invoicePdf(inv: InvoiceData): Promise<Buffer> {
+/** `sellerDetails: false` = buyer copy: the seller appears by shop name only. */
+export function invoicePdf(inv: InvoiceData, { sellerDetails = true } = {}): Promise<Buffer> {
+  // Buyer copy: the shop name buyers see on the site; otherwise the registered business name.
+  const sellerName = sellerDetails ? inv.seller.business_name ?? "" : inv.seller.display_name || inv.seller.business_name || "";
   const doc = new PDFDocument({
     size: "A4",
     margin: 40,
-    info: { Title: `Tax invoice ${inv.number}`, Author: inv.seller.business_name ?? "", Creator: inv.appName },
+    info: { Title: `Tax invoice ${inv.number}`, Author: sellerName, Creator: inv.appName },
   });
   doc.registerFont("regular", path.join(FONTS, "Inter-Regular.woff"));
   doc.registerFont("bold", path.join(FONTS, "Inter-SemiBold.woff"));
@@ -281,7 +284,7 @@ export function invoicePdf(inv: InvoiceData): Promise<Buffer> {
   doc.moveTo(left, y).lineTo(right, y).strokeColor(RULE).lineWidth(0.5).stroke();
   y += 10;
   const colW = width / 2 - 10;
-  const sellerLines = [
+  const sellerLines = !sellerDetails ? [] : [
     s.address_line,
     `${s.city} - ${s.pincode}`,
     `State: ${stateLabel(s.state ?? "")}`,
@@ -289,8 +292,9 @@ export function invoicePdf(inv: InvoiceData): Promise<Buffer> {
     s.phone ? `Phone: ${s.phone}` : "",
   ].filter(Boolean);
   doc.font("regular").fontSize(7.5).fillColor(MUTED).text("SOLD BY", left, y);
-  doc.font("bold").fontSize(10).fillColor(INK).text(s.business_name ?? "", left, y + 11, { width: colW });
-  doc.font("regular").fontSize(8.5).text(sellerLines.join("\n"), left, doc.y + 2, { width: colW, lineGap: 1.5 });
+  doc.font("bold").fontSize(10).fillColor(INK).text(sellerName, left, y + 11, { width: colW });
+  if (sellerLines.length) doc.font("regular").fontSize(8.5).text(sellerLines.join("\n"), left, doc.y + 2, { width: colW, lineGap: 1.5 });
+  else doc.font("regular").fontSize(8.5).fillColor(MUTED).text(`Seller on ${inv.appName}`, left, doc.y + 2, { width: colW });
   const sellerBottom = doc.y;
 
   const detailX = left + width / 2 + 10;
@@ -432,7 +436,7 @@ export function invoicePdf(inv: InvoiceData): Promise<Buffer> {
 
   // Signature and footer
   y = Math.max(doc.y + 24, doc.page.height - 150);
-  doc.font("regular").fontSize(8.5).fillColor(INK).text(`For ${s.business_name ?? ""}`, right - 220, y, { width: 220, align: "right" });
+  doc.font("regular").fontSize(8.5).fillColor(INK).text(`For ${sellerName}`, right - 220, y, { width: 220, align: "right" });
   doc.fillColor(MUTED).text("Authorised signatory", right - 220, y + 34, { width: 220, align: "right" });
   const footY = doc.page.height - 70;
   doc.moveTo(left, footY).lineTo(right, footY).strokeColor(RULE).lineWidth(0.5).stroke();

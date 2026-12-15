@@ -1,6 +1,7 @@
 // Small motion helpers. Styles live in styles/motion.css; nothing here re-renders React while
 // something is moving — positions are written straight to the element.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { lastViewTransitionAt } from "../lib/router";
 
 export const prefersReducedMotion = (): boolean =>
   typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -14,7 +15,25 @@ export function useReveal<T extends HTMLElement>(): RefObject<T | null> {
   const ref = useRef<T | null>(null);
   useEffect(() => {
     const root = ref.current;
-    if (!root) return;
+    return root ? observeReveal(root) : undefined;
+  }, []);
+  return ref;
+}
+
+/**
+ * Site-wide scroll reveal for a layout's <main>: anything matching `selector` (cards, product tiles)
+ * is tagged "reveal" the first time it appears and fades up as it scrolls into view. Siblings that
+ * arrive together are staggered a little.
+ */
+export function useAutoReveal(ref: RefObject<HTMLElement | null>, selector: string): void {
+  useEffect(() => {
+    const root = ref.current;
+    return root ? observeReveal(root, selector) : undefined;
+  }, [ref, selector]);
+}
+
+function observeReveal(root: HTMLElement, selector?: string): () => void {
+  {
     const show = (el: Element) => {
       el.classList.add("is-in");
       // Once it has arrived, hand the element back to its normal styles (hover, press).
@@ -23,7 +42,7 @@ export function useReveal<T extends HTMLElement>(): RefObject<T | null> {
     };
     if (typeof IntersectionObserver === "undefined") {
       root.querySelectorAll(".reveal").forEach(show);
-      return;
+      return () => undefined;
     }
     const seen = new WeakSet<Element>();
     const io = new IntersectionObserver(
@@ -36,13 +55,30 @@ export function useReveal<T extends HTMLElement>(): RefObject<T | null> {
       },
       { rootMargin: "0px 0px -8% 0px", threshold: 0.05 },
     );
-    const watch = () => root.querySelectorAll(".reveal:not(.is-in)").forEach((el) => { if (!seen.has(el)) { seen.add(el); io.observe(el); } });
+    const tagged = new WeakSet<Element>();
+    const tag = () => {
+      if (!selector) return;
+      // Number each new batch per parent so a row of cards ripples in rather than landing at once.
+      const batch = new Map<Element | null, number>();
+      root.querySelectorAll(selector).forEach((el) => {
+        if (tagged.has(el)) return;
+        tagged.add(el);
+        const n = batch.get(el.parentElement) ?? 0;
+        batch.set(el.parentElement, n + 1);
+        (el as HTMLElement).style.setProperty("--i", String(Math.min(n, 8)));
+        el.classList.add("reveal");
+      });
+    };
+    const watch = () => {
+      tag();
+      root.querySelectorAll(".reveal:not(.is-in)").forEach((el) => { if (!seen.has(el)) { seen.add(el); io.observe(el); } });
+    };
     watch();
-    const mo = new MutationObserver(watch);
+    let frame = 0;
+    const mo = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; watch(); }); });
     mo.observe(root, { childList: true, subtree: true });
-    return () => { io.disconnect(); mo.disconnect(); };
-  }, []);
-  return ref;
+    return () => { io.disconnect(); mo.disconnect(); cancelAnimationFrame(frame); };
+  }
 }
 
 /** Fades the page area in, with a short rise, when the path changes. Nothing is re-mounted.
@@ -54,6 +90,8 @@ export function usePageFade<T extends HTMLElement>(path: string): RefObject<T | 
     if (first.current) { first.current = false; return; }
     const el = ref.current;
     if (!el || typeof el.animate !== "function") return;
+    // The router already cross-faded this page with a view transition.
+    if (performance.now() - lastViewTransitionAt() < 600) return;
     const reduce = prefersReducedMotion();
     el.animate(
       reduce ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
@@ -206,4 +244,59 @@ export function useDrawerSwipe(ref: RefObject<HTMLDialogElement | null>, enabled
       el.removeEventListener("pointercancel", up);
     };
   }, [ref, enabled]);
+}
+
+const EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
+
+/**
+ * Tab switch: the panel under the tab strip fades out quickly, the new tab is chosen, and the panel
+ * slides up and fades back in. When the new rows arrive a moment later (from the server) they get the
+ * same gentle entrance. Reduced motion: the change happens at once.
+ */
+export function swapTabContent(tablist: HTMLElement | null, change: () => void): void {
+  if (!tablist || prefersReducedMotion() || typeof tablist.animate !== "function" || document.visibilityState !== "visible") { change(); return; }
+  const panels = tabPanels(tablist);
+  if (!panels.length) { change(); return; }
+  const outs = panels.map((p) => p.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(4px)" }], { duration: 110, easing: "ease-in", fill: "forwards" }));
+  const enter = () => panels.forEach((p) => p.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: EASE }));
+  // The switch must never wait on the animation: a timer backs up the "finished" promise.
+  let switched = false;
+  const go = () => {
+    if (switched) return;
+    switched = true;
+    change();
+    nextFrame(() => {
+      outs.forEach((a) => a.cancel());
+      enter();
+      // New rows from the server: one more soft entrance, then stop listening.
+      let done = false;
+      const mo = new MutationObserver(() => { if (done) return; done = true; mo.disconnect(); requestAnimationFrame(enter); });
+      panels.forEach((p) => mo.observe(p, { childList: true, subtree: true }));
+      window.setTimeout(() => { done = true; mo.disconnect(); }, 2500);
+    });
+  };
+  Promise.all(outs.map((a) => a.finished.catch(() => undefined))).then(go);
+  window.setTimeout(go, 160);
+}
+
+/** Next animation frame, or a short timer if frames are paused (background tab). Runs once. */
+function nextFrame(fn: () => void): void {
+  let ran = false;
+  const run = () => { if (!ran) { ran = true; fn(); } };
+  requestAnimationFrame(run);
+  window.setTimeout(run, 50);
+}
+
+/** What a tab strip controls: the elements after it, or after its wrapper when it sits in a header. */
+function tabPanels(tablist: HTMLElement): HTMLElement[] {
+  let node: HTMLElement | null = tablist;
+  for (let level = 0; node && level < 3; level++, node = node.parentElement) {
+    const after: HTMLElement[] = [];
+    for (let s = node.nextElementSibling; s; s = s.nextElementSibling) {
+      if (s instanceof HTMLElement && !s.matches("dialog, .tabs, [role=tablist]")) after.push(s);
+    }
+    if (after.length) return after;
+    if (node.parentElement?.matches("main, .portal__content, .store-main")) break;
+  }
+  return [];
 }

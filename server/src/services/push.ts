@@ -16,6 +16,7 @@
 import { createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Database, Db } from "../db.js";
+import { toneFor } from "./tones.js";
 
 export interface PushMessage {
   token: string;
@@ -23,6 +24,8 @@ export interface PushMessage {
   body: string;
   link: string | null;
   notificationId: number;
+  /** Notification kind: picks the sound (see tones.ts). */
+  kind?: string;
 }
 
 /** "ok", "invalid_token" (device gone for good), or a temporary/permanent error to record. */
@@ -102,7 +105,8 @@ export class FcmSender implements PushSender {
     } catch (err) {
       return { ok: false, retry: true, error: (err as Error).message };
     }
-    const data: Record<string, string> = { notification_id: String(m.notificationId) };
+    const tone = toneFor(m.kind ?? "");
+    const data: Record<string, string> = { notification_id: String(m.notificationId), tone };
     if (m.link) data.link = m.link;
     let res: Response;
     try {
@@ -114,8 +118,9 @@ export class FcmSender implements PushSender {
             token: m.token,
             notification: { title: m.title, body: m.body },
             data,
-            // Android app: the "orders" channel (sound, heads-up) created by the app (frontend lib/push.ts).
-            android: { priority: "high", notification: { channel_id: "orders", sound: "default" } },
+            // Android app: one channel per tone group ("pp_new_order", "pp_alert", ...), created by the
+            // app (frontend lib/push.ts). App builds without these channels use the phone's default sound.
+            android: { priority: "high", notification: { channel_id: `pp_${tone}`, sound: `tone_${tone}` } },
             apns: { payload: { aps: { sound: "default" } } },
             // Browsers: deliver promptly; the service worker opens data.link when clicked.
             webpush: { headers: { Urgency: "high" }, notification: { icon: "/favicon.svg" } },
@@ -192,6 +197,7 @@ interface Claimed {
   title: string;
   body: string;
   link: string | null;
+  kind: string;
 }
 
 /** Lease a batch of due rows. SKIP LOCKED + locked_until keep instances from sharing a row. */
@@ -205,14 +211,14 @@ async function claim(db: Db): Promise<Claimed[]> {
      UPDATE push_outbox o SET locked_until = now() + interval '2 minutes', attempts = o.attempts + 1
      FROM due, push_devices d, notifications n
      WHERE o.id = due.id AND d.id = o.device_id AND n.id = o.notification_id
-     RETURNING o.id, o.attempts, o.device_id, o.notification_id, d.token, n.title, n.body, n.link`,
+     RETURNING o.id, o.attempts, o.device_id, o.notification_id, d.token, n.title, n.body, n.link, n.kind`,
   );
 }
 
 async function deliver(db: Db, sender: PushSender, row: Claimed): Promise<void> {
   let result: PushResult;
   try {
-    result = await sender.send({ token: row.token, title: row.title, body: row.body, link: row.link, notificationId: row.notification_id });
+    result = await sender.send({ token: row.token, title: row.title, body: row.body, link: row.link, notificationId: row.notification_id, kind: row.kind });
   } catch (err) {
     result = { ok: false, retry: true, error: (err as Error).message };
   }

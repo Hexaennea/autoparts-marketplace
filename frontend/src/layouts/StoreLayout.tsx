@@ -9,7 +9,7 @@ import { useAuth, useCart, useConfig, useVehicle } from "../state/app";
 import { useSignOut } from "../ui/exitConfirm";
 import { Button, Dialog, Skeleton } from "../ui/core";
 import { CATEGORY_ART, FALLBACK_ART } from "../ui/commerce";
-import { useCountBump, usePageFade } from "../ui/motion";
+import { useAutoReveal, useCountBump, usePageFade } from "../ui/motion";
 import { LanguageSwitch, useLanguageDialog } from "../ui/language";
 import logoOnLight from "../assets/brand/partzit-logo.svg";
 import logoOnDark from "../assets/brand/partzit-logo-on-dark.svg";
@@ -394,6 +394,8 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   const { app_name, return_window_days: returnDays = 7 } = useConfig();
   const bump = useCountBump<HTMLSpanElement>(count);
   const main = usePageFade<HTMLElement>(pathname);
+  // Cards and product tiles fade up as they scroll into view, on every page.
+  useAutoReveal(main, ".pgrid:not([aria-busy]) > .pcard, .card:not(.card .card)");
   // The category being browsed, so the menu can mark it as selected (distinct from hover).
   const activeCategory = pathname === "/search" ? new URLSearchParams(search).get("category") : null;
 

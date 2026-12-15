@@ -54,9 +54,15 @@ export interface Settings {
   shippingFeePaise: number;
   freeShippingThresholdPaise: number;
   returnWindowDays: number;
+  /** Seller security deposit: the amount kept, and the share of each payout kept until it is reached. */
+  depositTargetPaise: number;
+  depositRateBps: number;
 
   /** Firebase project whose Google sign-ins are accepted (FIREBASE_PROJECT_ID); null = off. */
   googleProjectId: string | null;
+  /** Gmail account and App Password for outgoing email (password reset). Unset = email off. */
+  gmailUser: string | null;
+  gmailAppPassword: string | null;
 
   demoMode: boolean;
   paymentsTestMode: boolean;
@@ -185,8 +191,13 @@ export function loadSettings(overrides: Partial<Settings> = {}): Settings {
     shippingFeePaise: 7900,
     freeShippingThresholdPaise: 99900,
     returnWindowDays: 7,
+    depositTargetPaise: 1_000_000,
+    depositRateBps: 2000,
 
     googleProjectId: process.env.FIREBASE_PROJECT_ID?.trim() || null,
+    gmailUser: process.env.GMAIL_USER?.trim() || null,
+    // App Passwords are shown with spaces ("abcd efgh ..."); Gmail wants them without.
+    gmailAppPassword: process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "") || null,
 
     demoMode: bool(process.env.PARTPILOT_DEMO_MODE, env !== "production"),
     paymentsTestMode: bool(process.env.PARTPILOT_PAYMENTS_TEST_MODE, env !== "production"),

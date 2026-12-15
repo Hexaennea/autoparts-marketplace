@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuInfo, LuMinus, LuPlus, LuSearch, LuTriangleAlert, LuX } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import { Link } from "../lib/router";
-import { useDrawerSwipe, useTabMarker } from "./motion";
+import { swapTabContent, useDrawerSwipe, useTabMarker } from "./motion";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "ink" | "sticker" | "buy";
 
@@ -360,7 +360,7 @@ export function Tabs<T extends string>({ value, onChange, items, label }: {
           type="button"
           className="tab"
           aria-selected={item.value === value}
-          onClick={() => onChange(item.value)}
+          onClick={() => { if (item.value !== value) swapTabContent(listRef.current, () => onChange(item.value)); }}
         >
           {item.label}
           {item.count !== undefined && <span className="tab__count">{item.count}</span>}

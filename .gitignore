@@ -15,8 +15,14 @@ server/dist/
 server/uploads/
 
 .env*
+!.env.example
+!.env.production.example
 
 # Secret keys (e.g. Firebase service account) must never be committed or deployed
 **/service_account*.json
 **/*firebase-adminsdk*.json
 **/firebase-service-account*.json
+.env
+.env.*
+!.env.example
+!.env.production.example

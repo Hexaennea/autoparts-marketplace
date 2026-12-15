@@ -17,7 +17,11 @@ const TOKEN_KEY = "pp_push_token";
 
 export type PushState = "unsupported" | "default" | "granted" | "denied";
 
-interface CapacitorGlobal { isNativePlatform?: () => boolean; getPlatform?: () => string }
+interface CapacitorGlobal {
+  isNativePlatform?: () => boolean;
+  getPlatform?: () => string;
+  Plugins?: { App?: { getInfo?: () => Promise<{ build: string }> } };
+}
 const capacitor = () => (window as unknown as { Capacitor?: CapacitorGlobal }).Capacitor;
 
 /** True inside the Android / iOS app. */
@@ -77,6 +81,16 @@ async function nativeToken(): Promise<string | null> {
   // Android 8+: an "Order updates" channel with sound and heads-up display.
   if (nativePlatform() === "android") {
     await withTimeout(push.createChannel({ id: "orders", name: "Order updates", description: "Orders, shipping and returns", importance: 5, visibility: 1, sound: "default", vibration: true }), 5000, "createChannel");
+    // App builds that carry the Partzit tones (res/raw/tone_<group>.wav) get one channel per tone
+    // group, which the server sends to. A channel's sound can't change once created, so each tone
+    // has a channel of its own, and the phone's settings can switch each kind on or off.
+    if (await appHasTones()) {
+      for (const t of TONES) {
+        await withTimeout(push.createChannel({ id: `pp_${t.group}`, name: t.label, description: t.description, importance: t.group === "admin" ? 4 : 5, visibility: 1, sound: `tone_${t.group}.wav`, vibration: true }), 5000, "createChannel");
+      }
+      // The single-tone channel of an earlier test build, now replaced by the ones above.
+      await withTimeout(push.deleteChannel({ id: "orders_tone" }), 5000, "deleteChannel").catch(() => undefined);
+    }
   }
   let finish: (token: string | null) => void = () => undefined;
   const result = new Promise<string | null>((resolve) => { finish = resolve; });
@@ -89,6 +103,77 @@ async function nativeToken(): Promise<string | null> {
   void ok.remove();
   void failed.remove();
   return token;
+}
+
+// ---- notification tones ------------------------------------------------------------------------
+
+/** Tone groups: every notification kind maps to one (server/src/services/tones.ts decides which). */
+export type ToneGroup = "new_order" | "update" | "alert" | "approval" | "admin";
+
+export const TONES: readonly { group: ToneGroup; label: string; description: string }[] = [
+  { group: "new_order", label: "New orders", description: "A new order is placed" },
+  { group: "update", label: "Order updates", description: "Shipped, delivered and returns accepted" },
+  { group: "alert", label: "Needs attention", description: "Cancellations, return requests, low stock, rejections" },
+  { group: "approval", label: "Approvals", description: "Accounts and listings approved" },
+  { group: "admin", label: "Admin tasks", description: "Applications and listings to review" },
+];
+
+const isToneGroup = (v: unknown): v is ToneGroup => TONES.some((t) => t.group === v);
+
+/** First Android app build (versionCode) that ships the tone files in res/raw. */
+const TONE_MIN_BUILD = 3;
+
+/** True when this app build has the tone files. Older builds fall back to the phone's default sound. */
+async function appHasTones(): Promise<boolean> {
+  try {
+    // The app's built-in App plugin, reached through the bridge (the web build doesn't bundle it).
+    const app = capacitor()?.Plugins?.App;
+    if (!app?.getInfo) return false;
+    const info = await withTimeout(app.getInfo(), 4000, "getInfo");
+    return Number(info.build) >= TONE_MIN_BUILD;
+  } catch {
+    return false;
+  }
+}
+
+const SOUND_KEY = "pp_notification_sound";
+const players = new Map<ToneGroup, HTMLAudioElement>();
+let lastToneAt = 0;
+
+/** Whether this device plays notification tones while the site is open (on by default). */
+export function toneEnabled(): boolean {
+  try { return localStorage.getItem(SOUND_KEY) !== "off"; } catch { return true; }
+}
+
+export function setToneEnabled(on: boolean): void {
+  try { localStorage.setItem(SOUND_KEY, on ? "on" : "off"); } catch { /* private mode */ }
+}
+
+/** When a tone last played (so a push and the bell's next check don't both chime). */
+export function msSinceLastTone(): number {
+  return Date.now() - lastToneAt;
+}
+
+/** Play a group's tone once. Browsers may refuse until the user has clicked on the page; that's fine. */
+export function playTone(group: ToneGroup = "update", force = false): void {
+  if (!force && !toneEnabled()) return;
+  lastToneAt = Date.now();
+  try {
+    let audio = players.get(group);
+    if (!audio) {
+      audio = new Audio(`/tone-${group.replace("_", "-")}.wav`);
+      players.set(group, audio);
+    }
+    audio.currentTime = 0;
+    void audio.play().catch(() => undefined);
+  } catch {
+    /* no audio on this device */
+  }
+}
+
+/** The tone group a push or notification asks for (unknown values get the update tone). */
+export function toneOf(value: unknown): ToneGroup {
+  return isToneGroup(value) ? value : "update";
 }
 
 // ---- shared ----------------------------------------------------------------------------------
@@ -192,6 +277,7 @@ export interface IncomingPush {
   title: string;
   body: string;
   link: string | null;
+  tone: ToneGroup;
 }
 
 /**
@@ -207,7 +293,7 @@ export async function listenForPushes(onMessage: (push: IncomingPush) => void, o
     const { push } = await nativePush();
     const a = await push.addListener("pushNotificationReceived", (n) => {
       const data = (n.data ?? {}) as Record<string, string>;
-      onMessage({ title: n.title ?? "Partzit", body: n.body ?? "", link: data.link ?? null });
+      onMessage({ title: n.title ?? "Partzit", body: n.body ?? "", link: data.link ?? null, tone: toneOf(data.tone) });
     });
     const b = await push.addListener("pushNotificationActionPerformed", (e) => {
       const link = (e.notification.data as Record<string, string> | undefined)?.link;
@@ -223,14 +309,16 @@ export async function listenForPushes(onMessage: (push: IncomingPush) => void, o
       title: payload.notification?.title ?? "Partzit",
       body: payload.notification?.body ?? "",
       link: payload.data?.link ?? null,
+      tone: toneOf(payload.data?.tone),
     };
-    void showSystemNotification(incoming, payload.data ?? {});
+    // The page plays the Partzit tone itself, so the popup stays silent (no double sound).
+    void showSystemNotification(incoming, payload.data ?? {}, toneEnabled());
     onMessage(incoming);
   });
 }
 
 /** Show a push as a system notification from the page (the service worker handles its click). */
-export async function showSystemNotification(push: IncomingPush, data: Record<string, string>): Promise<void> {
+export async function showSystemNotification(push: IncomingPush, data: Record<string, string>, silent = false): Promise<void> {
   try {
     const registration = await navigator.serviceWorker.getRegistration(SW_URL);
     if (!registration) return;
@@ -238,6 +326,7 @@ export async function showSystemNotification(push: IncomingPush, data: Record<st
       body: push.body,
       icon: "/favicon.svg",
       tag: data.notification_id ? `pp-${data.notification_id}` : undefined,
+      silent,
       // Same shape Firebase uses, so the service worker's click handler opens the right page.
       data: { FCM_MSG: { data } },
     });

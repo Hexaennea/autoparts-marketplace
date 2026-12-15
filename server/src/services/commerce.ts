@@ -9,13 +9,14 @@ import { DAY, type Db, MINUTE, type Row, addMs, placeholders, utcnow } from "../
 import { ApiError, badRequest, conflict } from "../http.js";
 import { bpsOf, gstIncluded, gstInShipment } from "../util.js";
 import { mediaUrl } from "./catalog.js";
-import { orderPlacedNotices, shipmentNotice, stockNotice, unpaidCancelledNotice } from "./notify.js";
+import { codRefundDueNotices, orderPlacedNotices, shipmentNotice, stockNotice, unpaidCancelledNotice } from "./notify.js";
 import { paymentGateway } from "./payments.js";
 
 // ---- runtime settings (admin-editable) -----------------------------------------------------------
 
 type SettingAttr = "defaultCommissionBps" | "shippingFeePaise" | "freeShippingThresholdPaise" | "returnWindowDays"
-  | "mechanicT1DiscountBps" | "mechanicT1CommissionBps" | "mechanicT2DiscountBps" | "mechanicT2CommissionBps";
+  | "mechanicT1DiscountBps" | "mechanicT1CommissionBps" | "mechanicT2DiscountBps" | "mechanicT2CommissionBps"
+  | "depositTargetPaise" | "depositRateBps";
 
 export const SETTING_KEYS: Record<string, [SettingAttr, number, number]> = {
   commission_bps: ["defaultCommissionBps", 0, 3000],
@@ -26,6 +27,8 @@ export const SETTING_KEYS: Record<string, [SettingAttr, number, number]> = {
   mechanic_t1_commission_bps: ["mechanicT1CommissionBps", 0, 3000],
   mechanic_t2_discount_bps: ["mechanicT2DiscountBps", 0, 3000],
   mechanic_t2_commission_bps: ["mechanicT2CommissionBps", 0, 3000],
+  deposit_target_paise: ["depositTargetPaise", 0, 10_000_000],
+  deposit_rate_bps: ["depositRateBps", 0, 10_000],
 };
 
 export interface Rules {
@@ -37,6 +40,8 @@ export interface Rules {
   mechanic_t1_commission_bps: number;
   mechanic_t2_discount_bps: number;
   mechanic_t2_commission_bps: number;
+  deposit_target_paise: number;
+  deposit_rate_bps: number;
 }
 
 export async function getSettings(db: Db, settings: Settings): Promise<Rules> {
@@ -132,7 +137,7 @@ export class Quote {
 
 export const PRICING_SELECT = `
     SELECT p.id, p.title, p.slug, p.sku, p.part_number, p.price_paise, p.mrp_paise, p.stock, p.status,
-           p.gst_rate_bps, p.hsn_code, p.seller_id, p.is_universal, b.name AS brand,
+           p.gst_rate_bps, p.hsn_code, p.seller_id, p.is_universal, p.warranty_months, b.name AS brand,
            s.display_name AS seller_name, s.kyc_status,
            (SELECT m.thumb_path FROM media m WHERE m.product_id = p.id ORDER BY m.position, m.id LIMIT 1) AS thumb
     FROM products p JOIN brands b ON b.id = p.brand_id JOIN sellers s ON s.id = p.seller_id
@@ -239,7 +244,10 @@ export const TRANSITIONS: Record<string, [Set<string>, string, Set<Actor>]> = {
   pay: [new Set(["pending_payment"]), "placed", new Set(["system"])],
   pack: [new Set(["placed"]), "packed", new Set(["seller"])],
   ship: [new Set(["packed"]), "shipped", new Set(["seller"])],
-  deliver: [new Set(["shipped"]), "delivered", new Set(["seller", "admin"])],
+  // "system": the courier reported the delivery (Shiprocket tracking).
+  deliver: [new Set(["shipped"]), "delivered", new Set(["seller", "admin", "system"])],
+  // A Shiprocket booking cancelled before pickup: back to packed, ready to ship again.
+  unship: [new Set(["shipped"]), "packed", new Set(["seller", "admin"])],
   cancel_buyer: [new Set(["placed"]), "cancelled", new Set(["buyer"])],
   cancel_seller: [new Set(["placed", "packed"]), "cancelled", new Set(["seller", "admin"])],
   // Unpaid online orders: cancelled whole (by the buyer, an admin, or the expiry job).
@@ -377,13 +385,23 @@ export async function restock(db: Db, fulfilmentId: number): Promise<void> {
 }
 
 /**
- * Refund a cancelled/returned fulfilment when the buyer had paid online. Razorpay payments are
+ * Refund a cancelled/returned fulfilment when the buyer had paid online (a cash on delivery return
+ * becomes a refund due, paid by UPI by an admin). Razorpay payments are
  * refunded through Razorpay (the money goes back to the buyer's card/UPI/bank); if that call fails,
  * the whole action (cancel, accept return) fails too, so nothing is marked refunded that wasn't.
  */
 export async function refundFulfilment(db: Db, fulfilment: Row): Promise<number> {
-  const order = await db.one("SELECT id, number, payment_status, payment_ref, total_paise FROM orders WHERE id = ? FOR UPDATE", [fulfilment.order_id]);
+  const order = await db.one("SELECT id, number, buyer_id, payment_method, payment_status, payment_ref, total_paise FROM orders WHERE id = ? FOR UPDATE", [fulfilment.order_id]);
   if (!order) throw new Error("order missing");
+  // Cash on delivery, returned after delivery: the buyer paid cash, so Partzit sends it back by UPI.
+  // Record it as due; an admin marks it paid (Admin, Refunds) and refund_paise is set then.
+  if (order.payment_method === "cod") {
+    if (!fulfilment.delivered_at || Number(fulfilment.refund_due_paise ?? 0) > 0) return 0;
+    const due = Number(fulfilment.items_paise) + Number(fulfilment.shipping_paise);
+    await db.execute("UPDATE fulfilments SET refund_due_paise = ?, refund_due_at = ? WHERE id = ?", [due, utcnow(), fulfilment.id]);
+    await codRefundDueNotices(db, { fulfilmentId: Number(fulfilment.id), orderNumber: String(order.number), buyerId: Number(order.buyer_id), amountPaise: due, upi: fulfilment.refund_upi ?? null });
+    return due;
+  }
   if (order.payment_status !== "paid" && order.payment_status !== "partially_refunded") return 0;
   if (Number(fulfilment.refund_paise ?? 0) > 0) return 0; // already refunded
   const amount = Number(fulfilment.items_paise) + Number(fulfilment.shipping_paise);
@@ -545,9 +563,9 @@ export async function placeOrder(
       const p = line.product;
       await db.execute(
         `INSERT INTO order_items (fulfilment_id, product_id, title, brand, part_number, sku, unit_price_paise,
-             quantity, gst_rate_bps, hsn_code, line_total_paise, list_price_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             quantity, gst_rate_bps, hsn_code, line_total_paise, list_price_paise, warranty_months) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [fulfilmentId, p.id, p.title, p.brand, p.part_number, p.sku, line.unitPaise, line.quantity, p.gst_rate_bps, p.hsn_code, line.total,
-          line.unitPaise === Number(p.price_paise) ? null : p.price_paise],
+          line.unitPaise === Number(p.price_paise) ? null : p.price_paise, Number(p.warranty_months ?? 0)],
       );
     }
     await db.execute(

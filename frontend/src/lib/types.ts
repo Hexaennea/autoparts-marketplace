@@ -239,6 +239,26 @@ export interface OrderItem {
   image: string | null;
   /** Buyer order pages only: this buyer already reviewed the part (one review per part). */
   reviewed?: boolean;
+  /** Warranty promised at sale, its last day (after delivery) and the latest claim. */
+  warranty_months?: number;
+  warranty_until?: string | null;
+  warranty_claim?: { id: number; ref: string; status: WarrantyStatus; label: string } | null;
+  can_claim_warranty?: boolean;
+}
+
+export type WarrantyStatus = "open" | "replacing" | "replaced" | "refunded" | "declined" | "escalated" | "closed";
+
+export interface WarrantyClaim {
+  id: number; ref: string; status: WarrantyStatus; status_label: string; decided_by: "seller" | "admin" | null;
+  order: { id: number; number: string; payment_method: string };
+  item: { id: number; title: string; brand: string; part_number: string; sku: string; product_id: number; unit_price_paise: number; image: string | null };
+  quantity: number; claim_value_paise: number; warranty_months: number; delivered_at: string | null; warranty_until: string | null;
+  problem: string; photos: { url: string; thumb: string }[];
+  seller: { id: number; name: string }; seller_note: string | null; escalation_reason: string | null; admin_note: string | null;
+  refund_paise: number; refund_reference: string | null; replacement: { carrier: string; tracking_number: string } | null;
+  created_at: string; responded_at: string | null; resolved_at: string | null;
+  buyer?: { name: string; phone: string | null; email?: string }; overdue?: boolean; seller_phone?: string;
+  payout?: { paid: boolean; hold_note: string | null }; can_escalate?: boolean; actions: string[];
 }
 
 export interface Fulfilment {
@@ -256,6 +276,11 @@ export interface Fulfilment {
   cancel_reason: string | null;
   return_reason: string | null;
   refund_paise: number;
+  /** Cash on delivery return: owed back to the buyer by UPI, and when it was sent. */
+  refund_due_paise?: number;
+  refund_upi?: string | null;
+  refund_reference?: string | null;
+  refund_paid_at?: string | null;
   shipped_at: string | null;
   delivered_at: string | null;
   invoice_number: string | null;
@@ -305,6 +330,8 @@ export interface AppConfig { app_name: string; demo_mode: boolean; payments_test
 export interface AppNotification {
   id: number;
   kind: string;
+  /** Sound group for this notification (server tones.ts). */
+  tone?: string;
   title: string;
   body: string;
   link: string | null;

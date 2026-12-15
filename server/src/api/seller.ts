@@ -8,6 +8,10 @@ import { STATUS_LABEL, ensureCan, getSettings, refundFulfilment, restock, transi
 import { COLUMNS, applyImport, parseImport, toCsv } from "../services/csv_import.js";
 import { type ListingData, listingEditable, saveListing, setStatus } from "../services/listings.js";
 import { listingSubmittedNotice, sellerApplicationNotice } from "../services/notify.js";
+import { depositOut } from "../services/deposit.js";
+import { applyCourierUpdate, cancelShiprocket, deliverFulfilment, shipWithShiprocket } from "../services/shipping.js";
+import { courierStage, courierStatusLabel, shippingGateway } from "../services/shiprocket.js";
+import { isProduction } from "../config.js";
 import { storeImage } from "../services/media.js";
 import { GSTIN, IFSC, Int, LongText, PAN, Phone, Pincode, QueryBool, State, Text, optional } from "../util.js";
 import { userPayload } from "./auth.js";
@@ -317,6 +321,10 @@ export const ListingIn = z.object({
   hsn_code: pattern(/^\d{4,8}$/, "^\\d{4,8}$").default("8708"),
   warranty_months: Int.pipe(z.number().gte(0).lte(120)).default(0),
   weight_grams: Int.pipe(z.number().gte(1).lte(100_000)).default(500),
+  // Packed box size (cm). Optional so older clients and imports keep the stored size.
+  length_cm: optional(Int.pipe(z.number().gte(1).lte(300))),
+  breadth_cm: optional(Int.pipe(z.number().gte(1).lte(300))),
+  height_cm: optional(Int.pipe(z.number().gte(1).lte(300))),
   description: LongText(0, 4000).default(""),
   specs: z.array(SpecIn).max(20).default([]),
   is_universal: z.boolean().default(false),
@@ -341,6 +349,7 @@ function toData(b: ListingInT): ListingData {
     hsnCode: b.hsn_code,
     warrantyMonths: b.warranty_months,
     weightGrams: b.weight_grams,
+    packageCm: b.length_cm && b.breadth_cm && b.height_cm ? [b.length_cm, b.breadth_cm, b.height_cm] : undefined,
     description: b.description,
     isUniversal: b.is_universal,
     oemNumbers: [...b.oem_numbers],
@@ -824,6 +833,12 @@ async function ownFulfilment(ctx: Ctx, sellerId: number, opts: { lock?: boolean 
 const SELLER_ACTIONS: Record<string, Set<string>> = {
   pack: new Set(["placed"]),
   ship: new Set(["packed"]),
+  // Shiprocket: book the courier, cancel a booking before pickup, fetch the label again, and (in
+  // practice mode only) move a practice shipment along. Offered only when they apply; see shippingActions.
+  ship_shiprocket: new Set(["packed"]),
+  cancel_booking: new Set(["shipped"]),
+  refresh_label: new Set(["shipped"]),
+  practice_update: new Set(["shipped"]),
   deliver: new Set(["shipped"]),
   cancel: new Set(["placed", "packed"]),
   accept_return: new Set(["return_requested"]),
@@ -878,9 +893,44 @@ export async function sellerFulfilmentDetail(ctx: Ctx, f: Row) {
       paid_at: paidIn?.created_at ?? null,
       hold_note: f.payout_hold_note ?? null,
     },
+    shipping: shippingOut(ctx, f),
     actions: Object.entries(SELLER_ACTIONS)
-      .filter(([, allowed]) => allowed.has(f.status))
+      .filter(([a, allowed]) => allowed.has(f.status) && shippingActionOffered(ctx, f, a))
       .map(([a]) => a),
+  };
+}
+
+/** Shiprocket mode on this server: "live", "practice", or null when it isn't available. */
+function shiprocketMode(ctx: Ctx): "live" | "practice" | null {
+  return shippingGateway(isProduction(ctx.settings))?.mode ?? null;
+}
+
+/** Whether a Shiprocket-only action applies to this fulfilment (other actions always pass). */
+function shippingActionOffered(ctx: Ctx, f: Row, action: string): boolean {
+  const mode = shiprocketMode(ctx);
+  const booked = f.shipping_provider === "shiprocket";
+  switch (action) {
+    case "ship_shiprocket":
+      return mode !== null;
+    case "cancel_booking":
+      return mode !== null && booked && ["booked", "other"].includes(courierStage(String(f.courier_status ?? "")));
+    case "refresh_label":
+      return mode === "live" && booked && !f.label_url;
+    case "practice_update":
+      return mode === "practice" && booked && String(f.tracking_number ?? "").startsWith("PRACTICE");
+    default:
+      return true;
+  }
+}
+
+function shippingOut(ctx: Ctx, f: Row) {
+  return {
+    provider: f.shipping_provider ?? "manual",
+    shiprocket_mode: shiprocketMode(ctx),
+    label_url: f.label_url ?? null,
+    courier_status: courierStatusLabel(f.courier_status ?? null),
+    courier_status_at: f.courier_status_at ?? null,
+    practice: String(f.tracking_number ?? "").startsWith("PRACTICE"),
   };
 }
 
@@ -896,6 +946,8 @@ export const FulfilmentActionIn = z.object({
   carrier: optional(Text(2, 60)),
   tracking_number: optional(pattern(/^[A-Za-z0-9-]{6,40}$/, "^[A-Za-z0-9-]{6,40}$")),
   reason: optional(LongText(0, 500)),
+  // practice_update: the courier status to pretend Shiprocket sent.
+  courier_status: optional(z.enum(["PICKED UP", "IN TRANSIT", "OUT FOR DELIVERY", "DELIVERED", "UNDELIVERED", "RTO INITIATED"])),
 });
 export type FulfilmentActionInT = z.output<typeof FulfilmentActionIn>;
 
@@ -908,6 +960,9 @@ api.route(
     if (!(action in SELLER_ACTIONS)) throw notFound();
     const sellerId = ctx.approvedSellerId();
     const f = await ownFulfilment(ctx, sellerId, { lock: true });
+    if (!shippingActionOffered(ctx, f, action)) {
+      throw conflict("That isn't available for this order.", "action_unavailable");
+    }
     const user = ctx.requireUser();
     await applyFulfilmentAction(ctx, f, action, "seller", user.id, ctx.body);
     await ctx.audit(`fulfilment.${action}`, "fulfilment", f.id);
@@ -928,10 +983,14 @@ export async function applyFulfilmentAction(
   body: FulfilmentActionInT,
 ): Promise<void> {
   const now = utcnow();
-  ensureCan(f, action === "cancel" ? "cancel_seller" : action);
+  const stateAction: Record<string, string> = { cancel: "cancel_seller", ship_shiprocket: "ship", cancel_booking: "unship", refresh_label: "unship", practice_update: "unship" };
+  ensureCan(f, stateAction[action] ?? action);
   if (action === "pack") {
     await transition(ctx.db, f, "pack", actor, actorUserId);
   } else if (action === "ship") {
+    if (f.shipping_provider === "shiprocket" && f.tracking_number) {
+      throw conflict("This order already has a Shiprocket booking. Finish shipping it with Shiprocket.", "already_booked");
+    }
     if (!body.carrier || !body.tracking_number) {
       const fields: Record<string, string> = {};
       if (!body.carrier) fields.carrier = "Required.";
@@ -939,24 +998,25 @@ export async function applyFulfilmentAction(
       throw new ApiError(422, "validation_error", "Enter the courier and tracking number.", { fields });
     }
     await transition(ctx.db, f, "ship", actor, actorUserId, `${body.carrier} · ${body.tracking_number}`, {
+      shipping_provider: "manual",
       carrier: body.carrier,
       tracking_number: body.tracking_number.toUpperCase(),
       shipped_at: now,
     });
   } else if (action === "deliver") {
-    await transition(ctx.db, f, "deliver", actor, actorUserId, null, { delivered_at: now });
-    const order = await ctx.db.one("SELECT payment_method FROM orders WHERE id = ?", [f.order_id]);
-    if (
-      order &&
-      order.payment_method === "cod" &&
-      !(await ctx.db.scalar("SELECT 1 FROM fulfilments WHERE order_id = ? AND status IN ('placed','packed','shipped')", [
-        f.order_id,
-      ]))
-    ) {
-      await ctx.db.execute("UPDATE orders SET payment_status = 'cod_collected', updated_at = ? WHERE id = ?", [
-        now,
-        f.order_id,
-      ]);
+    await deliverFulfilment(ctx.db, f, actor, actorUserId);
+  } else if (action === "ship_shiprocket" || action === "cancel_booking" || action === "refresh_label" || action === "practice_update") {
+    const gateway = shippingGateway(isProduction(ctx.settings));
+    if (!gateway) throw new ApiError(503, "shiprocket_unavailable", "Shiprocket isn't set up on this server.");
+    if (action === "ship_shiprocket") await shipWithShiprocket(ctx.db, gateway, f, actor, actorUserId);
+    else if (action === "cancel_booking") await cancelShiprocket(ctx.db, gateway, f, actor, actorUserId);
+    else if (action === "refresh_label") {
+      const label = await gateway.label(String(f.sr_shipment_id));
+      if (!label) throw new ApiError(502, "shiprocket_error", "Shiprocket hasn't made the label yet. Try again in a minute.");
+      await ctx.db.execute("UPDATE fulfilments SET label_url = ? WHERE id = ?", [label, f.id]);
+    } else {
+      if (!body.courier_status) throw new ApiError(422, "validation_error", "Choose a courier status.", { fields: { courier_status: "Required." } });
+      await applyCourierUpdate(ctx.db, f, body.courier_status, "practice");
     }
   } else if (action === "cancel") {
     if (!body.reason || body.reason.length < 3) {
@@ -1021,7 +1081,8 @@ api.route("GET", "/api/seller/payouts", { auth: "seller" }, async (ctx) => {
   // Lifetime totals over every payout (history above is only the latest 50).
   const totals = await ctx.db.one(
     `SELECT COUNT(*) AS n, COALESCE(SUM(gross_paise), 0) AS gross, COALESCE(SUM(commission_paise), 0) AS commission,
-            COALESCE(SUM(tcs_paise), 0) AS tcs, COALESCE(SUM(refund_paise), 0) AS refund, COALESCE(SUM(net_paise), 0) AS net
+            COALESCE(SUM(tcs_paise), 0) AS tcs, COALESCE(SUM(refund_paise), 0) AS refund, COALESCE(SUM(net_paise), 0) AS net,
+            COALESCE(SUM(deposit_paise), 0) AS deposit
      FROM payouts WHERE seller_id = ?`,
     [sellerId],
   );
@@ -1047,6 +1108,8 @@ api.route("GET", "/api/seller/payouts", { auth: "seller" }, async (ctx) => {
     eligible_paise: sum(lines.eligible),
     holding_paise: sum(lines.holding),
     on_hold_paise: sum(lines.on_hold),
+    // Security deposit kept from payouts (warranty refunds come out of it).
+    deposit: await depositOut(ctx.db, ctx.settings, sellerId),
     in_transit_paise: inTransit ? inTransit.net : 0,
     in_transit_count: inTransit ? Number(inTransit.n) : 0,
     paid_paise: Number(totals?.net ?? 0),
@@ -1056,6 +1119,7 @@ api.route("GET", "/api/seller/payouts", { auth: "seller" }, async (ctx) => {
       commission_paise: Number(totals?.commission ?? 0),
       tcs_paise: Number(totals?.tcs ?? 0),
       refund_paise: Number(totals?.refund ?? 0),
+      deposit_paise: Number(totals?.deposit ?? 0),
       net_paise: Number(totals?.net ?? 0),
     },
     ...lines,

@@ -67,6 +67,19 @@
 .menu__pop { transform-origin: top right; animation: pop-in 160ms var(--ease-out); }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
 
+/* ---------- Page change (router view transition): old page fades out, new one slides up and fades in ---------- */
+#main { view-transition-name: page; }
+::view-transition-group(page) { animation: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-old(page) { animation: page-out 140ms ease-in both; }
+::view-transition-new(page) { animation: page-in 280ms var(--ease-out) 60ms both; }
+@keyframes page-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(12px); } }
+
+/* ---------- Low stock badge: slides in from the left and fades in ---------- */
+.stock-badge__tag { animation: badge-in 360ms var(--ease-out) 120ms both; }
+@keyframes badge-in { from { opacity: 0; transform: translateX(-12px); } }
+
 /* ---------- Toasts ---------- */
 .toast { animation: toast-in 260ms var(--ease-out); }
 .toast.is-leaving { animation: toast-out var(--t-exit) var(--ease-out) forwards; }
@@ -84,7 +97,7 @@ img.fade-img.is-loaded { opacity: 1; }
 
 /* ---------- Scroll reveal: sections of the home page arrive as they come into view ---------- */
 .reveal-root { display: contents; }
-.reveal { opacity: 0; transform: translateY(14px); transition: opacity 520ms var(--ease-out), transform 520ms var(--ease-out); transition-delay: calc(var(--i, 0) * 45ms); }
+.reveal { opacity: 0; transform: translateY(14px); transition: opacity 380ms var(--ease-out), transform 380ms var(--ease-out); transition-delay: calc(var(--i, 0) * 45ms); }
 .reveal.is-in { opacity: 1; transform: none; }
 
 /* ---------- Tabs: the marker under the chosen tab slides rather than jumps ---------- */
@@ -109,6 +122,8 @@ details[open] > :not(summary) { animation: details-in 200ms var(--ease-out); }
   .reveal { transform: none; transition: opacity 200ms ease !important; transition-duration: 200ms !important; transition-delay: 0ms; }
   img.fade-img { transition: opacity 150ms ease !important; transition-duration: 150ms !important; }
   .tabs__marker { transition: none; }
+  .stock-badge__tag { animation: fade-in 150ms ease both; }
+  ::view-transition-old(page), ::view-transition-new(page) { animation: none; }
   .pcard:hover, .pcard:hover:active, .pcard__wish:active { transform: none; }
   .pcard__buy.is-added, .pcard__buy.is-added svg { animation: none; }
 }

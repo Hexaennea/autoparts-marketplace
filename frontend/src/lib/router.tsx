@@ -1,11 +1,29 @@
 // Tiny History-API router: path matching, links that respect modifier keys, scroll + focus reset.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import type { MouseEvent, ReactNode } from "react";
 
 interface Location { pathname: string; search: string }
 interface RouterValue extends Location { navigate: (to: string, opts?: { replace?: boolean; keepScroll?: boolean }) => void }
 
 const RouterContext = createContext<RouterValue>({ pathname: "/", search: "", navigate: () => undefined });
+
+let viewTransitionAt = -Infinity;
+/** When the router last ran a page cross-fade (performance.now()), so other fades can stand down. */
+export const lastViewTransitionAt = (): number => viewTransitionAt;
+
+/**
+ * Change page inside a view transition where the browser has one: the old page fades out while the
+ * new one slides up and fades in (styles in motion.css). Elsewhere, and with reduced motion, it just
+ * changes.
+ */
+function withPageTransition(update: () => void): void {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!doc.startViewTransition || reduce || document.visibilityState !== "visible") { update(); return; }
+  viewTransitionAt = performance.now();
+  doc.startViewTransition(() => flushSync(update));
+}
 
 function current(): Location {
   return { pathname: window.location.pathname, search: window.location.search };
@@ -33,10 +51,12 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     const same = url.pathname === window.location.pathname;
     if (opts.replace) window.history.replaceState(null, "", url.pathname + url.search + url.hash);
     else window.history.pushState(null, "", url.pathname + url.search + url.hash);
-    setLocation({ pathname: url.pathname, search: url.search });
-    if (!opts.keepScroll && !(same && opts.replace)) {
-      // New page: jump to the top at once (smooth scrolling is only for links within a page).
+    const reset = !opts.keepScroll && !(same && opts.replace);
+    const update = () => {
+      setLocation({ pathname: url.pathname, search: url.search });
+      if (!reset) return;
       window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+      // New page: focus its heading once it has rendered.
       requestAnimationFrame(() => {
         const heading = document.querySelector<HTMLElement>("main h1");
         if (heading && !same) {
@@ -44,7 +64,10 @@ export function RouterProvider({ children }: { children: ReactNode }) {
           heading.focus({ preventScroll: true });
         }
       });
-    }
+    };
+    // Only a real page change cross-fades; filters and tabs on the same page update in place.
+    if (same) update();
+    else withPageTransition(update);
   }, []);
 
   const value = useMemo(() => ({ ...location, navigate }), [location, navigate]);

@@ -130,7 +130,7 @@ export function mediaUrl(path: string | null | undefined): string | null {
 /** True when a listing is in stock but at or below the seller's low-stock limit (0 = never). */
 export function isLowStock(stock: unknown, threshold: unknown): boolean {
   const n = Number(stock);
-  const limit = threshold === null || threshold === undefined ? 3 : Number(threshold);
+  const limit = threshold === null || threshold === undefined ? 5 : Number(threshold);
   return n > 0 && limit > 0 && n <= limit;
 }
 

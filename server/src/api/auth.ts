@@ -1,6 +1,6 @@
 // Authentication: session bootstrap, register, login, logout, password change.
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mechanicOut } from "../services/mechanics.js";
 import { z } from "zod";
 import { type GoogleIdentity, InvalidGoogleToken } from "../security/google.js";
@@ -9,6 +9,7 @@ import { ApiError, type Ctx, api, badRequest } from "../http.js";
 import { dummyHash, hashPassword, needsRehash, passwordProblems, verifyPassword } from "../security/passwords.js";
 import { createSession, destroySession, destroyUserSessions, newCsrfToken } from "../security/sessions.js";
 import { Email, Phone, Text, optional } from "../util.js";
+import { MailNotConfigured, mailConfigured, sendMail } from "../services/mail.js";
 
 const RegisterIn = z.object({
   full_name: Text(2, 80),
@@ -24,6 +25,15 @@ const LoginIn = z.object({
 
 const GoogleIn = z.object({
   id_token: z.string().min(20).max(4096),
+});
+
+const ForgotIn = z.object({
+  email: z.string().max(254),
+});
+
+const ResetIn = z.object({
+  token: z.string().min(20).max(200),
+  new_password: z.string().max(256),
 });
 
 const PasswordIn = z.object({
@@ -249,4 +259,96 @@ api.route("POST", "/api/auth/password", { auth: "user", body: PasswordIn, rate: 
   await destroyUserSessions(ctx.db, user.id, user.sessionId);
   await ctx.audit("user.password_changed", "user", user.id);
   return { ok: true };
+});
+
+// ---- forgot password -----------------------------------------------------------------------------
+// 1. POST /api/auth/forgot emails a one-time link (valid 30 minutes) to the account's address.
+//    The answer is the same whether or not the email has an account.
+// 2. POST /api/auth/reset takes the token from that link and a new password, signs out every other
+//    device and signs this one in.
+
+const RESET_TTL_MINUTES = 30;
+const hashResetToken = (token: string) => createHash("sha256").update(token, "utf8").digest("hex");
+
+api.route("POST", "/api/auth/forgot", { body: ForgotIn, rate: "password_reset" }, async (ctx) => {
+  const email = ctx.body.email.trim().toLowerCase();
+  const sent = {
+    ok: true,
+    message: "If an account uses this email, we have sent a link to reset the password. Check your inbox and spam folder.",
+  };
+  if (ctx.settings.env === "production" && !mailConfigured(ctx.settings)) {
+    throw new ApiError(503, "mail_unavailable", "Password reset by email isn't available right now. Please contact support.");
+  }
+  if (ctx.settings.rateLimitEnabled && ctx.app.limiter.hit("password_reset", `email:${email}`) !== null) {
+    throw new ApiError(429, "rate_limited", "Too many reset requests for this email. Please wait 15 minutes.");
+  }
+  const user = await ctx.db.one("SELECT id, email, full_name, status FROM users WHERE email = ?", [email]);
+  if (!user || user.status !== "active") return sent;
+
+  // A new link replaces any earlier one that was not used.
+  await ctx.db.execute("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL", [utcnow(), user.id]);
+  const token = randomBytes(32).toString("base64url");
+  await ctx.db.execute(
+    "INSERT INTO password_resets (user_id, token_hash, created_at, expires_at, ip) VALUES (?, ?, ?, ?, ?)",
+    [user.id, hashResetToken(token), utcnow(), addMs(RESET_TTL_MINUTES * MINUTE), ctx.ip],
+  );
+  const link = `${ctx.settings.publicBaseUrl.replace(/\/+$/, "")}/reset-password?token=${token}`;
+  const app = ctx.settings.appName;
+  const name = String(user.full_name || "").split(" ")[0] || "there";
+  const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  try {
+    await sendMail(ctx.settings, {
+      to: user.email,
+      subject: `Reset your ${app} password`,
+      text:
+        `Hi ${name},\n\nSomeone asked to reset the password for your ${app} account.\n` +
+        `Open this link to choose a new password (it works once, for ${RESET_TTL_MINUTES} minutes):\n\n${link}\n\n` +
+        `If you didn't ask for this, ignore this email. Your password stays the same.\n\n- ${app}`,
+      html:
+        `<div style="font-family:Arial,sans-serif;font-size:15px;color:#1a1f36;line-height:1.5;max-width:520px">` +
+        `<p>Hi ${esc(name)},</p><p>Someone asked to reset the password for your ${esc(app)} account.</p>` +
+        `<p><a href="${esc(link)}" style="display:inline-block;background:#1f3a8a;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:6px;font-weight:bold">Choose a new password</a></p>` +
+        `<p style="color:#5b6275;font-size:13px">The link works once, for ${RESET_TTL_MINUTES} minutes. If the button doesn't open, copy this address into your browser:<br>` +
+        `<span style="word-break:break-all">${esc(link)}</span></p>` +
+        `<p style="color:#5b6275;font-size:13px">If you didn't ask for this, ignore this email. Your password stays the same.</p>` +
+        `<p>${esc(app)}</p></div>`,
+    });
+  } catch (err) {
+    if (err instanceof MailNotConfigured) throw err;
+    // Keep the answer the same; the log says what went wrong.
+    console.error("password reset email failed", err instanceof Error ? err.message : err);
+  }
+  await ctx.audit("user.password_reset_requested", "user", user.id);
+  return sent;
+});
+
+api.route("POST", "/api/auth/reset", { body: ResetIn, rate: "password_reset" }, async (ctx) => {
+  const row = await ctx.db.one(
+    `SELECT r.id, r.user_id, r.expires_at, r.used_at, u.email, u.full_name, u.status
+     FROM password_resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ?`,
+    [hashResetToken(ctx.body.token.trim())],
+  );
+  if (!row || row.used_at || row.status !== "active") {
+    throw new ApiError(400, "invalid_reset_link", "This reset link isn't valid any more. It may have been used already. Ask for a new one.");
+  }
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
+    throw new ApiError(400, "expired_reset_link", `This reset link has expired (links work for ${RESET_TTL_MINUTES} minutes). Ask for a new one.`);
+  }
+  const problems = passwordProblems(ctx.body.new_password, { email: row.email, name: row.full_name });
+  if (problems.length) {
+    throw new ApiError(422, "weak_password", problems[0], { fields: { new_password: problems.join(" ") } });
+  }
+  const now = utcnow();
+  await ctx.db.execute(
+    `UPDATE users SET password_hash = ?, must_change_password = false, failed_logins = 0, locked_until = NULL,
+            updated_at = ? WHERE id = ?`,
+    [await hashPassword(ctx.body.new_password), now, row.user_id],
+  );
+  await ctx.db.execute("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL", [now, row.user_id]);
+  // Whoever had the old password is signed out everywhere; this browser is signed in fresh.
+  await destroyUserSessions(ctx.db, row.user_id);
+  if (ctx.user) await destroySession(ctx.db, ctx.user.sessionId);
+  await ctx.audit("user.password_reset", "user", row.user_id);
+  const csrf = await startSession(ctx, row.user_id);
+  return { user: await userPayload(ctx.db, row.user_id), csrf };
 });

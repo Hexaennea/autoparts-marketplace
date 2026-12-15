@@ -1,6 +1,7 @@
 // Shopper orders: checkout, payment confirmation (Razorpay or the test gateway), history, cancel, return.
 
 import { z } from "zod";
+import { ACTIVE_CLAIM, CLAIM_STATUS_LABEL, type ClaimStatus, claimRef, warrantyUntil } from "../services/warranty.js";
 import { type Db, type Row, utcnow } from "../db.js";
 import { ApiError, type Ctx, RawResponse, api, forbidden, notFound, pageMeta, paginate, pathInt } from "../http.js";
 import { mediaUrl } from "../services/catalog.js";
@@ -55,6 +56,14 @@ const ReasonIn = z.object({
   reason: LongText(3, 500),
 });
 
+/** A UPI ID: name@bank (letters, digits, dot, hyphen, underscore). */
+export const UPI_ID = /^[A-Za-z0-9._-]{2,64}@[A-Za-z][A-Za-z0-9]{1,31}$/;
+
+const ReturnIn = ReasonIn.extend({
+  // Cash on delivery only: where Partzit sends the refund.
+  refund_upi: z.string().trim().max(100).optional(),
+});
+
 /** Shopper order filters: an order matches a status group when any of its shipments is in it. */
 const ORDER_GROUPS = {
   awaiting_payment: ["pending_payment"],
@@ -87,7 +96,9 @@ export async function fulfilmentOut(
 ): Promise<Record<string, unknown>> {
   const items = await db.all(
     `SELECT oi.id, oi.product_id, oi.title, oi.brand, oi.part_number, oi.sku, oi.unit_price_paise,
-            oi.quantity, oi.line_total_paise, oi.gst_rate_bps, oi.hsn_code, oi.list_price_paise,
+            oi.quantity, oi.line_total_paise, oi.gst_rate_bps, oi.hsn_code, oi.list_price_paise, oi.warranty_months,
+            (SELECT c.id FROM warranty_claims c WHERE c.order_item_id = oi.id ORDER BY c.id DESC LIMIT 1) AS claim_id,
+            (SELECT c.status FROM warranty_claims c WHERE c.order_item_id = oi.id ORDER BY c.id DESC LIMIT 1) AS claim_status,
             (SELECT m.thumb_path FROM media m WHERE m.product_id = oi.product_id ORDER BY m.position, m.id LIMIT 1) AS thumb
      FROM order_items oi WHERE oi.fulfilment_id = ? ORDER BY oi.id`,
     [f.id],
@@ -111,15 +122,29 @@ export async function fulfilmentOut(
     cancel_reason: f.cancel_reason,
     return_reason: f.return_reason,
     refund_paise: f.refund_paise,
+    // Cash on delivery return: amount owed to the buyer, where it goes and when it was sent.
+    refund_due_paise: Number(f.refund_due_paise ?? 0),
+    refund_upi: f.refund_upi ?? null,
+    refund_reference: f.refund_reference ?? null,
+    refund_paid_at: f.refund_paid_at ?? null,
     shipped_at: f.shipped_at,
     delivered_at: f.delivered_at,
     invoice_number: f.invoice_number ?? null,
-    items: items.map(({ thumb, list_price_paise, ...rest }) => ({
+    items: items.map(({ thumb, list_price_paise, claim_id, claim_status, warranty_months, ...rest }) => {
+      const until = warrantyUntil(f.delivered_at, Number(warranty_months ?? 0));
+      const active = claim_status !== null && claim_status !== undefined && ACTIVE_CLAIM.includes(claim_status);
+      return {
       ...rest,
+      warranty_months: Number(warranty_months ?? 0),
+      // Last day of the warranty (null before delivery or without warranty) and the latest claim.
+      warranty_until: until ? until.toISOString() : null,
+      warranty_claim: claim_id ? { id: claim_id, ref: claimRef(claim_id), status: claim_status, label: CLAIM_STATUS_LABEL[claim_status as ClaimStatus] ?? claim_status } : null,
+      can_claim_warranty: perspective === "buyer" && f.status === "delivered" && until !== null && until.getTime() >= Date.now() && !active,
       // The price before the mechanic trade discount; null when the line had no discount.
       list_price_paise: list_price_paise === null || list_price_paise === undefined ? null : Number(list_price_paise),
       image: mediaUrl(thumb),
-    })),
+    };
+    }),
     events: events.map((e) => ({ ...e, label: STATUS_LABEL[e.status] ?? e.status })),
   };
   if (perspective === "buyer") {
@@ -211,11 +236,15 @@ export async function orderOut(db: Db, order: Row, { returnDays }: { returnDays:
   };
 }
 
-/** The shipment's GST invoice as a PDF download; 404 until it has shipped. */
-export async function invoiceResponse(ctx: Ctx, f: Row): Promise<RawResponse> {
+/**
+ * The shipment's GST invoice as a PDF download; 404 until it has shipped. The buyer's copy names the
+ * seller by shop name only (no address, GSTIN or phone), so buyers order through Partzit rather than
+ * contacting the seller directly; the seller's and admin's copies carry the full details.
+ */
+export async function invoiceResponse(ctx: Ctx, f: Row, { buyerCopy = false } = {}): Promise<RawResponse> {
   const invoice = await loadInvoice(ctx.db, f, ctx.settings.appName);
   if (!invoice) throw notFound("Invoice");
-  return new RawResponse(await invoicePdf(invoice), "application/pdf", {
+  return new RawResponse(await invoicePdf(invoice, { sellerDetails: !buyerCopy }), "application/pdf", {
     "content-disposition": `attachment; filename="${invoiceFileName(invoice.number)}"`,
     "cache-control": "private, no-store",
   });
@@ -413,7 +442,7 @@ api.route("GET", "/api/orders/{order_id:int}/fulfilments/{fulfilment_id:int}/inv
   const order = await ownOrder(ctx, pathInt(ctx, "order_id"));
   const f = await ctx.db.one("SELECT * FROM fulfilments WHERE id = ? AND order_id = ?", [pathInt(ctx, "fulfilment_id"), order.id]);
   if (!f) throw notFound("Shipment");
-  return invoiceResponse(ctx, f);
+  return invoiceResponse(ctx, f, { buyerCopy: true });
 });
 
 async function ownFulfilment(ctx: Ctx): Promise<[Row, Row]> {
@@ -448,15 +477,22 @@ api.route(
 api.route(
   "POST",
   "/api/orders/{order_id:int}/fulfilments/{fulfilment_id:int}/return",
-  { auth: "user", body: ReasonIn, rate: "write" },
+  { auth: "user", body: ReturnIn, rate: "write" },
   async (ctx) => {
     const [order, f] = await ownFulfilment(ctx);
     const days = await returnDays(ctx);
+    const upi = ctx.body.refund_upi?.trim() || null;
+    if (order.payment_method === "cod" && (!upi || !UPI_ID.test(upi))) {
+      throw new ApiError(422, "validation_error", "Enter the UPI ID for your refund.", {
+        fields: { refund_upi: upi ? "That doesn't look like a UPI ID (for example name@okaxis)." : "You paid cash, so the refund is sent by UPI." },
+      });
+    }
     if (f.status === "delivered" && !withinReturnWindow(f, days)) {
-      throw new ApiError(409, "return_window_closed", `Returns are accepted within ${days} days of delivery.`);
+      throw new ApiError(409, "return_window_closed", `Returns are accepted within ${days} ${days === 1 ? "day" : "days"} of delivery.`);
     }
     await transition(ctx.db, f, "request_return", "buyer", ctx.requireUser().id, ctx.body.reason, {
       return_reason: ctx.body.reason,
+      ...(order.payment_method === "cod" ? { refund_upi: upi } : {}),
     });
     await ctx.audit("fulfilment.return_requested", "fulfilment", f.id, { order: order.number });
     return orderOut(ctx.db, await freshOrder(ctx, order.id), { returnDays: days });

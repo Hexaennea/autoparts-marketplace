@@ -108,6 +108,31 @@ if ($rzpKeyId -and $rzpKeySecret) {
 } else {
   Write-Host "  Razorpay keys not set: online payment uses the test gateway" -ForegroundColor Yellow
 }
+# Gmail for outgoing email (forgot password). The address is a plain setting; the App Password is a
+# secret. Both empty = password reset emails are not sent on the test site.
+$gmailUser = $cfg["GMAIL_USER"]
+$gmailPass = $cfg["GMAIL_APP_PASSWORD"]
+if ($gmailUser -and $gmailPass) {
+  Set-Secret "pp-gmail-app-password" $gmailPass
+  $secretNames += "pp-gmail-app-password"
+} else {
+  Write-Host "  GMAIL_USER / GMAIL_APP_PASSWORD not set: forgot-password emails will not be sent" -ForegroundColor Yellow
+}
+$srEmail = $cfg["SHIPROCKET_EMAIL"]
+$srPass = $cfg["SHIPROCKET_PASSWORD"]
+$srHook = $cfg["SHIPROCKET_WEBHOOK_TOKEN"]
+if ($srEmail -and $srPass) {
+  Set-Secret "pp-shiprocket-password" $srPass
+  $secretNames += "pp-shiprocket-password"
+  if ($srHook) {
+    Set-Secret "pp-shiprocket-webhook-token" $srHook
+    $secretNames += "pp-shiprocket-webhook-token"
+  } else {
+    Write-Host "  SHIPROCKET_WEBHOOK_TOKEN not set: courier updates come only from the 3-hourly check" -ForegroundColor Yellow
+  }
+} else {
+  Write-Host "  SHIPROCKET_EMAIL / SHIPROCKET_PASSWORD not set: Shiprocket runs in practice mode (no real shipments)" -ForegroundColor Yellow
+}
 foreach ($s in $secretNames) {
   Invoke-Gcloud secrets add-iam-policy-binding $s "--member=serviceAccount:$runAccount" --role=roles/secretmanager.secretAccessor | Out-Null
 }
@@ -125,6 +150,8 @@ $envVars = @(
   "PARTPILOT_MEDIA_BUCKET=$bucket"
 )
 if ($secretNames -contains "pp-razorpay-key-secret") { $envVars += "RAZORPAY_KEY_ID=$rzpKeyId" }
+if ($secretNames -contains "pp-gmail-app-password") { $envVars += "GMAIL_USER=$gmailUser" }
+if ($secretNames -contains "pp-shiprocket-password") { $envVars += "SHIPROCKET_EMAIL=$srEmail" }
 # "Continue with Google": the Firebase project id is public (plain setting). Unset = button hidden.
 $firebaseProject = $cfg["FIREBASE_PROJECT_ID"]
 if ($firebaseProject) {
@@ -137,6 +164,9 @@ $secrets = "DATABASE_URL=pp-database-url:latest,SUPABASE_SECRET_KEY=pp-supabase-
 if ($secretNames -contains "pp-fcm-service-account") { $secrets += ",FCM_SERVICE_ACCOUNT=pp-fcm-service-account:latest" }
 if ($secretNames -contains "pp-razorpay-key-secret") { $secrets += ",RAZORPAY_KEY_SECRET=pp-razorpay-key-secret:latest" }
 if ($secretNames -contains "pp-razorpay-webhook-secret") { $secrets += ",RAZORPAY_WEBHOOK_SECRET=pp-razorpay-webhook-secret:latest" }
+if ($secretNames -contains "pp-gmail-app-password") { $secrets += ",GMAIL_APP_PASSWORD=pp-gmail-app-password:latest" }
+if ($secretNames -contains "pp-shiprocket-password") { $secrets += ",SHIPROCKET_PASSWORD=pp-shiprocket-password:latest" }
+if ($secretNames -contains "pp-shiprocket-webhook-token") { $secrets += ",SHIPROCKET_WEBHOOK_TOKEN=pp-shiprocket-webhook-token:latest" }
 Invoke-Gcloud run deploy $Service --source . --region=$Region --port=8000 --allow-unauthenticated `
   --memory=512Mi --cpu=1 --min-instances=0 --max-instances=1 `
   "--set-env-vars=$envVars" "--set-secrets=$secrets"

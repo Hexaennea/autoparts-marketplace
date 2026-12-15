@@ -7,6 +7,7 @@ import { invalidate, useDebounced, useQuery } from "../../lib/query";
 import { Link, useSearchParams } from "../../lib/router";
 import type { Fulfilment, Order, Paged } from "../../lib/types";
 import { useToast } from "../../state/app";
+import { WarrantyLine } from "../Warranty";
 import { FALLBACK_ART, StatusBadge, SummaryRows, TrackingRoute } from "../../ui/commerce";
 import { Alert, Button, Dialog, Empty, ErrorState, Field, PageHeader, Pagination, SkeletonCards, SkeletonDetail, Tabs } from "../../ui/core";
 
@@ -48,7 +49,7 @@ export function OrdersPage() {
   const neverOrdered = data?.total === 0 && !filtered;
   return (
     <div className="container page">
-      <PageHeader title="Orders" />
+      <PageHeader title="Orders" actions={<Button size="sm" to="/account/warranty">Warranty claims</Button>} />
       {!neverOrdered && (
         <div className="card order-filters">
           <Tabs<StatusTab>
@@ -112,18 +113,29 @@ export function OrdersPage() {
   );
 }
 
-function ReasonDialog({ open, title, label, cta, onClose, onSubmit }: { open: boolean; title: string; label: string; cta: string; onClose: () => void; onSubmit: (reason: string) => Promise<void> }) {
+/** Reason for a cancel or return; `askUpi` adds the UPI ID a cash on delivery refund is sent to. */
+function ReasonDialog({ open, title, label, cta, askUpi = false, onClose, onSubmit }: { open: boolean; title: string; label: string; cta: string; askUpi?: boolean; onClose: () => void; onSubmit: (reason: string, upi: string) => Promise<void> }) {
   const [reason, setReason] = useState("");
+  const [upi, setUpi] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  const [errors, setErrors] = useState<{ reason?: string; refund_upi?: string }>({});
   const submit = async () => {
     setBusy(true);
-    setError(undefined);
-    try { await onSubmit(reason); setReason(""); } catch (err) { setError(err instanceof ApiError ? err.fields.reason ?? err.message : errorMessage(err)); } finally { setBusy(false); }
+    setErrors({});
+    try { await onSubmit(reason, upi); setReason(""); setUpi(""); } catch (err) {
+      setErrors(err instanceof ApiError ? { reason: err.fields.reason ?? (err.fields.refund_upi ? undefined : err.message), refund_upi: err.fields.refund_upi } : { reason: errorMessage(err) });
+    } finally { setBusy(false); }
   };
   return (
     <Dialog open={open} onClose={onClose} title={title} footer={<><Button variant="ghost" onClick={onClose}>Keep order</Button><Button variant="danger" busy={busy} onClick={() => void submit()}>{cta}</Button></>}>
-      <Field label={label} error={error}>{(p) => <textarea className="textarea" {...p} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
+      <div className="stack">
+        <Field label={label} error={errors.reason}>{(p) => <textarea className="textarea" {...p} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
+        {askUpi && (
+          <Field label="UPI ID for your refund" error={errors.refund_upi} hint="You paid cash, so Partzit sends the money back to this UPI ID once the seller gets the part back. For example name@okaxis.">
+            {(p) => <input className="input" {...p} autoComplete="off" spellCheck={false} maxLength={100} value={upi} onChange={(e) => setUpi(e.target.value)} />}
+          </Field>
+        )}
+      </div>
     </Dialog>
   );
 }
@@ -132,8 +144,8 @@ function Shipment({ order, f, onChange }: { order: Order; f: Fulfilment; onChang
   const toast = useToast();
   const [dialog, setDialog] = useState<"" | "cancel" | "return">("");
   const unpaid = f.status === "pending_payment";
-  const act = async (kind: "cancel" | "return", reason: string) => {
-    const updated = await api.post<Order>(`/api/orders/${order.id}/fulfilments/${f.id}/${kind}`, { reason });
+  const act = async (kind: "cancel" | "return", reason: string, upi = "") => {
+    const updated = await api.post<Order>(`/api/orders/${order.id}/fulfilments/${f.id}/${kind}`, kind === "return" && order.payment_method === "cod" ? { reason, refund_upi: upi } : { reason });
     onChange(updated);
     invalidate("/api/orders");
     setDialog("");
@@ -155,8 +167,12 @@ function Shipment({ order, f, onChange }: { order: Order; f: Fulfilment; onChang
           <div className="row row--wrap"><a className="btn btn--secondary btn--sm" href={`/api/orders/${order.id}/fulfilments/${f.id}/invoice.pdf`} download><LuDownload aria-hidden="true" /> GST invoice</a></div>
         )}
         {f.status === "cancelled" && <Alert kind="bad" title="Cancelled">{f.cancel_reason}{f.refund_paise ? ` · ${rupees(f.refund_paise)} refunded` : ""}</Alert>}
-        {f.status === "return_requested" && <Alert kind="warn" title="Return requested">{f.return_reason}</Alert>}
-        {f.status === "returned" && <Alert kind="ok" title="Returned">{f.refund_paise ? `${rupees(f.refund_paise)} refunded.` : "Refund settled with the seller."}</Alert>}
+        {f.status === "return_requested" && <Alert kind="warn" title="Return requested">{f.return_reason}{f.refund_upi ? ` · Refund to ${f.refund_upi}` : ""}</Alert>}
+        {f.status === "returned" && (
+          (f.refund_due_paise ?? 0) > 0 && !f.refund_paid_at
+            ? <Alert kind="warn" title={`Refund of ${rupees(f.refund_due_paise ?? 0)} on its way`}>{f.refund_upi ? `Partzit will send it to ${f.refund_upi} within 3 working days.` : "Partzit will contact you to send it."}</Alert>
+            : <Alert kind="ok" title="Returned">{f.refund_paise ? `${rupees(f.refund_paise)} refunded${f.refund_reference ? ` by UPI · reference ${f.refund_reference}` : ""}.` : "Refund settled with the seller."}</Alert>
+        )}
         <ul className="cart-lines cart-lines--flat">
           {f.items.map((i) => (
             <li key={i.id} className="cart-line">
@@ -171,6 +187,7 @@ function Shipment({ order, f, onChange }: { order: Order; f: Fulfilment; onChang
                     <span className="off">Trade saving {rupees((i.list_price_paise - i.unit_price_paise) * i.quantity)}</span>
                   </div>
                 )}
+                <WarrantyLine order={order} item={i} onChange={onChange} />
                 {f.status === "delivered" && (
                   i.reviewed
                     ? <Link to={`/p/${i.product_id}#reviews`} className="review-link review-link--done small"><LuCircleCheck aria-hidden="true" /> You reviewed this order</Link>
@@ -203,7 +220,7 @@ function Shipment({ order, f, onChange }: { order: Order; f: Fulfilment; onChang
         </dl>
       </div>
       <ReasonDialog open={dialog === "cancel"} title={unpaid ? "Cancel this order?" : "Cancel this shipment?"} label="Why are you cancelling?" cta={unpaid ? "Cancel order" : "Cancel shipment"} onClose={() => setDialog("")} onSubmit={(r) => act("cancel", r)} />
-      <ReasonDialog open={dialog === "return"} title="Return this shipment" label="What's wrong with the fit?" cta="Request return" onClose={() => setDialog("")} onSubmit={(r) => act("return", r)} />
+      <ReasonDialog open={dialog === "return"} title="Return this shipment" label="What's wrong with the fit?" cta="Request return" askUpi={order.payment_method === "cod"} onClose={() => setDialog("")} onSubmit={(r, upi) => act("return", r, upi)} />
     </section>
   );
 }

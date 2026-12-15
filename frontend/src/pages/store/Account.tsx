@@ -2,6 +2,7 @@ import { useState } from "react";
 import { LuCar, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
 import heartArt from "../../assets/art/headlight.svg";
 import { api, ApiError, errorMessage } from "../../lib/api";
+import { useChanged } from "../../lib/changed";
 import { useQuery } from "../../lib/query";
 import { Link, useSearchParams } from "../../lib/router";
 import type { Address, GarageEntry, Order, Paged, ProductCard, User } from "../../lib/types";
@@ -18,6 +19,7 @@ function Profile() {
   const { user, setSession } = useAuth();
   const toast = useToast();
   const [form, setForm] = useState({ full_name: user?.full_name ?? "", phone: user?.phone ?? "" });
+  const { changed, reset } = useChanged(form);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const save = async () => {
@@ -27,6 +29,7 @@ function Profile() {
       const updated = await api.patch<User>("/api/me", { full_name: form.full_name, phone: form.phone || null });
       const session = await api.get<{ csrf: string }>("/api/auth/session");
       setSession({ user: updated, csrf: session.csrf });
+      reset(form);
       toast("Profile saved.");
     } catch (err) {
       if (err instanceof ApiError) setErrors(err.fields);
@@ -39,7 +42,7 @@ function Profile() {
         <Field label="Full name" error={errors.full_name}>{(p) => <input className="input" {...p} value={form.full_name} maxLength={80} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />}</Field>
         <Field label="Mobile number" optional error={errors.phone}>{(p) => <input className="input" {...p} type="tel" value={form.phone} maxLength={14} onChange={(e) => setForm({ ...form, phone: e.target.value })} />}</Field>
         <Field label="Email" hint="Contact support to change your sign-in email.">{(p) => <input className="input" {...p} value={user?.email ?? ""} disabled />}</Field>
-        <div className="span-2"><Button type="submit" variant="primary" busy={busy}>Save changes</Button></div>
+        <div className="span-2"><Button type="submit" variant="primary" busy={busy} disabled={!changed}>Save changes</Button></div>
       </form>
     </Card>
   );

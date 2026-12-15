@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { date } from "../../lib/format";
+import { useChanged } from "../../lib/changed";
 import { useQuery } from "../../lib/query";
 import { useToast } from "../../state/app";
 import { StatusBadge } from "../../ui/commerce";
@@ -16,11 +17,17 @@ interface Profile {
 export function SellerSettings() {
   const q = useQuery<Profile>("/api/seller/profile");
   const toast = useToast();
-  const [form, setForm] = useState({ display_name: "", phone: "", address_line: "", city: "", state: "", pincode: "", low_stock_threshold: "3" });
+  const [form, setForm] = useState({ display_name: "", phone: "", address_line: "", city: "", state: "", pincode: "", low_stock_threshold: "5" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const p = q.data;
-  useEffect(() => { if (p) setForm({ display_name: p.display_name, phone: p.phone, address_line: p.address_line, city: p.city, state: p.state, pincode: p.pincode, low_stock_threshold: String(p.low_stock_threshold ?? 3) }); }, [p]);
+  const { changed, reset } = useChanged(form);
+  useEffect(() => {
+    if (!p) return;
+    const next = { display_name: p.display_name, phone: p.phone, address_line: p.address_line, city: p.city, state: p.state, pincode: p.pincode, low_stock_threshold: String(p.low_stock_threshold ?? 5) };
+    setForm(next);
+    reset(next);
+  }, [p]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     setBusy(true);
     setErrors({});
@@ -48,7 +55,7 @@ export function SellerSettings() {
                 : "Off: shoppers won't see a low stock message and you won't get low stock notices."}>
               {(x) => <input className="input" {...x} inputMode="numeric" maxLength={3} style={{ maxWidth: 120 }} value={form.low_stock_threshold} onChange={(e) => setForm({ ...form, low_stock_threshold: e.target.value.replace(/\D/g, "") })} />}
             </Field>
-            <div className="span-2"><Button type="submit" variant="primary" busy={busy}>Save</Button></div>
+            <div className="span-2"><Button type="submit" variant="primary" busy={busy} disabled={!changed}>Save</Button></div>
           </form>
         </Card>
         <Card title="Verification" pad>

@@ -300,22 +300,23 @@
 
 /* ================= Home: trust, label story, categories, brands, sell ================= */
 /* Four promises in one white card that overlaps the bottom of the hero. */
-.trust { position: relative; z-index: 2; list-style: none; margin: calc(-1 * var(--s8)) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--label); border: 1px solid var(--rule); border-radius: var(--r-lg); box-shadow: var(--lift-2); }
-.trust li { display: flex; align-items: center; gap: var(--s4); padding: var(--s5) var(--s6); min-width: 0; }
-.trust li + li { border-left: 1px solid var(--rule); }
-.trust__icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); flex: none; }
-.trust__icon svg { width: 22px; height: 22px; stroke-width: 1.75; }
+.trust { position: relative; z-index: 2; list-style: none; margin: calc(-1 * var(--s8)) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--label); border: 1px solid rgba(15, 23, 42, 0.07); border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 24px 48px -28px rgba(15, 23, 42, 0.35); }
+.trust li { display: flex; align-items: flex-start; gap: var(--s4); padding: 26px 28px; min-width: 0; }
+.trust li + li { border-left: 1px solid rgba(15, 23, 42, 0.07); }
+/* Quiet numerals in place of icons: a thin accent rule over a small tabular number. */
+.trust__num { flex: none; padding-top: 6px; border-top: 2px solid var(--accent); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--ink-3); font-variant-numeric: tabular-nums; line-height: 1; }
 .trust li > div { min-width: 0; }
-.trust strong { display: block; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
-.trust li > div > span { display: block; font-size: var(--fs-xs); color: var(--ink-3); margin-top: 2px; }
+.trust strong { display: block; font-family: var(--font-display); font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); line-height: 1.3; }
+.trust li > div > span { display: block; font-size: var(--fs-xs); color: var(--ink-3); margin-top: 4px; line-height: 1.45; }
 @media (max-width: 1024px) {
   .trust { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .trust { margin-top: var(--s5); }
-  .trust li, .trust li + li { padding: var(--s4); border-left: 0; }
-  .trust li:nth-child(2n) { border-left: 1px solid var(--rule); }
-  .trust li:nth-child(n + 3) { border-top: 1px solid var(--rule); }
+  .trust li, .trust li + li { padding: 20px; border-left: 0; }
+  .trust li:nth-child(2n) { border-left: 1px solid rgba(15, 23, 42, 0.07); }
+  .trust li:nth-child(n + 3) { border-top: 1px solid rgba(15, 23, 42, 0.07); }
 }
-@media (max-width: 480px) { .trust li { flex-direction: column; align-items: flex-start; gap: var(--s2); } .trust__icon { width: 36px; height: 36px; } }
+@media (max-width: 480px) { .trust li { flex-direction: column; gap: var(--s3); padding: 16px; } .trust strong { font-size: var(--fs-sm); } }
 
 .story { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: var(--s16); align-items: center; }
 .story__copy h2 { font-family: var(--font-heading); font-weight: var(--fw-heading); font-size: clamp(1.75rem, 1.3rem + 1.3vw, 2.5rem); letter-spacing: var(--track-heading); line-height: 1.12; max-width: 18ch; }
@@ -736,27 +737,36 @@
 .sheet-signin { display: flex; flex-direction: column; gap: var(--s3); padding-bottom: var(--s4); margin-bottom: var(--s2); border-bottom: 1px solid var(--rule); }
 
 /* ================= Car maker logos: a slow, endless slide (BrandStrip in Home.tsx) ================= */
-.brandstrip { padding: var(--s10) 0 var(--s4); }
-.brandstrip__title { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-3); letter-spacing: var(--track-label, 0.04em); text-transform: uppercase; margin: 0 0 var(--s4); }
+.brandstrip { padding: var(--s12, 48px) 0 var(--s6); }
+/* Centred label between two hairlines. */
+.brandstrip__title { display: flex; align-items: center; gap: var(--s5); font-size: 11px; font-weight: 600; color: var(--ink-3); letter-spacing: 0.16em; text-transform: uppercase; margin: 0 0 var(--s6); }
+.brandstrip__title::before, .brandstrip__title::after { content: ""; flex: 1; height: 1px; background: rgba(15, 23, 42, 0.1); }
 .brandstrip__viewport { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
-.brandstrip__track { display: flex; width: max-content; gap: 14px; margin: 0; padding: 4px 0; list-style: none; animation: brand-slide var(--slide-time, 60s) linear infinite; }
+.brandstrip__track { display: flex; width: max-content; gap: 18px; align-items: center; margin: 0; padding: 10px 0 18px; list-style: none; animation: brand-slide var(--slide-time, 60s) linear infinite; }
 .brandstrip__track.is-still { animation: none; }
 .brandstrip__viewport:hover .brandstrip__track, .brandstrip__track:focus-within { animation-play-state: paused; }
 /* The track holds the list twice; moving by half its width (plus half a gap) lands exactly on the copy. */
-@keyframes brand-slide { from { transform: translateX(0); } to { transform: translateX(calc(-50% - 7px)); } }
+@keyframes brand-slide { from { transform: translateX(0); } to { transform: translateX(calc(-50% - 9px)); } }
 .brandstrip__item { flex: none; }
-.brandstrip__logo { display: grid; place-items: center; width: 104px; height: 72px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--label); cursor: pointer; transition: border-color var(--t-fast), box-shadow var(--t-fast); }
-.brandstrip__logo:hover { border-color: var(--brand); box-shadow: 0 4px 14px -8px rgba(15, 23, 42, 0.35); }
+/* Logos sit quietly in one tone and come to full colour on hover or focus. */
+.brandstrip__logo { display: grid; place-items: center; width: 150px; height: 92px; padding: 16px 24px; border: 1px solid transparent; border-radius: 14px; background: transparent; cursor: pointer;
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 220ms ease, border-color 220ms ease, background-color 220ms ease; }
+.brandstrip__logo img { filter: grayscale(1) contrast(1.1); opacity: 0.72; transition: filter 220ms ease, opacity 220ms ease; }
+.brandstrip__logo:hover, .brandstrip__logo:focus-visible { transform: translateY(-2px); background: #fff; border-color: rgba(15, 23, 42, 0.07); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 14px 28px -16px rgba(15, 23, 42, 0.3); }
+.brandstrip__logo:hover img, .brandstrip__logo:focus-visible img { filter: none; opacity: 1; }
+.brandstrip__logo:active { transform: translateY(-1px) scale(0.98); }
 .brandstrip__logo:focus-visible { outline-offset: -2px; }
 .brandstrip__logo img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
-.brandstrip__name { font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); text-align: center; line-height: 1.2; }
+.brandstrip__name { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-3); letter-spacing: 0.02em; text-align: center; line-height: 1.2; }
 @media (max-width: 768px) {
   .brandstrip { padding-top: var(--s8); }
-  .brandstrip__logo { width: 84px; height: 60px; padding: 6px 10px; }
+  .brandstrip__logo { width: 112px; height: 72px; padding: 10px 16px; border-radius: 12px; }
+  .brandstrip__logo img { opacity: 0.7; }
 }
 @media (prefers-reduced-motion: reduce) {
   .brandstrip__viewport { overflow-x: auto; scrollbar-width: none; }
   .brandstrip__track { animation: none; }
+  .brandstrip__logo, .brandstrip__logo:hover, .brandstrip__logo:active { transform: none; }
   .brandstrip__item:nth-child(n + 1):has(> [tabindex="-1"]) { display: none; }
 }
 
@@ -764,3 +774,6 @@
 .review-lines li.review-lines__group { background: var(--label-sunk); font-size: var(--fs-xs); color: var(--ink-2); padding-top: 9px; padding-bottom: 9px; }
 .review-lines li.review-lines__sub { color: var(--ink-2); }
 .review-lines__amount { min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+/* "Forgot password?" sits on the Password label line, at the right. */
+.auth__pw { position: relative; }
+.auth__forgot { position: absolute; top: 0; right: 0; line-height: inherit; }

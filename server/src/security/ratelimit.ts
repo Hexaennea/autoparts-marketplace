@@ -14,6 +14,8 @@ export const RULES: Record<string, Rule> = {
   // registering. Its own allowance, so those tries don't run into the sign-up limit above.
   seller_apply: { limit: 15, windowSeconds: 600 },
   password: { limit: 5, windowSeconds: 600 },
+  // Forgot password: per IP, and separately per email address (see api/auth.ts).
+  password_reset: { limit: 5, windowSeconds: 900 },
   write: { limit: 120, windowSeconds: 60 },
   upload: { limit: 30, windowSeconds: 60 },
   checkout: { limit: 10, windowSeconds: 60 },

@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { type Deposit, SellerDepositCard } from "../Deposit";
 import { date, matchesSearch, rupees } from "../../lib/format";
 import { useQuery } from "../../lib/query";
 import { Link } from "../../lib/router";
@@ -11,12 +12,13 @@ interface Line {
 interface CoveredOrder { id: number; number: string; invoice_number: string | null; delivered_at: string | null; gross_paise: number; commission_paise: number; tcs_paise: number; net_paise: number }
 interface Settlement {
   id: number; reference: string; batch_reference?: string | null; gross_paise: number; commission_paise: number; tcs_paise: number;
-  refund_paise?: number; net_paise: number; fulfilment_count: number; created_at: string; orders?: CoveredOrder[];
+  refund_paise?: number; deposit_paise?: number; net_paise: number; fulfilment_count: number; created_at: string; orders?: CoveredOrder[];
 }
 interface Payouts {
   eligible_paise: number; holding_paise: number; in_transit_paise: number; in_transit_count?: number; paid_paise: number; paid_count?: number;
   return_window_days: number; eligible: Line[]; holding: Line[]; on_hold?: Line[]; on_hold_paise?: number;
-  lifetime?: { gross_paise: number; commission_paise: number; tcs_paise: number; refund_paise: number; net_paise: number };
+  lifetime?: { gross_paise: number; commission_paise: number; tcs_paise: number; refund_paise: number; deposit_paise?: number; net_paise: number };
+  deposit?: Deposit;
   history: Settlement[];
 }
 
@@ -79,7 +81,7 @@ function SettlementRow({ p, open, onToggle }: { p: Settlement; open: boolean; on
         <td className="right">{rupees(p.gross_paise)}</td>
         <td className="right">− {rupees(p.commission_paise)}</td>
         <td className="right">− {rupees(p.tcs_paise)}</td>
-        <td className="right strong">{rupees(p.net_paise)}</td>
+        <td className="right strong">{rupees(p.net_paise)}{(p.deposit_paise ?? 0) > 0 && <span className="cell-sub">{rupees(p.deposit_paise ?? 0)} kept for deposit</span>}</td>
         <td className="right">{orders.length > 0 && <Button size="sm" variant="ghost" aria-expanded={open} onClick={onToggle}>{open ? "Hide orders" : "Show orders"}</Button>}</td>
       </tr>
       {open && orders.length > 0 && (
@@ -117,7 +119,7 @@ export function PayoutsPage() {
   const paidCount = d ? d.paid_count ?? d.history.length : 0;
   return (
     <>
-      <PageHeader title="Payouts" subtitle={d ? `Orders become payable ${d.return_window_days} days after delivery. Settlements go to your registered bank account.` : undefined} />
+      <PageHeader title="Payouts" subtitle={d ? `Orders become payable ${d.return_window_days} ${d.return_window_days === 1 ? "day" : "days"} after delivery. Settlements go to your registered bank account.` : undefined} />
       {!d ? <SkeletonKpis n={5} /> : (
         <div className="kpis" style={{ "--n": 5 }}>
           <div className="kpi"><span className="micro">Ready for payout</span><span className="kpi__value">{rupees(d.eligible_paise)}</span><span className="kpi__note">{d.eligible.length} orders</span></div>
@@ -135,11 +137,13 @@ export function PayoutsPage() {
               <dt>Commission deducted</dt><dd>− {rupees(d.lifetime.commission_paise)}</dd>
               <dt>TCS deducted</dt><dd>− {rupees(d.lifetime.tcs_paise)}</dd>
               {d.lifetime.refund_paise > 0 && <><dt>Refunds deducted</dt><dd>− {rupees(d.lifetime.refund_paise)}</dd></>}
+              {(d.lifetime.deposit_paise ?? 0) > 0 && <><dt>Kept for security deposit</dt><dd>− {rupees(d.lifetime.deposit_paise ?? 0)}</dd></>}
               <dt>Paid to your bank</dt><dd className="strong">{rupees(d.lifetime.net_paise)}</dd>
             </dl>
             <p className="xs muted mt-4">TCS is deposited with the government against your GSTIN and can be claimed in your GST return.</p>
           </Card>
         )}
+        {d?.deposit && <SellerDepositCard deposit={d.deposit} />}
         <FilterBox value={find} onChange={setFind} placeholder="Search order number, invoice or payout reference" />
         <Card title="Ready for the next payout">{d ? <Lines lines={d.eligible} find={find} extra="none" empty="Nothing is past the return window yet." /> : <SkeletonTable rows={3} cols={7} />}</Card>
         {onHold.length > 0 && (

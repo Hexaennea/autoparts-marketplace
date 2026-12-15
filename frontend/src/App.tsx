@@ -1,9 +1,10 @@
 import { Suspense, lazy } from "react";
+import { MyClaimPage, MyClaimsPage } from "./pages/Warranty";
 import type { ReactNode } from "react";
 import { StoreLayout } from "./layouts/StoreLayout";
 import { Redirect, Routes, useRouter } from "./lib/router";
 import { AccountPage } from "./pages/store/Account";
-import { LoginPage, RegisterPage } from "./pages/store/Auth";
+import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from "./pages/store/Auth";
 import { CartPage } from "./pages/store/Cart";
 import { CheckoutPage, PaymentPage } from "./pages/store/Checkout";
 import { HomePage } from "./pages/store/Home";
@@ -121,9 +122,13 @@ export function App() {
           { path: "/orders/:id", render: (p) => <RequireAuth><OrderPage id={Number(p.id)} /></RequireAuth> },
           { path: "/orders/:id/pay", render: (p) => <RequireAuth><PaymentPage id={Number(p.id)} /></RequireAuth> },
           { path: "/account", render: () => <RequireAuth><AccountPage /></RequireAuth> },
+          { path: "/account/warranty", render: () => <RequireAuth><MyClaimsPage /></RequireAuth> },
+          { path: "/account/warranty/:id", render: (p) => <RequireAuth><MyClaimPage id={Number(p.id)} /></RequireAuth> },
           { path: "/notifications", render: () => <RequireAuth><div className="container page"><NotificationsPage /></div></RequireAuth> },
           { path: "/login", render: () => <LoginPage /> },
           { path: "/register", render: () => <RegisterPage /> },
+          { path: "/forgot-password", render: () => <ForgotPasswordPage /> },
+          { path: "/reset-password", render: () => <ResetPasswordPage /> },
           { path: "/sell", render: () => <SellPage /> },
           { path: "/parts", render: () => <PartsHubPage /> },
           { path: "/parts/:slug", render: (p) => <PartSheetPage key={p.slug} slug={String(p.slug)} /> },
