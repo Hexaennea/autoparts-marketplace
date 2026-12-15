@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PortalCrumbContext } from "../ui/core";
 import type { ReactNode } from "react";
 import type { IconType } from "react-icons";
@@ -6,7 +6,7 @@ import { LuExternalLink, LuLogOut, LuMenu, LuX } from "react-icons/lu";
 import { Link, NavLink, useRouter } from "../lib/router";
 import { useAuth } from "../state/app";
 import { useSignOut } from "../ui/exitConfirm";
-import { useAutoReveal, usePageFade } from "../ui/motion";
+import { useAutoReveal, usePageFade, useSlidingIndicator, useSwipeDismiss } from "../ui/motion";
 import { LanguageSwitch } from "../ui/language";
 import { Logo } from "./StoreLayout";
 
@@ -28,6 +28,19 @@ export function PortalLayout({ area, nav, children, banner }: { area: string; na
   // Cards and product tiles fade up as they scroll into view, on every page.
   useAutoReveal(main, ".kpi, .card:not(.card .card)");
   useEffect(() => setOpen(false), [pathname]);
+  // On small screens the menu slides in from the left; a finger can swipe it back out, and the
+  // shade behind it lightens as it goes.
+  const rail = useRef<HTMLElement>(null);
+  const scrim = useRef<HTMLButtonElement>(null);
+  const shade = useCallback((amount: number | null) => {
+    const s = scrim.current;
+    if (!s) return;
+    s.style.transition = amount === null ? "" : "none";
+    s.style.opacity = amount === null ? "" : String(amount);
+  }, []);
+  // The highlight behind the current menu item slides to the new one when the page changes.
+  const navRef = useSlidingIndicator<HTMLElement>(pathname, { selector: ":scope > .portal__link.is-active", className: "nav-pill" });
+  useSwipeDismiss(rail, { enabled: open, side: "left", onDismiss: () => setOpen(false), onProgress: shade });
   // The page the rail marks as current, repeated as the top bar title.
   const [detail, setDetail] = useState<string | null>(null);
   const current = [...nav].sort((a, b) => b.to.length - a.to.length).find((n) => (n.exact ? pathname === n.to : pathname === n.to || pathname.startsWith(`${n.to}/`)));
@@ -35,12 +48,12 @@ export function PortalLayout({ area, nav, children, banner }: { area: string; na
   return (
     <div className={`portal ${open ? "is-open" : ""}`}>
       <a className="skip-link" href="#main">Skip to content</a>
-      <aside className="portal__rail carton" aria-label={`${area} navigation`}>
+      <aside ref={rail} className="portal__rail carton" aria-label={`${area} navigation`}>
         <div className="portal__brand">
           <Logo />
           <span className="portal__area">{area}</span>
         </div>
-        <nav className="portal__nav">
+        <nav ref={navRef} className="portal__nav">
           {nav.map((item) => (
             <NavLink key={item.to} to={item.to} exact={item.exact} className="portal__link">
               <item.icon aria-hidden="true" />
@@ -83,7 +96,8 @@ export function PortalLayout({ area, nav, children, banner }: { area: string; na
         {banner}
         <main id="main" className="portal__content" ref={main}><PortalCrumbContext.Provider value={setDetail}>{children}</PortalCrumbContext.Provider></main>
       </div>
-      {open && <button type="button" className="portal__scrim" aria-label="Close menu" onClick={() => setOpen(false)} />}
+      {/* Always in the page so it can fade out as well as in; out of reach while the menu is shut. */}
+      <button ref={scrim} type="button" className="portal__scrim" aria-label="Close menu" aria-hidden={!open} tabIndex={open ? 0 : -1} onClick={() => setOpen(false)} />
       {signOut.dialog}
     </div>
   );

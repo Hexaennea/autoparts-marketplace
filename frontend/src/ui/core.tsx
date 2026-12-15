@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuInfo, LuMinus, LuPlus, LuSearch, LuTriangleAlert, LuX } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import { Link } from "../lib/router";
-import { swapTabContent, useDrawerSwipe, useTabMarker } from "./motion";
+import { swapTabContent, useDrawerSwipe, useSlidingIndicator } from "./motion";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "ink" | "sticker" | "buy";
 
@@ -350,7 +350,15 @@ export function Dialog({ open, onClose, title, children, footer, wide, drawer }:
 export function Tabs<T extends string>({ value, onChange, items, label }: {
   value: T; onChange: (value: T) => void; items: { value: T; label: string; count?: number | undefined }[]; label: string;
 }) {
-  const listRef = useTabMarker<HTMLDivElement>(value, items.map((i) => `${i.value}:${i.label}:${i.count ?? ""}`).join("|"));
+  // The tab shows as chosen the moment it is clicked, while the old content is still fading out,
+  // and the underline slides from the old tab to the new one.
+  const [shown, setShown] = useState<T>(value);
+  useEffect(() => setShown(value), [value]);
+  const listRef = useSlidingIndicator<HTMLDivElement>(shown, {
+    selector: ':scope > .tab[aria-selected="true"]',
+    className: "tabs__ind",
+    signature: items.map((i) => `${i.value}:${i.label}:${i.count ?? ""}`).join("|"),
+  });
   return (
     <div className="tabs" role="tablist" aria-label={label} ref={listRef}>
       {items.map((item) => (
@@ -359,8 +367,8 @@ export function Tabs<T extends string>({ value, onChange, items, label }: {
           role="tab"
           type="button"
           className="tab"
-          aria-selected={item.value === value}
-          onClick={() => { if (item.value !== value) swapTabContent(listRef.current, () => onChange(item.value)); }}
+          aria-selected={item.value === shown}
+          onClick={() => { if (item.value !== value) { setShown(item.value); swapTabContent(listRef.current, () => onChange(item.value)); } }}
         >
           {item.label}
           {item.count !== undefined && <span className="tab__count">{item.count}</span>}

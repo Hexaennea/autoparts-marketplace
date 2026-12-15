@@ -42,6 +42,33 @@
 /* A press on a control inside a card should not also press the card. */
 .pcard:has(button:active, .btn:active) { transform: none; }
 
+/* Every other control answers on touch-down too. Only "scale" is used here (not "transform"), so
+   it adds to any movement a control already has. Tap highlight is turned off only where a control
+   shows its own press, and double-tap zoom no longer delays taps. */
+:where(a, button, summary, label, input, select, textarea, [role="button"], [role="tab"]) { touch-action: manipulation; }
+.tab, .portal__link, .portal__icon-btn, .hdr-action, .menu__item, .radio-card, .fitpick__make, .catnav__link, .finder__chip, .notice, .link-btn, .toast__close, .btn, .chip--link, .pcard, .cat-tile, .qty button { -webkit-tap-highlight-color: transparent; }
+.tab { transition: color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), scale var(--t-press) var(--ease-out); }
+.tab:active { scale: 0.96; }
+.portal__link { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), scale var(--t-press) var(--ease-out); }
+.portal__link:active { scale: 0.98; }
+.portal__icon-btn, .toast__close { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), scale var(--t-press) var(--ease-out); }
+.portal__icon-btn:active, .toast__close:active { scale: 0.9; }
+.hdr-action { transition: background-color var(--t-fast) var(--ease-out), scale var(--t-press) var(--ease-out); }
+.hdr-action:active { scale: 0.95; }
+.menu__item, .fitpick__make { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
+.menu__item:active, .fitpick__make:active, .notice:active { background-color: var(--shelf); }
+.radio-card { transition: border-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), scale var(--t-press) var(--ease-out); }
+.radio-card:active { scale: 0.985; }
+.catnav__link { transition: color var(--t-fast) var(--ease-out), scale var(--t-press) var(--ease-out); }
+.catnav__link:active { scale: 0.96; }
+.finder__chip:active { scale: 0.96; }
+.finder__chip { transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), color 160ms var(--ease-out), scale var(--t-press) var(--ease-out); }
+.link-btn { transition: opacity var(--t-fast) var(--ease-out); }
+.link-btn:active { opacity: 0.6; }
+/* Switches: the knob answers the finger with a slight squash before it slides. */
+.toggle input::after { transition: transform 280ms var(--ease-drawer), scale var(--t-press) var(--ease-out); }
+.toggle input:active::after { scale: 1.12 0.92; }
+
 /* ---------- Dialog: grows out of the centre, leaves quicker than it came ---------- */
 .dialog[open] { animation: dialog-in var(--t-enter) var(--ease-out); }
 .dialog[open]::backdrop { animation: backdrop-in var(--t-enter) var(--ease-out); }
@@ -58,7 +85,9 @@
 .drawer.is-closing { animation: drawer-out 220ms var(--ease-drawer) forwards; }
 /* Once a finger has moved the drawer, its entrance must not play again when the finger lets go. */
 .drawer.no-enter[open]:not(.is-closing) { animation: none; }
-.drawer.is-settling { transition: transform 260ms var(--ease-drawer); }
+/* While a finger (or the spring after it) moves the drawer, the shade behind it follows: --swipe-open
+   goes from 1 (open) to 0 (gone). Set by useSwipeDismiss in ui/motion.tsx. */
+.drawer::backdrop { opacity: var(--swipe-open, 1); }
 .drawer.is-swiped-out::backdrop { animation: backdrop-out 260ms var(--ease-out) forwards; }
 @keyframes drawer-in { from { transform: translateX(100%); } }
 @keyframes drawer-out { to { transform: translateX(100%); } }
@@ -100,10 +129,52 @@ img.fade-img.is-loaded { opacity: 1; }
 .reveal { opacity: 0; transform: translateY(14px); transition: opacity 380ms var(--ease-out), transform 380ms var(--ease-out); transition-delay: calc(var(--i, 0) * 45ms); }
 .reveal.is-in { opacity: 1; transform: none; }
 
-/* ---------- Tabs: the marker under the chosen tab slides rather than jumps ---------- */
+
+/* ---------- Sliding tab markers ----------
+   Whatever marks the chosen tab (underline, pill, ring) is one element, .slide-ind, that useSlidingIndicator
+   (ui/motion.tsx) moves on springs from the old tab to the new one. It covers the chosen item's box;
+   each row below draws its own shape in it and turns off the item's own marker while it is there.
+   The chosen item's text changes colour a little slower than usual, so it brightens as the marker arrives. */
+.slide-ind { position: absolute; top: 0; left: 0; pointer-events: none; opacity: 0; transition: opacity 160ms var(--ease-out); will-change: transform; }
+.has-ind > .slide-ind { opacity: 1; }
+
+/* Tabs (ui/core Tabs): the underline */
 .tabs { position: relative; }
-.tabs__marker { position: absolute; left: 0; bottom: 0; height: 2px; width: 1px; background: var(--band); transform-origin: left center; transition: transform 240ms var(--ease-out); pointer-events: none; }
-.tabs--marked .tab[aria-selected="true"], .tabs--marked .tab.is-active { border-bottom-color: transparent; }
+.tabs__ind::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--band); }
+.tabs.has-ind > .tab[aria-selected="true"] { border-bottom-color: transparent; }
+.tabs > .tab { transition: color 220ms var(--ease-out), border-color var(--t-fast) var(--ease-out), scale var(--t-press) var(--ease-out); }
+.tabs > .tab .tab__count { transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out); }
+
+/* Portal side bar: the filled highlight behind the current page */
+.portal__nav { position: relative; }
+.portal__nav > .portal__link { position: relative; z-index: 1; }
+.nav-pill { border-radius: var(--r); background: var(--accent); box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.4); }
+.portal__nav.has-ind > .portal__link.is-active { background: transparent; box-shadow: none; }
+.portal__nav > .portal__link { transition: background-color var(--t-fast) var(--ease-out), color 220ms var(--ease-out), scale var(--t-press) var(--ease-out); }
+.portal__nav .portal__badge { transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out); }
+
+/* Store category bar: the thick bar under the category being browsed */
+.catnav__ind::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--brand); }
+.catnav__row.has-ind > .catnav__link.is-active::after { opacity: 0; }
+.catnav__row > .catnav__link { transition: color 220ms var(--ease-out), scale var(--t-press) var(--ease-out); }
+
+/* Phone bottom bar: a soft pill behind the chosen icon */
+.bnav > .bnav__item { position: relative; z-index: 1; transition: color 220ms var(--ease-out); }
+.bnav__ind { z-index: 0; }
+.bnav__ind::after { content: ""; position: absolute; left: 50%; top: 6px; width: 56px; max-width: calc(100% - 8px); height: 30px; translate: -50% 0; border-radius: 999px; background: var(--accent-soft); }
+
+/* Seller listing editor, make picker: tinted row with a bar on its left */
+.fitpick__makes { position: relative; }
+.fitpick__makes > .fitpick__make { z-index: 1; transition: background-color var(--t-fast) var(--ease-out), color 220ms var(--ease-out); }
+.fitpick__ind { border-radius: var(--r-sm); background: var(--accent-soft); }
+.fitpick__ind::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: var(--accent); }
+.fitpick__makes.has-ind > .fitpick__make.is-active, .fitpick__makes.has-ind > .fitpick__make.is-active:hover { background: transparent; }
+.fitpick__makes.has-ind > .fitpick__make.is-active::before { display: none; }
+
+/* Product photos: the ring around the chosen thumbnail */
+.gallery__thumbs { position: relative; }
+.gallery__ind { z-index: 2; border-radius: var(--r); box-shadow: inset 0 0 0 2px var(--band); }
+.gallery__thumbs.has-ind > button.is-active { border-color: transparent; box-shadow: none; }
 
 /* ---------- Expanding rows ---------- */
 details > summary { transition: background-color var(--t-fast) var(--ease-out); }
@@ -121,11 +192,29 @@ details[open] > :not(summary) { animation: details-in 200ms var(--ease-out); }
   .count-bump { animation: none; }
   .reveal { transform: none; transition: opacity 200ms ease !important; transition-duration: 200ms !important; transition-delay: 0ms; }
   img.fade-img { transition: opacity 150ms ease !important; transition-duration: 150ms !important; }
-  .tabs__marker { transition: none; }
   .stock-badge__tag { animation: fade-in 150ms ease both; }
   ::view-transition-old(page), ::view-transition-new(page) { animation: none; }
   .pcard:hover, .pcard:hover:active, .pcard__wish:active { transform: none; }
   .pcard__buy.is-added, .pcard__buy.is-added svg { animation: none; }
+  .tab:active, .portal__link:active, .portal__icon-btn:active, .toast__close:active, .hdr-action:active, .radio-card:active, .catnav__link:active, .finder__chip:active, .toggle input:active::after { scale: none; }
+  /* The mobile menu appears in place instead of sliding; its shade still fades. */
+  .portal__rail, .portal.is-open .portal__rail { transition: none; }
+  html { scroll-behavior: auto; }
+}
+
+/* ---------- Reduce transparency: frosted surfaces become solid ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  .portal__topbar, .editor__bar { background: var(--label); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .vhero .vsel { background: rgb(16, 16, 18); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .vhero__pause { background: rgba(0, 0, 0, 0.78); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .dialog::backdrop { background: rgba(15, 23, 42, 0.72); backdrop-filter: none; }
+}
+
+/* ---------- More contrast: solid surfaces with a clear edge ---------- */
+@media (prefers-contrast: more) {
+  .portal__topbar, .editor__bar { background: var(--label); backdrop-filter: none; -webkit-backdrop-filter: none; border-color: var(--ink-3); }
+  .vhero .vsel { background: rgb(10, 10, 12); backdrop-filter: none; -webkit-backdrop-filter: none; border-color: rgba(255, 255, 255, 0.7); }
+  .vhero__pause { background: rgb(0, 0, 0); border-color: rgba(255, 255, 255, 0.8); }
 }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }

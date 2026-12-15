@@ -9,7 +9,7 @@ import { useAuth, useCart, useConfig, useVehicle } from "../state/app";
 import { useSignOut } from "../ui/exitConfirm";
 import { Button, Dialog, Skeleton } from "../ui/core";
 import { CATEGORY_ART, FALLBACK_ART } from "../ui/commerce";
-import { useAutoReveal, useCountBump, usePageFade } from "../ui/motion";
+import { useAutoReveal, useCountBump, usePageFade, useSlidingIndicator } from "../ui/motion";
 import { LanguageSwitch, useLanguageDialog } from "../ui/language";
 import logoOnLight from "../assets/brand/partzit-logo.svg";
 import logoOnDark from "../assets/brand/partzit-logo-on-dark.svg";
@@ -212,10 +212,12 @@ function BottomNav({ categories, onCar }: { categories: Category[] | undefined; 
     exit.ask();
   };
   const tab = (active: boolean) => `bnav__item${active ? " is-active" : ""}`;
+  // A soft pill behind the chosen icon slides across when another one is chosen.
+  const bnav = useSlidingIndicator<HTMLElement>(`${pathname}|${sheet ?? ""}`, { selector: ":scope > .bnav__item.is-active", className: "bnav__ind" });
 
   return (
     <>
-      <nav className="bnav" aria-label="Main menu">
+      <nav className="bnav" aria-label="Main menu" ref={bnav}>
         <Link to="/" className={tab(at("/") && !sheet)} aria-current={at("/") ? "page" : undefined}>
           <LuHouse aria-hidden="true" /><span>Home</span>
         </Link>
@@ -328,6 +330,8 @@ function CategoryNav({ categories, active, sellActive, findActive }: { categorie
     void document.fonts?.ready.then(centre);
     return () => cancelAnimationFrame(id);
   }, [active, categories]);
+  // The bar under the category being browsed slides along the row to the next one.
+  useSlidingIndicator<HTMLDivElement>(active ?? "", { selector: ":scope > .catnav__link.is-active", className: "catnav__ind", signature: String(categories?.length ?? 0), ref: row });
   const nudge = (dir: 1 | -1) => row.current?.scrollBy({ left: dir * row.current.clientWidth * 0.7, behavior: "smooth" });
 
   return (

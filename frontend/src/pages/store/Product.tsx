@@ -10,6 +10,7 @@ import { useCart, useConfig, useToast, useVehicle } from "../../state/app";
 import { FALLBACK_ART, FitStamp, HeartPlusIcon, PartNumber, Price, ProductGrid, SpecLabel, Stars, StockBadge, useHeartFly } from "../../ui/commerce";
 import { Badge, Button, ErrorState, Field, Quantity, Skeleton } from "../../ui/core";
 import { MyCarDialog } from "../../ui/vehicle";
+import { useSlidingIndicator } from "../../ui/motion";
 import { WhereItSits } from "../../ui/partsheet";
 import { NotFound } from "./NotFound";
 import { useWishlist } from "./wishlist";
@@ -32,6 +33,8 @@ async function shareProduct(product: ProductDetail, toast: (m: string, kind?: "b
 
 function Gallery({ product, wished, onWish, hearts }: { product: ProductDetail; wished: boolean; onWish: () => void; hearts: ReactNode }) {
   const [index, setIndex] = useState(0);
+  // The ring around the chosen thumbnail slides to the next one.
+  const thumbs = useSlidingIndicator<HTMLDivElement>(String(index), { selector: ":scope > button.is-active", className: "gallery__ind", signature: String(product.images.length) });
   const toast = useToast();
   const images = product.images.length ? product.images : [{ id: 0, url: FALLBACK_ART, thumb: FALLBACK_ART, width: 800, height: 800 }];
   const current = images[Math.min(index, images.length - 1)]!;
@@ -51,7 +54,7 @@ function Gallery({ product, wished, onWish, hearts }: { product: ProductDetail; 
         </div>
       </div>
       {images.length > 1 && (
-        <div className="gallery__thumbs" role="tablist" aria-label="Photos">
+        <div className="gallery__thumbs" role="tablist" aria-label="Photos" ref={thumbs}>
           {images.map((img, i) => (
             <button key={img.id} type="button" role="tab" aria-selected={i === index} className={i === index ? "is-active" : ""} onClick={() => setIndex(i)}>
               <img src={img.thumb} alt={`Photo ${i + 1}`} />

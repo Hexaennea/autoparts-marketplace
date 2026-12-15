@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSlidingIndicator } from "../../ui/motion";
 import type { DragEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { LuArchive, LuArrowLeft, LuArrowRight, LuCheck, LuCircle, LuExternalLink, LuGripVertical, LuImagePlus, LuPlus, LuRotateCcw, LuSend, LuTrash2, LuX } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
@@ -74,6 +75,8 @@ function FitmentPicker({ selected, onChange }: { selected: Map<number, Variant>;
   const makes = useQuery<Make[]>("/api/vehicles/makes");
   const [makeId, setMakeId] = useState<number | null>(null);
   useEffect(() => { if (makeId === null && makes.data?.length) setMakeId((selected.values().next().value as Variant | undefined)?.make_id ?? makes.data[0]!.id); }, [makes.data, makeId, selected]);
+  // The highlight slides from the old make to the new one.
+  const makesRef = useSlidingIndicator<HTMLDivElement>(String(makeId ?? ""), { selector: ":scope > .fitpick__make.is-active", className: "fitpick__ind", signature: String(makes.data?.length ?? 0) });
   const models = useQuery<Model[]>(makeId ? `/api/vehicles/makes/${makeId}/models` : null);
   const toggle = (v: Variant) => { const next = new Map(selected); if (next.has(v.id)) next.delete(v.id); else next.set(v.id, v); onChange(next); };
   const setMany = (vs: Variant[], on: boolean) => { const next = new Map(selected); vs.forEach((v) => (on ? next.set(v.id, v) : next.delete(v.id))); onChange(next); };
@@ -87,7 +90,7 @@ function FitmentPicker({ selected, onChange }: { selected: Map<number, Variant>;
   return (
     <div>
       <div className="fitpick">
-        <div className="fitpick__makes" role="tablist" aria-label="Makes">
+        <div className="fitpick__makes" role="tablist" aria-label="Makes" ref={makesRef}>
           {!makes.data && [64, 80, 56, 72, 60].map((x, i) => <div key={i} className="fitpick__make" aria-hidden="true"><Skeleton height={12} width={x} /></div>)}
           {makes.data?.map((m) => (
             <button key={m.id} type="button" role="tab" aria-selected={m.id === makeId} className={`fitpick__make ${m.id === makeId ? "is-active" : ""}`} onClick={() => setMakeId(m.id)}>
