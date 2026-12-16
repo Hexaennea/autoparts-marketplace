@@ -46,7 +46,7 @@ What separates this build from taking real money. Grouped by owner; tick before 
 
 - [x] In-app notifications (bell + list) for order placed / shipped / delivered / cancelled / returns, buyers and sellers (`server/src/services/notify.ts`)
 - [x] Push queue for the mobile apps with retry, multi-instance locking and dead-token cleanup (`server/src/services/push.ts`); apps register at `POST /api/push/devices`
-- [x] Firebase project "PartPilot" (`partpilot-b6b87`), Android app `com.harsivautotech.partpilot` and web app registered; web push (service worker + "Turn on notifications") built
+- [x] Firebase project "PartPilot" (`partpilot-b6b87`), Android app `com.harsivautotech.partzit` (needs registering; the old `com.harsivautotech.partpilot` was replaced on 2026-12-16) and web app registered; web push (service worker + "Turn on notifications") built
 - [x] Android app project (Capacitor) in `mobile/`, see `docs/MOBILE-APP.md`
 - [ ] Set `FCM_SERVICE_ACCOUNT` (service-account JSON, as a secret). Until then pushes are marked `skipped`
 - [ ] Build and test the Android APK (needs Android Studio and `google-services.json`); point `server.url` at the live domain before Play Store

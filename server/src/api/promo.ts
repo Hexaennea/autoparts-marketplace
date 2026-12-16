@@ -75,9 +75,15 @@ export function todayIndia(now = Date.now()): string {
   return new Date(now + 330 * 60_000).toISOString().slice(0, 10);
 }
 
-/** The offers that have a title, in order. */
+/** Whether an offer has something to show: a title plus a message or a picture. A title alone is
+ *  only a heading, so it would open an empty popup. */
+export function offerReady(o: Pick<Offer, "title" | "message" | "image_path">): boolean {
+  return o.title.trim() !== "" && (o.message.trim() !== "" || !!o.image_path);
+}
+
+/** The offers shoppers see, in order. */
 export function readyOffers(p: OfferPopup): Offer[] {
-  return p.offers.filter((o) => o.title.trim() !== "");
+  return p.offers.filter(offerReady);
 }
 
 /** Whether shoppers should see the popup today. */
@@ -134,7 +140,12 @@ api.route("PUT", "/api/admin/offer-popup", { auth: "admin", body: PopupIn, rate:
     if (o.button_text && !o.button_link) fields[`offers.${i}.button_link`] = "Add where the button goes";
     if (o.button_link && !o.button_text) fields[`offers.${i}.button_text`] = "Add the button text";
   });
-  if (b.enabled && !b.offers.some((o) => o.title)) fields["offers.0.title"] = "Add at least one offer before switching the popup on";
+  if (b.enabled && !b.offers.some((o, i) => offerReady({ ...o, image_path: before.offers[i]!.image_path }))) {
+    const first = Math.max(0, b.offers.findIndex((o) => o.title));
+    fields[`offers.${first}.${b.offers[first]!.title ? "message" : "title"}`] = b.offers[first]!.title
+      ? "Add a message or a picture before switching the popup on"
+      : "Add at least one offer before switching the popup on";
+  }
   if (b.starts_on && b.ends_on && b.ends_on < b.starts_on) fields.ends_on = "The end date is before the start date";
   if (Object.keys(fields).length) throw badRequest("Check the highlighted fields.", "invalid", fields);
   const next: OfferPopup = {

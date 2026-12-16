@@ -17,6 +17,7 @@
 .mx-top__tag { padding: 3px 8px; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 4px; font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
 .mx-top__right { margin-left: auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mx-top__who { font-weight: 600; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34vw; }
+.mx-top__link { font-size: 0.875rem; font-weight: 500; color: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .mx-icon { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
 .mx-icon svg { width: 20px; height: 20px; }
 .mx-icon:hover { background: rgba(127, 127, 127, 0.18); }

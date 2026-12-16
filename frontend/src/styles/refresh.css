@@ -1,0 +1,103 @@
+/* Design refresh (Dec 2026): soft blue canvas, icon tile page headers, icon status tabs with counts,
+   tinted table headers, status badges with icons and numbered pagination. Loaded last, so it sits
+   on top of the older component styles and applies to the store, seller and admin screens alike. */
+
+:root {
+  --page: #f3f6fc;
+  --tile: #e8effc;          /* icon tiles */
+  --tile-ink: #1d4ed8;
+  --th: #f1f5fd;            /* table header row */
+  --hold: #c2610c;
+  --hold-soft: #fdf1e5;
+}
+
+/* ---- cards ---- */
+.card { border-radius: 16px; border-color: #e6ebf3; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px rgba(30, 58, 138, 0.05); }
+.card__head { padding: 18px 24px; }
+
+/* ---- page header: icon tile, big title, grey line under it ---- */
+.page-head { align-items: center; }
+.page-head--icon { gap: 20px; }
+.page-head__icon { display: grid; place-items: center; width: 72px; height: 72px; flex: none; border-radius: 18px; background: var(--tile); color: var(--tile-ink); box-shadow: inset 0 0 0 1px rgba(29, 78, 216, 0.06); }
+.page-head__icon svg { width: 34px; height: 34px; }
+.page-head h1 { letter-spacing: -0.02em; }
+.page-head__sub { font-size: var(--fs-md); color: var(--ink-3); }
+.page-head__actions .btn--primary, .page-head .btn--primary { border-radius: 12px; }
+@media (max-width: 640px) {
+  .page-head__icon { width: 52px; height: 52px; border-radius: 14px; }
+  .page-head__icon svg { width: 26px; height: 26px; }
+  .page-head--icon { gap: 14px; }
+}
+
+/* ---- tabs: icon + label + (count), coloured icons by state ---- */
+.tabs { gap: 6px; padding: 0 var(--s4); }
+.tab { gap: 10px; padding: 14px 16px; border-radius: 12px 12px 0 0; color: var(--ink-2); font-weight: 600; }
+.tab:hover { color: var(--ink); background: rgba(29, 78, 216, 0.04); }
+.tab[aria-selected="true"], .tab.is-active { color: var(--tile-ink); border-bottom-color: var(--tile-ink); background: rgba(29, 78, 216, 0.06); }
+.tab__icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex: none; background: var(--tile); color: var(--tile-ink); }
+.tab__icon svg { width: 16px; height: 16px; }
+.tab--ok .tab__icon { background: var(--ok-soft); color: #16a34a; }
+.tab--wait .tab__icon { background: var(--tile); color: var(--tile-ink); }
+.tab--hold .tab__icon { background: var(--hold-soft); color: var(--hold); }
+.tab--bad .tab__icon { background: var(--bad-soft); color: var(--bad); }
+.tab--muted .tab__icon { background: var(--shelf); color: var(--ink-3); }
+.tab__count, .tab[aria-selected="true"] .tab__count, .tab.is-active .tab__count { background: none; color: inherit; padding: 0; margin-left: -4px; font-size: inherit; font-weight: 600; }
+
+/* ---- search boxes ---- */
+.filter-box .input, .input-group > .input { height: 48px; border-radius: 12px; }
+.input-group > svg { left: 16px; width: 20px; height: 20px; }
+.input-group > .input { padding-left: 48px; }
+
+/* ---- tables: tinted rounded header, roomy rows ---- */
+.table { font-size: var(--fs-md); }
+.table th { background: var(--th); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; padding: 16px 20px; border-bottom: 0; }
+.table thead th:first-child { border-top-left-radius: 12px; border-bottom-left-radius: 12px; }
+.table thead th:last-child { border-top-right-radius: 12px; border-bottom-right-radius: 12px; }
+.table td { padding: 18px 20px; border-bottom-color: #edf1f7; }
+.table tbody tr:hover { background: #f8faff; }
+.card > .table-wrap, .card > .toolbar + .table-wrap { padding: 0 var(--s4) var(--s2); }
+.card > .table-wrap:first-child { padding-top: var(--s4); }
+
+/* ---- status badges: pill with an icon ---- */
+.badge { height: 30px; padding: 0 12px; gap: 6px; font-size: var(--fs-sm); }
+.badge--icon::before { display: none; }
+.badge > svg { width: 16px; height: 16px; flex: none; }
+.badge--ok { background: #e7f7ee; color: #15803d; }
+.badge--ok > svg { color: #16a34a; }
+.badge--warn { background: var(--hold-soft); color: var(--hold); }
+.badge--bad { background: #fdecec; color: #b42318; }
+
+/* ---- pagination: "Showing x of y results" and numbered pages ---- */
+.pager { padding: 16px var(--s5); font-size: var(--fs-md); color: var(--ink-2); }
+.pager__pages { display: flex; align-items: center; gap: 8px; }
+.pager__btn { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--label); color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast); }
+.pager__btn:hover:not(:disabled):not(.is-on) { border-color: #c9d5ea; color: var(--ink); }
+.pager__btn:disabled { opacity: 0.45; cursor: default; }
+.pager__btn.is-on { background: var(--tile-ink); border-color: var(--tile-ink); color: #fff; }
+.pager__btn svg { width: 18px; height: 18px; }
+.pager__gap { color: var(--ink-3); padding: 0 2px; }
+@media (max-width: 560px) {
+  .pager { flex-wrap: wrap; justify-content: center; }
+  .pager__btn { min-width: 36px; height: 36px; }
+}
+
+/* ---- buttons ---- */
+.btn { border-radius: max(var(--r-btn), 10px); }
+.btn--primary { background: var(--tile-ink); box-shadow: 0 4px 12px rgba(29, 78, 216, 0.22); }
+.btn--primary:hover:not(:disabled) { background: #1e40af; }
+.btn--primary:active:not(:disabled) { background: #1e3a8a; }
+
+/* ---- tighter spacing (less empty space above and around lists) ---- */
+.portal__content { padding-top: var(--s5); }
+.page-head { margin-bottom: var(--s5); }
+.page-head--icon { gap: 14px; }
+.page-head__icon { width: 52px; height: 52px; border-radius: 14px; }
+.page-head__icon svg { width: 26px; height: 26px; }
+.page-head__sub { margin-top: 2px; font-size: var(--fs-sm); }
+.tab { padding: 11px 14px; gap: 8px; }
+.tab__icon { width: 22px; height: 22px; }
+.tab__icon svg { width: 14px; height: 14px; }
+.toolbar { padding: 10px var(--s4); }
+.toolbar .filter-box .input, .toolbar .input-group > .input, .toolbar .input { height: 40px; }
+.no-data { padding: var(--s8) var(--s6); }
+.card__head { padding: 14px 20px; }

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { LuImageUp, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
+import { LuChevronDown, LuChevronUp, LuCornerDownRight, LuImageUp, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { useChanged } from "../../lib/changed";
 import { invalidate, useQuery } from "../../lib/query";
@@ -9,6 +9,8 @@ import { useToast } from "../../state/app";
 import { CATEGORY_ART, FALLBACK_ART } from "../../ui/commerce";
 import { matchesSearch } from "../../lib/format";
 import { Badge, Button, Card, Dialog, ErrorState, Field, FilterBox, NoMatches, PageHeader, SkeletonList, SkeletonTable, Tabs } from "../../ui/core";
+import { glyphOf } from "../../lib/partsheets";
+import { PartArtDefs, PartThumb } from "../../ui/partart";
 
 interface MakeNode { id: number; name: string; slug: string; country: string | null; is_active: boolean; models: { id: number; make_id: number; name: string; body_type: string; is_active: boolean; variants: Variant[] }[] }
 
@@ -208,39 +210,93 @@ function Categories() {
   // The picture uploads on its own, so it doesn't count as an unsaved change.
   const { changed: editChanged } = useChanged(edit && { ...edit, image: undefined }, edit !== null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [removing, setRemoving] = useState<Category | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Groups the admin has opened. The first group starts open; a search opens every group it matches.
+  const [opened, setOpened] = useState<Set<number> | null>(null);
   const save = async () => {
     if (!edit) return;
     setErrors({});
     const body = { name: edit.name, parent_id: edit.parent_id ? Number(edit.parent_id) : null, position: Number(edit.position) || 0, is_active: edit.is_active, icon: edit.icon };
-    try { await (edit.id ? api.patch(`/api/admin/categories/${edit.id}`, body) : api.post("/api/admin/categories", body)); invalidate("/api/categories"); q.reload(); toast("Saved."); setEdit(null); }
-    catch (err) { if (err instanceof ApiError) setErrors(err.fields); toast(errorMessage(err), "bad"); }
+    try {
+      await (edit.id ? api.patch(`/api/admin/categories/${edit.id}`, body) : api.post("/api/admin/categories", body));
+      invalidate("/api/categories"); q.reload(); toast("Saved."); setEdit(null);
+      if (body.parent_id) setOpened((o) => new Set([...(o ?? []), body.parent_id!]));
+    } catch (err) { if (err instanceof ApiError) setErrors(err.fields); toast(errorMessage(err), "bad"); }
+  };
+  const remove = async () => {
+    if (!removing) return;
+    setBusy(true);
+    try { await api.del(`/api/admin/categories/${removing.id}`); invalidate("/api/categories"); q.reload(); toast(`${removing.name} deleted.`); setRemoving(null); }
+    catch (err) { toast(errorMessage(err), "bad"); }
+    finally { setBusy(false); }
   };
   const [find, setFind] = useState("");
-  // A matching group shows all its types; otherwise only the types that match.
+  // A matching group shows all its categories; otherwise only the categories that match.
   const groups = q.data?.flatMap((c) => {
     if (matchesSearch(find, c.name)) return [c];
     const children = c.children.filter((ch) => matchesSearch(find, c.name, ch.name));
     return children.length ? [{ ...c, children }] : [];
   });
+  const isOpen = (id: number) => (find.trim() ? true : opened ? opened.has(id) : id === q.data?.[0]?.id);
+  const toggle = (id: number) => setOpened((o) => {
+    const next = new Set(o ?? (q.data?.[0] ? [q.data[0].id] : []));
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
   const open = (c?: Category, parent?: number) => setEdit({ id: c?.id, name: c?.name ?? "", parent_id: String(c?.parent_id ?? parent ?? ""), position: String(c?.position ?? 0), is_active: c?.is_active ?? true, icon: c?.icon ?? "box", slug: c?.slug ?? "", image: c?.image ?? null });
+  const isGroup = edit ? !edit.parent_id : false;
   return (
     <div className="stack">
-      <div className="row row--between"><p className="small muted">Two levels: a group (Brakes) and its part types (Brake Pads).</p><Button variant="primary" icon={LuPlus} onClick={() => open()}>Add group</Button></div>
-      <FilterBox value={find} onChange={setFind} placeholder="Search group or part type" />
+      <PartArtDefs />
+      <div className="row row--between"><p className="small muted">Groups (Brakes) hold the categories shoppers filter by (Brake Pads).</p><Button variant="primary" icon={LuPlus} onClick={() => open()}>Add group</Button></div>
+      <FilterBox value={find} onChange={setFind} placeholder="Search group or category" />
       {groups && groups.length === 0 && <Card><NoMatches query={find} /></Card>}
-      <div className="grid-2 grid-2--even">
-        {!q.data && [0, 1, 2, 3].map((i) => <Card key={i}><SkeletonList rows={4} trail={false} /></Card>)}
-        {groups?.map((c) => (
-          <Card key={c.id} title={<h2 className="catpic__title"><img className="catpic__mini" src={c.image ?? CATEGORY_ART[c.slug] ?? FALLBACK_ART} alt="" />{c.name} {!c.is_active && <Badge>Inactive</Badge>}</h2>} actions={<><Button size="sm" variant="ghost" icon={LuPencil} onClick={() => open(c)}>Edit</Button><Button size="sm" icon={LuPlus} onClick={() => open(undefined, c.id)}>Type</Button></>}>
-            <ul className="queue">{c.children.map((ch) => <li key={ch.id}><a href="#edit" onClick={(e) => { e.preventDefault(); open(ch); }}><span className="grow">{ch.name} {!ch.is_active && <Badge>Inactive</Badge>}</span><span className="small muted">{ch.product_count} live</span><LuPencil size={14} aria-hidden="true" /></a></li>)}</ul>
-          </Card>
-        ))}
+      {!q.data && [0, 1, 2, 3].map((i) => <Card key={i}><SkeletonList rows={2} trail={false} /></Card>)}
+      <div className="catgroups">
+        {groups?.map((c) => {
+          const expanded = isOpen(c.id);
+          return (
+            <section key={c.id} className={`catgroup${expanded ? " is-open" : ""}`}>
+              <div className="catgroup__head">
+                <button type="button" className="catgroup__toggle" aria-expanded={expanded} aria-controls={`catgroup-${c.id}`} onClick={() => toggle(c.id)}>
+                  {expanded ? <LuChevronUp aria-hidden="true" /> : <LuChevronDown aria-hidden="true" />}
+                  <span className="catgroup__icon"><img src={c.image ?? CATEGORY_ART[c.slug] ?? FALLBACK_ART} alt="" /></span>
+                  <span className="catgroup__name">{c.name}</span>
+                  <span className="catgroup__count">{c.children.length} {c.children.length === 1 ? "category" : "categories"}</span>
+                  {!c.is_active && <Badge>Inactive</Badge>}
+                </button>
+                <div className="catgroup__actions">
+                  <Button size="sm" icon={LuPlus} onClick={() => open(undefined, c.id)}>Add category</Button>
+                  <Button size="sm" icon={LuPencil} aria-label={`Edit ${c.name}`} onClick={() => open(c)} />
+                  <Button size="sm" icon={LuTrash2} aria-label={`Delete ${c.name}`} onClick={() => setRemoving(c)} />
+                </div>
+              </div>
+              {expanded && (
+                <ul className="catgroup__list" id={`catgroup-${c.id}`}>
+                  {c.children.length === 0 && <li className="catgroup__empty small muted">No categories yet. Use Add category.</li>}
+                  {c.children.map((ch) => (
+                    <li key={ch.id} className="catrow">
+                      <LuCornerDownRight className="catrow__arrow" aria-hidden="true" />
+                      <span className="catrow__icon"><PartThumb name={glyphOf(ch.slug)} size={30} /></span>
+                      <span className="catrow__name">{ch.name}</span>
+                      {!ch.is_active && <Badge>Inactive</Badge>}
+                      <span className="catrow__count small muted">{ch.product_count} live</span>
+                      <Button size="sm" icon={LuPencil} aria-label={`Edit ${ch.name}`} onClick={() => open(ch)} />
+                      <Button size="sm" icon={LuTrash2} aria-label={`Delete ${ch.name}`} onClick={() => setRemoving(ch)} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })}
       </div>
-      <Dialog open={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? "Edit category" : "Add category"} footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" disabled={!edit || (edit.id ? !editChanged : !edit.name.trim())} onClick={() => void save()}>Save</Button></>}>
+      <Dialog open={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? (isGroup ? "Edit group" : "Edit category") : (isGroup ? "Add group" : "Add category")} footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" disabled={!edit || (edit.id ? !editChanged : !edit.name.trim())} onClick={() => void save()}>Save</Button></>}>
         {edit && (
           <div className="stack">
             <Field label="Name" error={errors.name}>{(p) => <input className="input" {...p} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />}</Field>
-            <Field label="Group" error={errors.parent_id}>{(p) => <select className="select" {...p} value={edit.parent_id} onChange={(e) => setEdit({ ...edit, parent_id: e.target.value })}><option value="">Top-level group</option>{q.data?.filter((c) => c.id !== edit.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</Field>
+            <Field label="Group" error={errors.parent_id}>{(p) => <select className="select" {...p} value={edit.parent_id} onChange={(e) => setEdit({ ...edit, parent_id: e.target.value })}><option value="">None (this is a group)</option>{q.data?.filter((c) => c.id !== edit.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</Field>
             <Field label="Sort position" error={errors.position}>{(p) => <input className="input" {...p} inputMode="numeric" value={edit.position} onChange={(e) => setEdit({ ...edit, position: e.target.value.replace(/\D/g, "") })} />}</Field>
             <label className="toggle"><input type="checkbox" checked={edit.is_active} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} />Active</label>
             {edit.id && !edit.parent_id && (
@@ -248,6 +304,13 @@ function Categories() {
             )}
           </div>
         )}
+      </Dialog>
+      <Dialog open={removing !== null} onClose={() => setRemoving(null)} title={`Delete ${removing?.name ?? ""}?`} footer={<><Button variant="ghost" onClick={() => setRemoving(null)}>Cancel</Button><Button variant="danger" busy={busy} onClick={() => void remove()}>Delete</Button></>}>
+        <p className="small">
+          {removing && removing.parent_id === null && removing.children.length > 0
+            ? `This group still has ${removing.children.length} ${removing.children.length === 1 ? "category" : "categories"}. Delete or move them first.`
+            : "This can't be undone. A category that listings use can't be deleted; switch it off with Edit instead."}
+        </p>
       </Dialog>
     </div>
   );

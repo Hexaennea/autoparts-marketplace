@@ -41,6 +41,35 @@
           ]
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:597855628000:android:b7207e028ad418bb1c3e85",
+        "android_client_info": {
+          "package_name": "com.harsivautotech.partzit"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "597855628000-f1p023ic70mq84hsiesiirjfc92e60ll.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDrlf_5MuF8L5qMBrlQMuynVda5DeBVqvw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "597855628000-f1p023ic70mq84hsiesiirjfc92e60ll.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
     }
   ],
   "configuration_version": "1"

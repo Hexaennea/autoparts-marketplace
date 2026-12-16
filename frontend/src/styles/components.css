@@ -118,6 +118,8 @@
 .radio-card input { accent-color: var(--band); width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
 
 .toggle { position: relative; display: inline-flex; align-items: center; gap: var(--s3); cursor: pointer; font-weight: 500; }
+/* In a stacked form each switch gets its own line, so two switches never run into each other. */
+.stack > .toggle { display: flex; width: fit-content; }
 .toggle input { appearance: none; width: 40px; height: 22px; border-radius: 22px; background: var(--rule-strong); position: relative; transition: background var(--t) var(--ease); cursor: pointer; margin: 0; flex: none; }
 .toggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink-inverse); box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform var(--t) var(--ease); }
 .toggle input:checked { background: var(--band); }
@@ -522,4 +524,31 @@ p.push-optin--compact { display: block; }
 .pager > span { white-space: nowrap; }
 @media (max-width: 560px) {
   .pager { padding-left: 0; padding-right: 0; }
+}
+
+/* Admin -> Vehicles & catalogue -> Categories: one card per group that opens to its categories. */
+.catgroups { display: grid; gap: 12px; }
+.catgroup { border: 1px solid var(--rule); border-radius: 14px; background: var(--label, #fff); overflow: hidden; }
+.catgroup__head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.catgroup__toggle { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.catgroup__toggle > svg { width: 20px; height: 20px; flex: none; color: var(--band); }
+.catgroup__icon { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--shelf); overflow: hidden; }
+.catgroup__icon img { width: 100%; height: 100%; object-fit: cover; }
+.catgroup__name { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.catgroup__count { font-size: var(--fs-xs); color: var(--ink-3); white-space: nowrap; }
+.catgroup__actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.catgroup__list { list-style: none; margin: 0; padding: 0 16px 6px; border-top: 1px solid var(--rule); }
+.catgroup__empty { padding: 14px 0 10px 66px; }
+.catrow { display: flex; align-items: center; gap: 12px; padding: 10px 0 10px 34px; }
+.catrow + .catrow { border-top: 1px solid var(--rule); }
+.catrow__arrow { width: 18px; height: 18px; flex: none; color: var(--ink-3); }
+.catrow__icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--shelf); }
+.catrow__name { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.catrow__count { white-space: nowrap; }
+@media (max-width: 640px) {
+  .catgroup__head { flex-wrap: wrap; }
+  .catgroup__actions { width: 100%; justify-content: flex-end; }
+  .catgroup__count { display: none; }
+  .catrow { padding-left: 4px; }
+  .catgroup__empty { padding-left: 4px; }
 }

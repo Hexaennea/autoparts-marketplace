@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PortalCrumbContext } from "../ui/core";
+import { PageIconContext, PortalCrumbContext } from "../ui/core";
 import type { ReactNode } from "react";
 import type { IconType } from "react-icons";
-import { LuExternalLink, LuLogOut, LuMenu, LuX } from "react-icons/lu";
+import { LuExternalLink, LuLogOut, LuMenu, LuWrench, LuX } from "react-icons/lu";
 import { Link, NavLink, useRouter } from "../lib/router";
 import { useAuth } from "../state/app";
 import { useSignOut } from "../ui/exitConfirm";
@@ -63,6 +63,7 @@ export function PortalLayout({ area, nav, children, banner }: { area: string; na
           ))}
         </nav>
         <div className="portal__foot">
+          {area !== "Admin" && user?.mechanic && <Link to="/mechanic" className="portal__link"><LuWrench aria-hidden="true" /> Mechanic counter</Link>}
           <Link to="/" className="portal__link"><LuExternalLink aria-hidden="true" /> View storefront</Link>
         </div>
       </aside>
@@ -94,7 +95,7 @@ export function PortalLayout({ area, nav, children, banner }: { area: string; na
           </div>
         </header>
         {banner}
-        <main id="main" className="portal__content" ref={main}><PortalCrumbContext.Provider value={setDetail}>{children}</PortalCrumbContext.Provider></main>
+        <main id="main" className="portal__content" ref={main}><PortalCrumbContext.Provider value={setDetail}><PageIconContext.Provider value={current?.icon ?? null}>{children}</PageIconContext.Provider></PortalCrumbContext.Provider></main>
       </div>
       {/* Always in the page so it can fade out as well as in; out of reach while the menu is shut. */}
       <button ref={scrim} type="button" className="portal__scrim" aria-label="Close menu" aria-hidden={!open} tabIndex={open ? 0 : -1} onClick={() => setOpen(false)} />

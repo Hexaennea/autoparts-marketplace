@@ -673,6 +673,21 @@ api.route(
   },
 );
 
+// Delete a category that nothing uses: no part types under it and no listings (live or not) in it.
+// Anything in use is switched off instead, so old orders and listings keep their category.
+api.route("DELETE", "/api/admin/categories/{category_id:int}", { auth: "admin", rate: "write" }, async (ctx) => {
+  const cid = pathInt(ctx, "category_id");
+  const cat = await ctx.db.one("SELECT id, name FROM categories WHERE id = ? FOR UPDATE", [cid]);
+  if (!cat) throw notFound("Category");
+  const kids = Number(await ctx.db.scalar("SELECT COUNT(*) FROM categories WHERE parent_id = ?", [cid]));
+  if (kids > 0) throw conflict(`Delete or move its ${kids} part ${kids === 1 ? "type" : "types"} first.`, "has_children");
+  const used = Number(await ctx.db.scalar("SELECT COUNT(*) FROM products WHERE category_id = ?", [cid]));
+  if (used > 0) throw conflict(`${used} ${used === 1 ? "listing uses" : "listings use"} this category, so it can't be deleted. Switch it off instead.`, "in_use");
+  await ctx.db.execute("DELETE FROM categories WHERE id = ?", [cid]);
+  await ctx.audit("category.deleted", "category", cid, { name: cat.name });
+  return { id: cid };
+});
+
 // Category picture for the store home page tiles. Stored like listing photos (re-encoded WebP,
 // random name); the 480 px version is plenty for a tile. Removing it brings back the built-in drawing.
 api.route(

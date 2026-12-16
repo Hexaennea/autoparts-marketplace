@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
+import type { IconType } from "react-icons";
 import { LuArrowRight, LuBell, LuCar, LuChevronDown, LuChevronLeft, LuChevronRight, LuEllipsis, LuHeart, LuHouse, LuLanguages, LuLayoutGrid, LuLogIn, LuLogOut, LuPackage, LuPhone, LuScanSearch, LuSearch, LuShieldCheck, LuShoppingCart, LuStore, LuUser, LuWrench } from "react-icons/lu";
 import { rupees } from "../lib/format";
 import { useDebounced, useQuery } from "../lib/query";
@@ -7,7 +8,7 @@ import { Link, useRouter } from "../lib/router";
 import type { Category, ProductCard } from "../lib/types";
 import { useAuth, useCart, useConfig, useVehicle } from "../state/app";
 import { useSignOut } from "../ui/exitConfirm";
-import { Button, Dialog, Skeleton } from "../ui/core";
+import { Button, Dialog, PageIconContext, Skeleton } from "../ui/core";
 import { CATEGORY_ART, FALLBACK_ART } from "../ui/commerce";
 import { useAutoReveal, useCountBump, usePageFade, useSlidingIndicator } from "../ui/motion";
 import { LanguageSwitch, useLanguageDialog } from "../ui/language";
@@ -390,6 +391,9 @@ function CategoryNav({ categories, active, sellActive, findActive }: { categorie
   );
 }
 
+/** Header tile icon for the shopper's own pages (the store pages with a page title). */
+const PAGE_ICONS: [string, IconType][] = [["/orders", LuPackage], ["/account", LuUser], ["/notifications", LuBell], ["/cart", LuShoppingCart]];
+
 export function StoreLayout({ children }: { children: ReactNode }) {
   const { vehicle } = useVehicle();
   const { count } = useCart();
@@ -430,7 +434,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
       </header>
       <MyCarDialog open={carOpen} onClose={() => setCarOpen(false)} />
       <StoreOfferPopup />
-      <main id="main" className="store-main" ref={main}>{children}</main>
+      <main id="main" className="store-main" ref={main}><PageIconContext.Provider value={PAGE_ICONS.find(([p]) => pathname === p || pathname.startsWith(`${p}/`))?.[1] ?? null}>{children}</PageIconContext.Provider></main>
       <BottomNav categories={categories.data} onCar={() => setCarOpen(true)} />
       <footer className="ftr carton">
         <div className="container ftr__grid">

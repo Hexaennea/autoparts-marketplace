@@ -7,7 +7,7 @@ import { useChanged } from "../../lib/changed";
 import { invalidate, useQuery } from "../../lib/query";
 import { useToast } from "../../state/app";
 import { Alert, Badge, Button, Card, ErrorState, Field, PageHeader, SkeletonForm, Tabs } from "../../ui/core";
-import { type Offer, OfferAction, OfferSlides } from "../../ui/offer";
+import { type Offer, OfferAction, OfferSlides, offerReady } from "../../ui/offer";
 
 interface AdminPopup {
   enabled: boolean; starts_on: string | null; ends_on: string | null; version: number; live: boolean;
@@ -56,7 +56,7 @@ export function OfferPopupPage() {
   // Offers shown in the preview: the ones with a title, as the shopper will see them.
   const previewOffers: Offer[] = form.offers
     .map((o, n) => ({ title: o.title.trim(), message: o.message, button_text: o.button_text || null, button_link: o.button_link || null, image: images[n] ?? null }))
-    .filter((o) => o.title);
+    .filter(offerReady);
   const shownIndex = Math.min(previewIndex, Math.max(0, previewOffers.length - 1));
   const shown = previewOffers[shownIndex];
 
@@ -144,7 +144,7 @@ export function OfferPopupPage() {
         </Card>
         <Card title="Preview" pad>
           {!shown ? (
-            <p className="muted small">Add a title to an offer to see the preview.</p>
+            <p className="muted small">Add a title and a message or picture to an offer to see the preview.</p>
           ) : (
             <div className="offer-preview">
               <div className="offer-preview__title">{shown.title}</div>
@@ -157,6 +157,7 @@ export function OfferPopupPage() {
           )}
           {form.enabled && previewOffers.length === 0 && <Alert kind="warn">Add at least one offer before switching the popup on.</Alert>}
           {image && !current.title.trim() && <p className="small muted mt-2">Offer {i + 1} has a picture but no title, so it is not shown.</p>}
+          {current.title.trim() && !current.message.trim() && !image && <Alert kind="warn">Offer {i + 1} has only a title. Add a message or a picture, or shoppers won't see it.</Alert>}
         </Card>
       </div>
     </>

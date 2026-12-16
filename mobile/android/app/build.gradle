@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "com.harsivautotech.partpilot"
+    namespace "com.harsivautotech.partzit"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.harsivautotech.partpilot"
+        applicationId "com.harsivautotech.partzit"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 3

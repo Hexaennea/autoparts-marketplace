@@ -19,6 +19,9 @@ export interface OfferPopupData {
 }
 
 const SEEN_KEY = "pz_offer_seen";
+
+/** An offer needs a title plus a message or a picture; a title alone would open an empty popup. */
+export const offerReady = (o: Pick<Offer, "title" | "message" | "image">) => o.title.trim() !== "" && (o.message.trim() !== "" || !!o.image);
 /** How long each offer stays before the popup slides to the next one. */
 export const SLIDE_MS = 3000;
 
@@ -86,7 +89,8 @@ export function OfferSlides({ offers, index, onIndex, auto = true }: { offers: O
 /** Mounted once in the store layout. */
 export function StoreOfferPopup() {
   const q = useQuery<OfferPopupData | null>("/api/offer-popup");
-  const popup = q.data ?? null;
+  const data = q.data ?? null;
+  const popup = data ? { ...data, offers: data.offers.filter(offerReady) } : null;
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
 

@@ -1,6 +1,7 @@
 // Mechanics (garages): apply for a trade account, and the data behind the quick-order counter.
-// A mechanic is an ordinary shopper account with a `mechanics` row, so the cart, checkout and order
-// routes are the shopper ones; the cart simply prices at the tier discount once an admin approves.
+// A mechanic is an ordinary shopper (or seller) account with a `mechanics` row, so the cart, checkout and
+// order routes are the shopper ones; the cart simply prices at the tier discount once an admin approves.
+// One login can be shopper, seller and mechanic at once; only admin accounts can't be mechanics.
 
 import { z } from "zod";
 import { type Row, utcnow } from "../db.js";
@@ -31,8 +32,8 @@ async function profile(db: { one: (sql: string, params?: unknown[]) => Promise<R
 /** Apply for a mechanic account. The garage address is saved as a delivery address if there is none yet. */
 api.route("POST", "/api/mechanic/apply", { auth: "user", body: ApplyIn, rate: "seller_apply", status: 201 }, async (ctx) => {
   const user = ctx.requireUser();
-  if (user.role !== "buyer") {
-    throw new ApiError(403, "forbidden", "Seller and admin accounts can't be mechanic accounts. Use a separate account.");
+  if (user.role === "admin") {
+    throw new ApiError(403, "forbidden", "Admin accounts can't be mechanic accounts. Use a separate account.");
   }
   if (await ctx.db.scalar("SELECT 1 FROM mechanics WHERE user_id = ?", [user.id])) {
     throw conflict("This account already has a mechanic profile.", "already_applied");

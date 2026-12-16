@@ -1,4 +1,4 @@
-package com.harsivautotech.partpilot;
+package com.harsivautotech.partzit;
 
 import com.getcapacitor.BridgeActivity;
 

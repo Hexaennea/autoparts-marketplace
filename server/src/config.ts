@@ -156,7 +156,9 @@ export function loadSettings(overrides: Partial<Settings> = {}): Settings {
     env,
     secretKey: secret ?? randomBytes(48).toString("base64url"),
     databaseUrl,
-    dbPoolMax: int(process.env.PARTPILOT_DB_POOL_MAX, 20),
+    // Supabase's session pooler allows only 15 connections in total, shared by every server that uses
+    // the database (each Cloud Run copy and any local dev server). 5 each keeps three of them inside it.
+    dbPoolMax: int(process.env.PARTPILOT_DB_POOL_MAX, 5),
     dbSsl: dbSslFromEnv(databaseUrl),
     uploadDir: process.env.PARTPILOT_UPLOAD_DIR ?? path.join(REPO_ROOT, "var", "uploads"),
     media: mediaFromEnv(),

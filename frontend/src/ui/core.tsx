@@ -1,7 +1,7 @@
 // Core UI primitives. Every interactive component has hover, focus, disabled and loading states.
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuInfo, LuMinus, LuPlus, LuSearch, LuTriangleAlert, LuX } from "react-icons/lu";
+import { LuArchive, LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuCirclePause, LuCircleX, LuClock, LuFilePen, LuInfo, LuLayers, LuMinus, LuPlus, LuSearch, LuShieldCheck, LuStore, LuTriangleAlert, LuTruck, LuUndo2, LuUsers, LuX } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import { Link } from "../lib/router";
 import { swapTabContent, useDrawerSwipe, useSlidingIndicator } from "./motion";
@@ -100,8 +100,12 @@ export function Alert({ kind = "info", title, children, action }: { kind?: "info
   );
 }
 
+const BADGE_ICON: Partial<Record<string, IconType>> = { ok: LuCircleCheck, warn: LuClock, bad: LuCircleX, info: LuInfo };
+
 export function Badge({ kind, children, plain }: { kind?: "ok" | "warn" | "bad" | "info" | "ink" | "oem"; children: ReactNode; plain?: boolean }) {
-  return <span className={`badge ${kind ? `badge--${kind}` : ""} ${plain ? "badge--plain" : ""}`}>{children}</span>;
+  // Status badges carry a small icon (tick, clock, cross) so the state reads at a glance.
+  const Icon = !plain && kind ? BADGE_ICON[kind] : undefined;
+  return <span className={`badge ${kind ? `badge--${kind}` : ""} ${plain ? "badge--plain" : ""} ${Icon ? "badge--icon" : ""}`}>{Icon && <Icon aria-hidden="true" />}{children}</span>;
 }
 
 export function Skeleton({ width = "100%", height = 14, style, onDark }: { width?: number | string; height?: number | string; style?: Record<string, string | number>; onDark?: boolean }) {
@@ -347,8 +351,20 @@ export function Dialog({ open, onClose, title, children, footer, wide, drawer }:
   );
 }
 
+/** A status tab gets an icon and a colour from its value, so every list's tabs look alike. */
+const TAB_ICON: Record<string, [IconType, string]> = {
+  all: [LuLayers, "band"],
+  approved: [LuCircleCheck, "ok"], active: [LuCircleCheck, "ok"], delivered: [LuCircleCheck, "ok"], done: [LuCircleCheck, "ok"], paid: [LuCircleCheck, "ok"],
+  pending: [LuClock, "wait"], placed: [LuClock, "wait"], packed: [LuClock, "wait"], to_ship: [LuClock, "wait"], due: [LuClock, "wait"], open: [LuClock, "wait"], unpaid: [LuClock, "wait"],
+  draft: [LuFilePen, "wait"], shipped: [LuTruck, "wait"],
+  suspended: [LuCirclePause, "hold"], low_stock: [LuTriangleAlert, "hold"], late: [LuTriangleAlert, "hold"], escalated: [LuTriangleAlert, "hold"],
+  rejected: [LuCircleX, "bad"], cancelled: [LuCircleX, "bad"],
+  returns: [LuUndo2, "hold"], archived: [LuArchive, "muted"],
+  buyer: [LuUsers, "band"], seller: [LuStore, "band"], admin: [LuShieldCheck, "band"],
+};
+
 export function Tabs<T extends string>({ value, onChange, items, label }: {
-  value: T; onChange: (value: T) => void; items: { value: T; label: string; count?: number | undefined }[]; label: string;
+  value: T; onChange: (value: T) => void; items: { value: T; label: string; count?: number | undefined; icon?: IconType }[]; label: string;
 }) {
   // The tab shows as chosen the moment it is clicked, while the old content is still fading out,
   // and the underline slides from the old tab to the new one.
@@ -361,19 +377,24 @@ export function Tabs<T extends string>({ value, onChange, items, label }: {
   });
   return (
     <div className="tabs" role="tablist" aria-label={label} ref={listRef}>
-      {items.map((item) => (
-        <button
-          key={item.value}
-          role="tab"
-          type="button"
-          className="tab"
-          aria-selected={item.value === shown}
-          onClick={() => { if (item.value !== value) { setShown(item.value); swapTabContent(listRef.current, () => onChange(item.value)); } }}
-        >
-          {item.label}
-          {item.count !== undefined && <span className="tab__count">{item.count}</span>}
-        </button>
-      ))}
+      {items.map((item) => {
+        const preset = TAB_ICON[item.value];
+        const Icon = item.icon ?? preset?.[0];
+        return (
+          <button
+            key={item.value}
+            role="tab"
+            type="button"
+            className={`tab${preset ? ` tab--${preset[1]}` : ""}`}
+            aria-selected={item.value === shown}
+            onClick={() => { if (item.value !== value) { setShown(item.value); swapTabContent(listRef.current, () => onChange(item.value)); } }}
+          >
+            {Icon && <span className="tab__icon"><Icon aria-hidden="true" /></span>}
+            {item.label}
+            {item.count !== undefined && <span className="tab__count">({item.count.toLocaleString("en-IN")})</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -382,17 +403,29 @@ export function Pagination({ page, pages, total, perPage, onPage }: { page: numb
   if (total === 0) return null;
   const from = (page - 1) * perPage + 1;
   const to = Math.min(total, page * perPage);
+  const n = (x: number) => x.toLocaleString("en-IN");
   return (
     <nav className="pager" aria-label="Pagination">
-      <span>
-        {from.toLocaleString("en-IN")}–{to.toLocaleString("en-IN")} of {total.toLocaleString("en-IN")}
-      </span>
-      <div className="row">
-        <Button size="sm" icon={LuChevronLeft} disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</Button>
-        <Button size="sm" iconRight={LuChevronRight} disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</Button>
+      <span>Showing {from === to ? n(from) : `${n(from)}–${n(to)}`} of {n(total)} {total === 1 ? "result" : "results"}</span>
+      <div className="pager__pages">
+        <button type="button" className="pager__btn" aria-label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)}><LuChevronLeft aria-hidden="true" /></button>
+        {pageList(page, Math.max(1, pages)).map((p, i) => p === 0
+          ? <span key={`gap${i}`} className="pager__gap" aria-hidden="true">…</span>
+          : <button key={p} type="button" className={`pager__btn${p === page ? " is-on" : ""}`} aria-label={`Page ${p}`} aria-current={p === page ? "page" : undefined} onClick={() => p !== page && onPage(p)}>{p}</button>)}
+        <button type="button" className="pager__btn" aria-label="Next page" disabled={page >= pages} onClick={() => onPage(page + 1)}><LuChevronRight aria-hidden="true" /></button>
       </div>
     </nav>
   );
+}
+
+/** Page numbers to show: the first, the last and two either side of the current one; 0 marks a gap. */
+export function pageList(page: number, pages: number): number[] {
+  const out: number[] = [];
+  for (let p = 1; p <= pages; p++) {
+    if (p === 1 || p === pages || Math.abs(p - page) <= 1 || (page <= 3 && p <= 4) || (page >= pages - 2 && p >= pages - 3)) out.push(p);
+    else if (out[out.length - 1] !== 0) out.push(0);
+  }
+  return out;
 }
 
 export function Quantity({ value, max, onChange, small, label = "Quantity" }: { value: number; max: number; onChange: (n: number) => void; small?: boolean; label?: string }) {
@@ -411,8 +444,14 @@ export function Quantity({ value, max, onChange, small, label = "Quantity" }: { 
  */
 export const PortalCrumbContext = createContext<((name: string | null) => void) | null>(null);
 
-export function PageHeader({ title, subtitle, actions, back, crumb }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: { to: string; label: string }; crumb?: string }) {
+/** The icon of the menu item the page belongs to; the page header shows it in a tile. */
+export const PageIconContext = createContext<IconType | null>(null);
+
+export function PageHeader({ title, subtitle, actions, back, crumb, icon }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: { to: string; label: string }; crumb?: string; icon?: IconType | null }) {
   const setCrumb = useContext(PortalCrumbContext);
+  const sectionIcon = useContext(PageIconContext);
+  // Detail pages (with a back link) stay compact; list pages get the icon tile.
+  const Icon = icon === null ? null : icon ?? (back ? null : sectionIcon);
   const name = crumb ?? (typeof title === "string" ? title : null);
   useEffect(() => {
     if (!setCrumb || !back?.to || !name) return;
@@ -420,7 +459,8 @@ export function PageHeader({ title, subtitle, actions, back, crumb }: { title: R
     return () => setCrumb(null);
   }, [setCrumb, back?.to, name]);
   return (
-    <header className="page-head">
+    <header className={`page-head${Icon ? " page-head--icon" : ""}`}>
+      {Icon && <span className="page-head__icon" aria-hidden="true"><Icon /></span>}
       <div className="grow">
         {back && (
           <Link to={back.to} className="page-head__back">

@@ -1277,7 +1277,7 @@ const words: Record<string, string> = {
   "New garage? {0}": "नया गैराज? {0}",
   "Register your garage": "अपना गैराज रजिस्टर करें",
   "Go to the regular store": "सामान्य स्टोर पर जाएँ",
-  "Seller and admin accounts can't be mechanic accounts. Use a separate account.": "विक्रेता और एडमिन खाते मैकेनिक खाते नहीं बन सकते। अलग खाता इस्तेमाल करें।",
+  "Admin accounts can't be mechanic accounts. Use a separate account.": "एडमिन खाते मैकेनिक खाते नहीं बन सकते। अलग खाता इस्तेमाल करें।",
   "This account already has a mechanic profile.": "इस खाते में पहले से मैकेनिक प्रोफ़ाइल है।",
   "Application received. We'll check your garage and switch on trade prices.": "आवेदन मिल गया। हम आपका गैराज जाँचकर ट्रेड दाम चालू कर देंगे।",
   "We check each garage once. After approval every part shows your trade price.": "हम हर गैराज को एक बार जाँचते हैं। मंज़ूरी के बाद हर पार्ट पर आपका ट्रेड दाम दिखता है।",

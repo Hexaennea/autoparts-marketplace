@@ -7,7 +7,7 @@ updates the app too; only native changes (icon, permissions, plugins) need a new
 
 | Item | Value |
 | --- | --- |
-| App ID (permanent) | `com.harsivautotech.partpilot` |
+| App ID (permanent) | `com.harsivautotech.partzit` (changed from `com.harsivautotech.partpilot` on 2026-12-16, before any Play Store upload) |
 | App name | Partzit (the app ID above keeps the earlier working name — it can never change once the app is on the Play Store) |
 | Website it opens | `server.url` in `mobile/capacitor.config.json` (the Cloud Run test site for now; change to the live domain before Play Store) |
 | Firebase project | PartPilot, `partpilot-b6b87` (Spark / free) on harsivautotechpvt@gmail.com |

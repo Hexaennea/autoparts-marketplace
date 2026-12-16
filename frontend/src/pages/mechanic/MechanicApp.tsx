@@ -114,8 +114,8 @@ function MechanicJoin() {
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => { setForm((f) => ({ ...f, [k]: e.target.value })); setErrors((x) => ({ ...x, [k]: "" })); };
   if (user?.mechanic) return <Redirect to="/mechanic" />;
-  if (user && user.role !== "buyer") {
-    return <Shell><div className="mx-card mx-auth"><h1>Register your garage</h1><Alert kind="warn">Seller and admin accounts can't be mechanic accounts. Use a separate account.</Alert><Button to="/" block>Go to the regular store</Button></div></Shell>;
+  if (user && user.role === "admin") {
+    return <Shell><div className="mx-card mx-auth"><h1>Register your garage</h1><Alert kind="warn">Admin accounts can't be mechanic accounts. Use a separate account.</Alert><Button to="/" block>Go to the regular store</Button></div></Shell>;
   }
   const submit = async () => {
     setBusy(true);
@@ -207,6 +207,7 @@ function Counter({ home, reload }: { home: MechanicHome; reload: () => void }) {
   const toast = useToast();
   const { navigate } = useRouter();
   const signOut = useSignOut();
+  const { user } = useAuth();
   const [text, setText] = useState("");
   const [carOpen, setCarOpen] = useState(false);
   const [addressOpen, setAddressOpen] = useState(false);
@@ -262,7 +263,7 @@ function Counter({ home, reload }: { home: MechanicHome; reload: () => void }) {
 
   const list = q.length >= 2 ? results.data?.items : undefined;
   return (
-    <Shell bar={<><span className="mx-top__who" translate="no">{home.mechanic.garage_name}</span><button type="button" className="mx-icon" onClick={signOut.ask} aria-label="Sign out" title="Sign out"><LuLogOut aria-hidden="true" /></button></>}>
+    <Shell bar={<><span className="mx-top__who" translate="no">{home.mechanic.garage_name}</span><Link to="/" className="mx-top__link">Shop</Link>{user?.role === "seller" && <Link to="/seller" className="mx-top__link">Seller portal</Link>}<button type="button" className="mx-icon" onClick={signOut.ask} aria-label="Sign out" title="Sign out"><LuLogOut aria-hidden="true" /></button></>}>
       {signOut.dialog}
       {home.mechanic.status === "approved" && home.terms && (
         <div className="mx-terms">

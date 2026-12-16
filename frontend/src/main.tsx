@@ -15,6 +15,7 @@ import { stackTablesOnPhones } from "./ui/stackTables";
 import "./styles/motion.css";
 import "./styles/partsheet.css";
 import "./styles/i18n.css";
+import "./styles/refresh.css";
 import { initLanguage } from "./i18n";
 
 restoreTheme();
