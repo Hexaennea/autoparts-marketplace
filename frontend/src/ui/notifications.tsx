@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { LuBell, LuBellOff, LuBellRing, LuCheckCheck } from "react-icons/lu";
 import emptyArt from "../assets/art/battery.svg";
 import { api, errorMessage } from "../lib/api";
-import { type IncomingPush, type PushState, TONES, enablePush, showSystemNotification, isNativeApp, listenForPushes, msSinceLastTone, playTone, pushDiagnostics, pushState, setToneEnabled, syncPushRegistration, toneEnabled, toneOf } from "../lib/push";
+import { type IncomingPush, type PushState, TONES, enablePush, isNativeApp, listenForPushes, msSinceLastTone, playTone, pushDiagnostics, pushState, setToneEnabled, syncPushRegistration, toneEnabled, toneOf } from "../lib/push";
 import { relative } from "../lib/format";
 import { useQuery } from "../lib/query";
 import { Link, useRouter, useSearchParams } from "../lib/router";
@@ -239,56 +239,13 @@ function PushDiagnostics({ refresh = 0 }: { refresh?: number }) {
   return text ? <div className="push-diag">{text}</div> : null;
 }
 
-/** Notifications are on: let the user check that popups really appear on this device. */
+/** Notifications are on for this device. */
 function PushTest({ where }: { where: string }) {
-  const toast = useToast();
-  const { app_name } = useConfig();
-  const [busy, setBusy] = useState(false);
-  const [checks, setChecks] = useState(0);
-  const test = async () => {
-    setBusy(true);
-    try {
-      // 1: straight from this page, no server involved. Missing => the device blocks popups.
-      if (!isNativeApp()) {
-        await showSystemNotification({ title: "Popup check 1 of 2", body: "This one comes straight from your browser.", link: "/notifications", tone: "update" }, { link: "/notifications" });
-      }
-      // 2: through the server and Firebase, like a real order alert.
-      let res = await api.post<{ devices: number }>("/api/push/test");
-      if (res.devices === 0) {
-        // Allowed on the device but never registered with the server: register now, then retry.
-        await enablePush();
-        res = await api.post<{ devices: number }>("/api/push/test");
-      }
-      if (res.devices === 0) {
-        toast(`This ${where} isn't registered for alerts. Turn notifications off and on again.`, "bad");
-      } else {
-        toast("Test sent. A popup should appear within a few seconds.");
-      }
-    } catch (err) {
-      toast(errorMessage(err), "bad");
-    } finally { setBusy(false); setChecks((c) => c + 1); }
-  };
-  // The two-step check is a troubleshooting tool, so it stays folded behind a small link.
   return (
-    <div className="card push-optin">
-      <div className="card__body stack" style={{ "--gap": "8px" }}>
-        <div className="row" style={{ "--gap": "12px" }}>
-          <LuBellRing aria-hidden="true" className="push-optin__icon" />
-          <div className="strong">Notifications are on for this {where}</div>
-        </div>
-        <details className="history">
-          <summary className="small">Test notifications</summary>
-          <div className="stack" style={{ "--gap": "8px", marginTop: 8 }}>
-            <div className="small muted">
-              Sends two test popups: one from this {where} and one through our server.{" "}
-              {isNativeApp()
-                ? <>No popup? On the phone check Settings &rarr; Apps &rarr; {app_name} &rarr; Notifications (allowed, battery unrestricted).</>
-                : <>No popup? On Windows check Settings &rarr; System &rarr; Notifications (Chrome on, Do not disturb off).</>}
-            </div>
-            <div><Button size="sm" busy={busy} onClick={() => void test()}>Send test notification</Button></div>
-            <PushDiagnostics refresh={checks} />
-          </div>
-        </details>
+    <div className="card push-optin push-optin--on">
+      <div className="card__body row" style={{ "--gap": "10px" }}>
+        <LuBellRing aria-hidden="true" className="push-optin__icon" />
+        <span className="small strong">Notifications are on for this {where}</span>
       </div>
     </div>
   );
@@ -455,8 +412,10 @@ export function NotificationsPage() {
         subtitle={words.subtitle}
         actions={count > 0 ? <Button size="sm" icon={LuCheckCheck} onClick={() => void markAll()}>Mark all read</Button> : undefined}
       />
-      <PushOptIn />
-      <ToneSetting />
+      <div className="notify-settings">
+        <PushOptIn />
+        <ToneSetting />
+      </div>
       {list.error && <ErrorState message={list.error.message} onRetry={list.reload} />}
       {!d && list.loading && <div className="card"><SkeletonList rows={5} lead trail={false} /></div>}
       {d?.total === 0 && <Empty art={emptyArt} title="No notifications yet">{words.empty}</Empty>}
@@ -465,7 +424,7 @@ export function NotificationsPage() {
           {d.items.map((n) => <Item key={n.id} n={n} onOpen={openItem} />)}
         </div>
       )}
-      {d && <Pagination page={d.page} pages={d.pages} total={d.total} perPage={d.per_page} onPage={(p) => update({ page: p > 1 ? p : null })} />}
+      {d && d.pages > 1 && <Pagination page={d.page} pages={d.pages} total={d.total} perPage={d.per_page} onPage={(p) => update({ page: p > 1 ? p : null })} />}
     </>
   );
 }

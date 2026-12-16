@@ -168,6 +168,15 @@ function Shipment({ order, f, onChange }: { order: Order; f: Fulfilment; onChang
         )}
         {f.status === "cancelled" && <Alert kind="bad" title="Cancelled">{f.cancel_reason}{f.refund_paise ? ` · ${rupees(f.refund_paise)} refunded` : ""}</Alert>}
         {f.status === "return_requested" && <Alert kind="warn" title="Return requested">{f.return_reason}{f.refund_upi ? ` · Refund to ${f.refund_upi}` : ""}</Alert>}
+        {f.status === "return_requested" && f.return_pickup && (
+          <Alert kind="info" title={f.return_pickup.received_at ? "Return reached the seller" : "Return pickup booked"}>
+            {f.return_pickup.carrier} · tracking <span className="pn">{f.return_pickup.awb}</span>
+            {f.return_pickup.status ? ` · ${f.return_pickup.status}` : ""}.{" "}
+            {f.return_pickup.received_at
+              ? "The seller is checking the parts. Your refund starts once they accept the return."
+              : "Pack the parts in the original box with all accessories and keep it ready for the courier."}
+          </Alert>
+        )}
         {f.status === "returned" && (
           (f.refund_due_paise ?? 0) > 0 && !f.refund_paid_at
             ? <Alert kind="warn" title={`Refund of ${rupees(f.refund_due_paise ?? 0)} on its way`}>{f.refund_upi ? `Partzit will send it to ${f.refund_upi} within 3 working days.` : "Partzit will contact you to send it."}</Alert>

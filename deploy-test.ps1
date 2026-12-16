@@ -5,7 +5,7 @@
 # - Reads the database and Supabase keys from server\.env and stores them in Google Secret Manager.
 #   The keys are never printed and never uploaded with the code.
 # - Builds the app on Google Cloud Build and runs it on Cloud Run.
-# - Demo mode and test payments stay ON: this is a test site, not the real launch.
+# - Demo login buttons are OFF (the site looks like the live one); test payments stay ON.
 
 param(
   [string]$Project = "partpilot-test-5170",
@@ -141,7 +141,7 @@ Invoke-Gcloud projects add-iam-policy-binding $Project "--member=serviceAccount:
 # ---- 3. Build and deploy ---------------------------------------------------------------------
 Write-Host "3/4 Building and deploying (takes 5-10 minutes the first time)"
 $envVars = @(
-  "PARTPILOT_DEMO_MODE=true",
+  "PARTPILOT_DEMO_MODE=false",
   "PARTPILOT_PAYMENTS_TEST_MODE=true",
   "PARTPILOT_TRUST_PROXY=true",
   "PARTPILOT_DB_SSL=require",

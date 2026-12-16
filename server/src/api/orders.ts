@@ -5,6 +5,7 @@ import { ACTIVE_CLAIM, CLAIM_STATUS_LABEL, type ClaimStatus, claimRef, warrantyU
 import { type Db, type Row, utcnow } from "../db.js";
 import { ApiError, type Ctx, RawResponse, api, forbidden, notFound, pageMeta, paginate, pathInt } from "../http.js";
 import { mediaUrl } from "../services/catalog.js";
+import { returnPickupOut } from "../services/shipping.js";
 import { invoiceFileName, invoicePdf, loadInvoice } from "../services/invoice.js";
 import {
   type Address,
@@ -127,6 +128,7 @@ export async function fulfilmentOut(
     refund_upi: f.refund_upi ?? null,
     refund_reference: f.refund_reference ?? null,
     refund_paid_at: f.refund_paid_at ?? null,
+    return_pickup: returnPickupOut(f),
     shipped_at: f.shipped_at,
     delivered_at: f.delivered_at,
     invoice_number: f.invoice_number ?? null,

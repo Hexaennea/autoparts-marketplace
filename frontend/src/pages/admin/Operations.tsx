@@ -260,10 +260,11 @@ export function AdminOrderPage({ id }: { id: number }) {
                 <ShipmentMoney f={f} />
                 {f.cancel_reason && <Alert kind="bad" title="Cancelled">{f.cancel_reason}</Alert>}
                 {f.return_reason && <Alert kind="warn" title="Return reason">{f.return_reason}</Alert>}
+                {f.return_pickup && <Alert kind="info" title={f.return_pickup.received_at ? "Return parcel delivered to the seller" : "Return pickup booked"}>{f.return_pickup.carrier} · <span className="pn">{f.return_pickup.awb}</span>{f.return_pickup.status ? ` · ${f.return_pickup.status}` : ""}</Alert>}
                 <div className="row row--wrap">
                   {f.invoice_number && <a className="btn btn--secondary btn--sm" href={`/api/admin/fulfilments/${f.id}/invoice.pdf`} download><LuDownload aria-hidden="true" /> Invoice <span className="pn">{f.invoice_number}</span></a>}
                   {f.status === "shipped" && <Button size="sm" busy={busy === `${f.id}-deliver`} onClick={() => void act(f.id, "deliver")}>Mark delivered</Button>}
-                  {f.status === "return_requested" && <><Button size="sm" variant="primary" busy={busy === `${f.id}-accept_return`} onClick={() => void act(f.id, "accept_return")}>Accept return</Button><Button size="sm" onClick={() => void act(f.id, "reject_return", { reason: "Declined after admin review." })}>Decline return</Button></>}
+                  {f.status === "return_requested" && <>{!f.return_pickup && <Button size="sm" busy={busy === `${f.id}-book_return_pickup`} onClick={() => void act(f.id, "book_return_pickup")}>Book return pickup</Button>}<Button size="sm" variant="primary" busy={busy === `${f.id}-accept_return`} onClick={() => void act(f.id, "accept_return")}>Accept return</Button><Button size="sm" onClick={() => void act(f.id, "reject_return", { reason: "Declined after admin review." })}>Decline return</Button></>}
                   {(f.status === "placed" || f.status === "packed") && <Button size="sm" variant="danger" onClick={() => setCancelId(f.id)}>Cancel shipment</Button>}
                 </div>
                 <details className="history"><summary className="small">Event history</summary><ul className="events">{f.events.map((e, i) => <li key={i}><span className="muted">{dateTime(e.created_at)}</span><span><strong>{e.label}</strong>{e.note ? ` — ${e.note}` : ""}</span></li>)}</ul></details>

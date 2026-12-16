@@ -24,3 +24,18 @@ test("status label and pickup name", () => {
   assert.ok(pickupName(7, "A very long shop name that keeps going and going").length <= 36);
   assert.equal(pickupName(3, "***"), "PZ3-shop");
 });
+
+test("return parcel statuses map to return stages", async () => {
+  const { returnStage } = await import("../src/services/shipping.js");
+  assert.equal(returnStage("PICKUP SCHEDULED"), "booked");
+  assert.equal(returnStage("Out For Pickup"), "out_for_pickup");
+  assert.equal(returnStage("PICKED UP"), "picked_up");
+  assert.equal(returnStage("IN TRANSIT"), "in_transit");
+  assert.equal(returnStage("OUT FOR DELIVERY"), "in_transit");
+  assert.equal(returnStage("DELIVERED"), "arrived");
+  assert.equal(returnStage("RETURN DELIVERED"), "arrived");
+  assert.equal(returnStage("RTO DELIVERED"), "arrived");
+  assert.equal(returnStage("UNDELIVERED"), "failed");
+  assert.equal(returnStage("PICKUP FAILED"), "failed");
+  assert.equal(returnStage("CANCELED"), "cancelled");
+});

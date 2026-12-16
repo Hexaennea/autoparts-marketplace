@@ -76,7 +76,7 @@ function MechanicLogin() {
     setError(null);
     try {
       const session = await api.post<Session>("/api/auth/login", { email: e, password: p });
-      invalidate("/api/");
+      invalidate("/api/", { drop: true });
       setSession(session);
       navigate("/mechanic", { replace: true });
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
@@ -127,7 +127,7 @@ function MechanicJoin() {
         setSession(session);
       }
       await api.post("/api/mechanic/apply", { garage_name: form.garage_name, phone: form.phone, line1: form.line1, city: form.city, state: form.state, pincode: form.pincode });
-      invalidate("/api/");
+      invalidate("/api/", { drop: true });
       await refresh();
       toast("Application received. We'll check your garage and switch on trade prices.");
       navigate("/mechanic", { replace: true });

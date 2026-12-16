@@ -9,7 +9,7 @@ import type { Database, Db, Row } from "../db.js";
 import { utcnow } from "../db.js";
 import { ApiError, conflict } from "../http.js";
 import { ensureCan, transition } from "./commerce.js";
-import { courierNotice } from "./notify.js";
+import { courierNotice, returnCourierNotice } from "./notify.js";
 import { type CourierStage, type ShippingGateway, courierStage, courierStatusLabel } from "./shiprocket.js";
 
 type Actor = Parameters<typeof transition>[3];
@@ -224,6 +224,155 @@ export async function applyCourierUpdate(db: Db, f: Row, status: string, source:
   return stage;
 }
 
+// ---- return pickup -------------------------------------------------------------------------------------
+
+/** What a courier status means for a return parcel (Shiprocket prefixes some with "RETURN"/"RTO"). */
+export function returnStage(status: string): "booked" | "out_for_pickup" | "picked_up" | "in_transit" | "arrived" | "failed" | "cancelled" | "other" {
+  const s = status.toUpperCase().replace(/[_-]+/g, " ").trim();
+  if (s.includes("UNDELIVERED") || s.includes("FAILED") || s.includes("LOST") || s.includes("DAMAGED") || s.includes("EXCEPTION")) return "failed";
+  if (s.includes("DELIVERED")) return "arrived";
+  if (s.includes("CANCEL")) return "cancelled";
+  if (s.includes("OUT FOR PICKUP")) return "out_for_pickup";
+  if (s.includes("PICKED UP") || s === "SHIPPED") return "picked_up";
+  if (s.includes("TRANSIT") || s.includes("REACHED") || s.includes("HUB") || s.includes("OUT FOR DELIVERY")) return "in_transit";
+  if (s.includes("PICKUP") || s.includes("AWB") || s.includes("MANIFEST") || s.includes("NEW")) return "booked";
+  return "other";
+}
+
+/**
+ * Book a Shiprocket return pickup for a shipment the buyer wants to return (`f` locked FOR UPDATE,
+ * status return_requested): the courier collects from the delivery address and brings the parts to
+ * the seller shop. Each finished step is saved, so pressing the button again continues.
+ */
+export async function bookReturnPickup(db: Db, gateway: ShippingGateway, f: Row, actorUserId: number): Promise<void> {
+  if (f.status !== "return_requested") throw conflict("A return pickup can be booked only while the return is waiting for a decision.", "not_returnable");
+  if (f.return_awb) throw conflict("A return pickup is already booked for this shipment.", "already_booked");
+  const order = await db.one("SELECT o.*, u.email AS buyer_email FROM orders o JOIN users u ON u.id = o.buyer_id WHERE o.id = ?", [f.order_id]);
+  const seller = await db.one("SELECT s.*, u.email AS seller_email FROM sellers s JOIN users u ON u.id = s.user_id WHERE s.id = ?", [f.seller_id]);
+  if (!order || !seller) throw new Error("order or seller missing");
+  const items = await db.all(
+    `SELECT i.title, i.sku, i.quantity, i.unit_price_paise, i.hsn_code, p.weight_grams, p.length_cm, p.breadth_cm, p.height_cm
+     FROM order_items i JOIN products p ON p.id = i.product_id WHERE i.fulfilment_id = ? ORDER BY i.id`,
+    [f.id],
+  );
+  if (!items.length) throw new Error("fulfilment has no items");
+
+  if (!f.return_sr_shipment_id) {
+    const units = items.reduce((n, i) => n + Number(i.quantity), 0);
+    const grams = items.reduce((g, i) => g + Number(i.weight_grams) * Number(i.quantity), 0);
+    const dims = items.reduce(
+      (d, i) => [Math.max(d[0], Number(i.length_cm)), Math.max(d[1], Number(i.breadth_cm)), Math.max(d[2], Number(i.height_cm))],
+      [1, 1, 1],
+    );
+    try {
+      const created = await gateway.createReturn({
+        orderRef: `${order.number}-${f.id}-R`,
+        orderDate: new Date(),
+        buyer: {
+          name: String(order.ship_name),
+          phone: String(order.ship_phone).replace(/\D/g, "").slice(-10),
+          email: String(order.buyer_email),
+          line1: String(order.ship_line1),
+          line2: [order.ship_line2 ? String(order.ship_line2) : "", order.ship_landmark ? `Near ${order.ship_landmark}` : ""].filter(Boolean).join(", "),
+          city: String(order.ship_city),
+          state: String(order.ship_state),
+          pincode: String(order.ship_pincode),
+        },
+        seller: {
+          name: String(seller.business_name).slice(0, 60),
+          phone: String(seller.phone).replace(/\D/g, "").slice(-10),
+          email: String(seller.seller_email),
+          address: String(seller.address_line),
+          city: String(seller.city),
+          state: String(seller.state),
+          pincode: String(seller.pincode),
+        },
+        items: items.map((i) => ({
+          name: String(i.title).slice(0, 120),
+          sku: String(i.sku),
+          units: Number(i.quantity),
+          priceRupees: Number(i.unit_price_paise) / 100,
+          hsn: String(i.hsn_code),
+        })),
+        subTotalRupees: Number(f.items_paise) / 100,
+        weightKg: Math.max(0.05, Math.round(grams) / 1000),
+        lengthCm: dims[0]!,
+        breadthCm: dims[1]!,
+        heightCm: units > 1 ? Math.min(300, dims[2]! * Math.min(units, 3)) : dims[2]!,
+      });
+      f.return_sr_order_id = created.orderId;
+      f.return_sr_shipment_id = created.shipmentId;
+    } catch (err) {
+      keepProgress(err);
+    }
+    await db.execute("UPDATE fulfilments SET return_sr_order_id = ?, return_sr_shipment_id = ? WHERE id = ?", [f.return_sr_order_id, f.return_sr_shipment_id, f.id]);
+  }
+
+  let assigned: { awb: string; courier: string };
+  try {
+    assigned = await gateway.assignAwb(String(f.return_sr_shipment_id), { isReturn: true });
+  } catch (err) {
+    keepProgress(err);
+  }
+  let pickupNote = "Pickup requested";
+  try {
+    await gateway.requestPickup(String(f.return_sr_shipment_id));
+  } catch {
+    pickupNote = "Pickup not booked yet. Book it in the Shiprocket panel.";
+  }
+  const now = utcnow();
+  const status = pickupNote === "Pickup requested" ? "PICKUP SCHEDULED" : "AWB ASSIGNED";
+  await db.execute(
+    `UPDATE fulfilments SET return_awb = ?, return_carrier = ?, return_courier_status = ?, return_courier_status_at = ?,
+            return_checked_at = ?, return_booked_at = ? WHERE id = ?`,
+    [assigned.awb.toUpperCase(), assigned.courier, status, now, now, now, f.id],
+  );
+  Object.assign(f, { return_awb: assigned.awb.toUpperCase(), return_carrier: assigned.courier, return_courier_status: status, return_booked_at: now });
+  await db.execute("INSERT INTO fulfilment_events (fulfilment_id, status, note, actor_user_id, created_at) VALUES (?, ?, ?, ?, ?)", [
+    f.id, f.status, `Return pickup booked: ${assigned.courier} · ${assigned.awb} (Shiprocket${gateway.mode === "practice" ? " practice" : ""}). ${pickupNote}.`, actorUserId, now,
+  ]);
+  await returnCourierNotice(db, Number(f.id), "booked");
+}
+
+/** Apply a courier status to a return parcel (`f` locked FOR UPDATE). Returns the stage. */
+export async function applyReturnCourierUpdate(db: Db, f: Row, status: string, source: string): Promise<ReturnType<typeof returnStage>> {
+  const now = utcnow();
+  const clean = status.toUpperCase().replace(/\s+/g, " ").trim().slice(0, 60);
+  const stage = returnStage(clean);
+  if (!clean || clean === String(f.return_courier_status ?? "")) {
+    await db.execute("UPDATE fulfilments SET return_checked_at = ? WHERE id = ?", [now, f.id]);
+    return stage;
+  }
+  const arrived = stage === "arrived" && !f.return_received_at;
+  await db.execute(
+    "UPDATE fulfilments SET return_courier_status = ?, return_courier_status_at = ?, return_checked_at = ?, return_received_at = COALESCE(return_received_at, ?) WHERE id = ?",
+    [clean, now, now, arrived ? now : null, f.id],
+  );
+  f.return_courier_status = clean;
+  if (arrived) f.return_received_at = now;
+  await db.execute("INSERT INTO fulfilment_events (fulfilment_id, status, note, actor_user_id, created_at) VALUES (?, ?, ?, NULL, ?)", [
+    f.id, f.status, `Return courier: ${courierStatusLabel(clean)} (${source})`, now,
+  ]);
+  if (arrived) await returnCourierNotice(db, Number(f.id), "arrived");
+  else if (stage === "out_for_pickup") await returnCourierNotice(db, Number(f.id), "out_for_pickup");
+  else if (stage === "failed") await returnCourierNotice(db, Number(f.id), "failed", courierStatusLabel(clean) ?? clean);
+  return stage;
+}
+
+/** The return parcel on its way back to the seller, or null when no return pickup was booked. */
+export function returnPickupOut(f: Row) {
+  if (!f.return_awb) return null;
+  return {
+    carrier: f.return_carrier ?? null,
+    awb: f.return_awb,
+    status: courierStatusLabel(f.return_courier_status ?? null),
+    status_at: f.return_courier_status_at ?? null,
+    booked_at: f.return_booked_at ?? null,
+    received_at: f.return_received_at ?? null,
+    practice: String(f.return_awb).startsWith("PRACTICE"),
+  };
+}
+
 /** Shiprocket webhook body (only the fields we use). */
 export interface CourierWebhook {
   awb?: string | number;
@@ -238,9 +387,16 @@ export async function handleCourierWebhook(database: Database, body: CourierWebh
   if (!awb || !status) return "ignored";
   return database.writer(async (db) => {
     const f = await db.one("SELECT * FROM fulfilments WHERE tracking_number = ? AND shipping_provider = 'shiprocket' FOR UPDATE", [awb]);
-    if (!f || f.status !== "shipped") return "ignored";
-    await applyCourierUpdate(db, f, status, "Shiprocket webhook");
-    return "applied";
+    if (f && f.status === "shipped") {
+      await applyCourierUpdate(db, f, status, "Shiprocket webhook");
+      return "applied";
+    }
+    const r = await db.one("SELECT * FROM fulfilments WHERE return_awb = ? FOR UPDATE", [awb]);
+    if (r && !r.return_received_at) {
+      await applyReturnCourierUpdate(db, r, status, "Shiprocket webhook");
+      return "applied";
+    }
+    return "ignored";
   });
 }
 
@@ -269,6 +425,27 @@ export async function pollCourierTracking(database: Database, gateway: ShippingG
       const before = f.courier_status;
       await applyCourierUpdate(db, f, update.status, "tracking check");
       if (before !== f.courier_status) changed++;
+    });
+  }
+  // Return parcels on their way back to the seller.
+  const returns = await database.reader().all(
+    `SELECT id, return_awb FROM fulfilments
+     WHERE return_awb IS NOT NULL AND return_received_at IS NULL AND status = 'return_requested'
+       AND (return_checked_at IS NULL OR return_checked_at < now() - interval '3 hours')
+     ORDER BY return_checked_at NULLS FIRST LIMIT ${Number(limit)}`,
+  );
+  for (const row of returns) {
+    const update = await gateway.track(String(row.return_awb)).catch(() => null);
+    await database.writer(async (db) => {
+      const f = await db.one("SELECT * FROM fulfilments WHERE id = ? FOR UPDATE", [row.id]);
+      if (!f || f.return_received_at) return;
+      if (!update) {
+        await db.execute("UPDATE fulfilments SET return_checked_at = ? WHERE id = ?", [utcnow(), f.id]);
+        return;
+      }
+      const before = f.return_courier_status;
+      await applyReturnCourierUpdate(db, f, update.status, "tracking check");
+      if (before !== f.return_courier_status) changed++;
     });
   }
   return changed;

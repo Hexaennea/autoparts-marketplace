@@ -863,7 +863,7 @@ api.route("GET", "/api/admin/fulfilments/{fulfilment_id:int}/invoice.pdf", { aut
   return invoiceResponse(ctx, f);
 });
 
-const ADMIN_FULFILMENT_ACTIONS = new Set(["deliver", "cancel", "accept_return", "reject_return"]);
+const ADMIN_FULFILMENT_ACTIONS = new Set(["deliver", "cancel", "accept_return", "reject_return", "book_return_pickup"]);
 
 api.route(
   "POST",

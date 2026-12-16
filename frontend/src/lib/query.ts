@@ -12,20 +12,33 @@ function keyOf(path: string, params?: Params): string {
   return path + JSON.stringify(params ?? {});
 }
 
-/** Drop cached entries whose key starts with a prefix (after a mutation). */
-export function invalidate(prefix: string): void {
+/** Bumped whenever cached data is thrown away for good (sign-in, sign-out): data from before then is never shown again. */
+let generation = 0;
+
+/**
+ * After a change on the server: fetch again every cached query whose key starts with `prefix`.
+ * What is on screen stays there until the fresh data arrives, so saving one value refreshes the page
+ * quietly instead of blanking it to skeletons. Entries nothing is showing are simply dropped.
+ * `drop: true` (signing in or out) throws everything away instead, so one account's data never shows
+ * for another.
+ */
+export function invalidate(prefix: string, { drop = false }: { drop?: boolean } = {}): void {
+  if (drop) generation++;
   for (const key of Array.from(cache.keys())) {
-    if (key.startsWith(prefix)) {
-      cache.delete(key);
-      listeners.get(key)?.forEach((fn) => fn());
-    }
+    if (!key.startsWith(prefix)) continue;
+    const watching = listeners.get(key);
+    if (drop || !watching?.size) cache.delete(key);
+    watching?.forEach((fn) => fn());
   }
 }
 
 export interface QueryState<T> {
   data: T | undefined;
   error: ApiError | null;
+  /** True only while there is nothing to show yet (first load): the time for a skeleton. */
   loading: boolean;
+  /** True while any request is out, including a quiet refresh behind data already on screen. */
+  fetching: boolean;
   reload: () => void;
   /** Fetch fresh data while still showing the current data (no loading flash). Rejects on error. */
   refresh: () => Promise<void>;
@@ -37,7 +50,13 @@ export function useQuery<T>(path: string | null, params?: Params): QueryState<T>
   const [data, setData] = useState<T | undefined>(() => (key ? (cache.get(key) as T | undefined) : undefined));
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(path) && !cache.has(key));
+  const [fetching, setFetching] = useState<boolean>(Boolean(path));
   const [tick, setTick] = useState(0);
+  // What is on screen and where it came from: the same endpoint with other filters (another page,
+  // status, search) keeps showing its rows until the new ones arrive, instead of a blank skeleton.
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const shown = useRef<{ path: string | null; generation: number }>({ path: cache.has(key) ? path : null, generation });
   const paramsRef = useRef(params);
   paramsRef.current = params;
   const keyRef = useRef(key);
@@ -47,24 +66,31 @@ export function useQuery<T>(path: string | null, params?: Params): QueryState<T>
     if (!path) {
       setData(undefined);
       setLoading(false);
+      setFetching(false);
+      shown.current = { path: null, generation };
       return;
     }
     const controller = new AbortController();
     const cached = cache.get(key) as T | undefined;
-    setData(cached);
-    setLoading(cached === undefined);
+    const keep = cached === undefined && dataRef.current !== undefined && shown.current.path === path && shown.current.generation === generation;
+    if (!keep) setData(cached);
+    setLoading(cached === undefined && !keep);
+    setFetching(true);
     setError(null);
     api
       .get<T>(path, paramsRef.current, controller.signal)
       .then((result) => {
         cache.set(key, result);
+        shown.current = { path, generation };
         setData(result);
         setLoading(false);
+        setFetching(false);
       })
       .catch((err: unknown) => {
         if ((err as Error).name === "AbortError") return;
         setError(err instanceof ApiError ? err : new ApiError(0, "unknown", "Something went wrong."));
         setLoading(false);
+        setFetching(false);
       });
     const listener = () => setTick((n) => n + 1);
     if (!listeners.has(key)) listeners.set(key, new Set());
@@ -75,10 +101,10 @@ export function useQuery<T>(path: string | null, params?: Params): QueryState<T>
     };
   }, [key, path, tick]);
 
+  // Fetch again; whatever is on screen stays until the answer arrives.
   const reload = useCallback(() => {
-    cache.delete(key);
     setTick((n) => n + 1);
-  }, [key]);
+  }, []);
 
   const refresh = useCallback(async () => {
     if (!path) return;
@@ -101,7 +127,7 @@ export function useQuery<T>(path: string | null, params?: Params): QueryState<T>
     [key],
   );
 
-  return { data, error, loading, reload, refresh, mutate };
+  return { data, error, loading, fetching, reload, refresh, mutate };
 }
 
 /** Debounce a fast-changing value (search-as-you-type). */

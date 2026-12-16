@@ -1,5 +1,5 @@
 import { LuArrowRight, LuLock, LuStore, LuTrash2, LuTriangleAlert } from "react-icons/lu";
-import emptyArt from "../../assets/art/brake-pad.svg";
+import cartArt from "../../assets/art/cart.webp";
 import { rupees } from "../../lib/format";
 import { Link } from "../../lib/router";
 import { useAuth, useCart } from "../../state/app";
@@ -29,8 +29,8 @@ export function CartPage() {
   }
   if (!quote || (quote.groups.length === 0 && quote.issues.length === 0)) {
     return (
-      <div className="container page">
-        <Empty art={emptyArt} title="Your cart is empty" action={<Button to="/search" variant="primary">Browse parts</Button>}>
+      <div className="container page cart-empty">
+        <Empty art={cartArt} title="Your cart is empty" action={<Button to="/search" variant="primary">Browse parts</Button>}>
           Find parts by your car or by part number — they'll wait here while you compare.
         </Empty>
       </div>
@@ -40,9 +40,18 @@ export function CartPage() {
   const trade = s.mechanic_discount_paise ?? 0;
   // MRP less the list price only; the trade discount has its own row (older servers sent one combined figure).
   const mrpSaving = s.mrp_savings_paise ?? Math.max(0, s.savings_paise - trade);
+  // Number of different parts in the cart (not the total quantity).
+  const items = quote.groups.reduce((n, g) => n + g.lines.length, 0);
+  const itemsLabel = `${items} item${items === 1 ? "" : "s"}`;
   return (
     <div className="container page">
-      <h1 className="page__title">Cart</h1>
+      <div className="cart-head">
+        <img className="cart-head__img" src={cartArt} alt="" width={64} height={57} />
+        <div>
+          <h1 className="page__title cart-head__title">Cart</h1>
+          <div className="small muted">{itemsLabel}</div>
+        </div>
+      </div>
       <div className="cart-layout">
         <div className="stack" style={{ "--gap": "16px" }}>
           {quote.issues.map((issue) => (
@@ -106,7 +115,7 @@ export function CartPage() {
             <h2>Order summary</h2>
             <SummaryRows
               rows={[
-                { label: `Items (${s.item_count})`, value: rupees(s.items_paise + trade) },
+                { label: `Items (${items})`, value: rupees(s.items_paise + trade) },
                 ...(trade ? [{ label: `Trade discount (Tier ${quote?.mechanic?.tier ?? 1})`, value: <span className="ok-text">− {rupees(trade)}</span> }] : []),
                 { label: `Delivery (${quote.groups.length} shipment${quote.groups.length === 1 ? "" : "s"})`, value: s.shipping_paise ? rupees(s.shipping_paise) : "Free" },
                 { label: "Includes GST", value: rupees(s.gst_paise), muted: true },

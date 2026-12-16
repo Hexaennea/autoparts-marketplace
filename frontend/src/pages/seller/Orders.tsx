@@ -103,8 +103,19 @@ interface Detail extends Fulfilment {
   commission_paise: number; commission_bps: number; tcs_paise: number; net_paise: number; cod_amount_paise: number; actions: string[];
   return_window_days?: number;
   payout?: { payout_state: PayoutState | null; payable_at: string | null; reference: string | null; paid_at: string | null; hold_note: string | null };
-  shipping?: { provider: "manual" | "shiprocket"; shiprocket_mode: "live" | "practice" | null; label_url: string | null; courier_status: string | null; courier_status_at: string | null; practice: boolean };
+  shipping?: { provider: "manual" | "shiprocket"; shiprocket_mode: "live" | "practice" | null; label_url: string | null; courier_status: string | null; courier_status_at: string | null; practice: boolean; return_pickup?: ReturnPickup | null };
 }
+
+export interface ReturnPickup { carrier: string | null; awb: string; status: string | null; status_at: string | null; booked_at: string | null; received_at: string | null; practice: boolean }
+
+/** Courier statuses the practice buttons can pretend Shiprocket sent for a return parcel. */
+const PRACTICE_RETURN_STEPS: { status: string; label: string }[] = [
+  { status: "OUT FOR PICKUP", label: "Out for pickup" },
+  { status: "PICKED UP", label: "Picked up" },
+  { status: "IN TRANSIT", label: "In transit" },
+  { status: "DELIVERED", label: "Delivered to seller" },
+  { status: "PICKUP FAILED", label: "Pickup failed" },
+];
 
 /** Courier statuses the practice buttons can pretend Shiprocket sent, in delivery order. */
 const PRACTICE_STEPS: { status: string; label: string }[] = [
@@ -148,7 +159,7 @@ export function SellerOrderPage({ id }: { id: number }) {
       q.mutate(await api.post<Detail>(`/api/seller/orders/${id}/${action}`, body));
       invalidate("/api/seller/");
       setDialog("");
-      toast({ pack: "Marked as packed.", ship: "Shipped — the buyer can track it now.", ship_shiprocket: "Courier booked with Shiprocket. Print the label and keep the parcel ready for pickup.", cancel_booking: "Shiprocket booking cancelled. The order is back to packed.", refresh_label: "Label ready.", practice_update: "Practice courier update applied.", deliver: "Marked as delivered.", cancel: "Order cancelled and stock restored.", accept_return: "Return accepted. Refund recorded and stock restored.", reject_return: "Return declined." }[action] ?? "Updated.");
+      toast({ pack: "Marked as packed.", ship: "Shipped — the buyer can track it now.", ship_shiprocket: "Courier booked with Shiprocket. Print the label and keep the parcel ready for pickup.", cancel_booking: "Shiprocket booking cancelled. The order is back to packed.", refresh_label: "Label ready.", practice_update: "Practice courier update applied.", book_return_pickup: "Return pickup booked. The buyer has been told to keep the parts packed.", practice_return_update: "Practice return update applied.", deliver: "Marked as delivered.", cancel: "Order cancelled and stock restored.", accept_return: "Return accepted. Refund recorded and stock restored.", reject_return: "Return declined." }[action] ?? "Updated.");
     } catch (err) {
       if (err instanceof ApiError) setErrors(err.fields);
       toast(errorMessage(err), "bad");
@@ -187,6 +198,35 @@ export function SellerOrderPage({ id }: { id: number }) {
         }
       />
       {d.status === "return_requested" && <div className="mb-4"><Alert kind="warn" title="The buyer wants to return this">{d.return_reason}</Alert></div>}
+      {d.status === "return_requested" && (has("book_return_pickup") || d.shipping?.return_pickup) && (
+        <div className="mb-4">
+          <Card title="Return pickup" pad>
+            {!d.shipping?.return_pickup ? (
+              <div className="stack" style={{ "--gap": "10px" }}>
+                <p className="small">Book a Shiprocket return: the courier collects the parts from the buyer and brings them to your shop. Accept the return after you check the parts.</p>
+                <div><Button variant="primary" icon={LuTruck} busy={busy === "book_return_pickup"} onClick={() => void act("book_return_pickup")}>Book return pickup</Button></div>
+                {d.shipping?.shiprocket_mode === "practice" && <p className="xs muted">Practice mode: nothing is sent to Shiprocket and no courier comes.</p>}
+              </div>
+            ) : (
+              <div className="stack" style={{ "--gap": "10px" }}>
+                <p className="small">{d.shipping.return_pickup.carrier} · <span className="pn strong">{d.shipping.return_pickup.awb}</span><span className="muted"> · via Shiprocket{d.shipping.return_pickup.practice ? " (practice)" : ""}</span></p>
+                {d.shipping.return_pickup.status && <p className="small">Courier status: <strong>{d.shipping.return_pickup.status}</strong>{d.shipping.return_pickup.status_at ? <span className="muted"> · {dateTime(d.shipping.return_pickup.status_at)}</span> : null}</p>}
+                {d.shipping.return_pickup.received_at
+                  ? <Alert kind="ok" title="Return parcel delivered to you">Check the parts, then accept the return to refund the buyer, or decline it with a reason.</Alert>
+                  : <p className="small muted">Accept the return once the parcel reaches you and the parts are in order.</p>}
+                {has("practice_return_update") && (
+                  <div className="practice-box">
+                    <div className="xs strong">Practice mode: pretend the courier sent an update</div>
+                    <div className="row row--wrap" style={{ "--gap": "6px" }}>
+                      {PRACTICE_RETURN_STEPS.map((p) => <Button key={p.status} size="sm" busy={busy === "practice_return_update"} onClick={() => void act("practice_return_update", { courier_status: p.status })}>{p.label}</Button>)}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
       {d.order.vehicle_label && <div className="mb-4"><Alert kind="info">Buyer's car: <strong>{d.order.vehicle_label}</strong></Alert></div>}
       {d.order.mechanic_tier && <div className="mb-4"><Alert kind="info" title="Mechanic order">A garage bought this at the trade price, so the item price is a little lower than your listing and your commission is lower too. Your earnings are shown below.</Alert></div>}
       <div className="grid-2">

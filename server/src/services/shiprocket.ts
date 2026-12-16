@@ -47,6 +47,21 @@ export interface ShipmentRequest {
   heightCm: number;
 }
 
+/** A return: the courier collects from the buyer and brings the parcel to the seller shop. */
+export interface ReturnRequest {
+  /** Our reference, unique per return: order number + fulfilment id + "R". */
+  orderRef: string;
+  orderDate: Date;
+  buyer: { name: string; phone: string; email: string; line1: string; line2: string; city: string; state: string; pincode: string };
+  seller: { name: string; phone: string; email: string; address: string; city: string; state: string; pincode: string };
+  items: { name: string; sku: string; units: number; priceRupees: number; hsn: string }[];
+  subTotalRupees: number;
+  weightKg: number;
+  lengthCm: number;
+  breadthCm: number;
+  heightCm: number;
+}
+
 export interface TrackingUpdate {
   /** Shiprocket status text in capitals, e.g. "PICKED UP", "OUT FOR DELIVERY", "DELIVERED". */
   status: string;
@@ -57,7 +72,8 @@ export interface ShippingGateway {
   readonly mode: ShippingMode;
   addPickup(p: PickupAddress): Promise<void>;
   createOrder(r: ShipmentRequest): Promise<{ orderId: string; shipmentId: string }>;
-  assignAwb(shipmentId: string): Promise<{ awb: string; courier: string }>;
+  createReturn(r: ReturnRequest): Promise<{ orderId: string; shipmentId: string }>;
+  assignAwb(shipmentId: string, opts?: { isReturn?: boolean }): Promise<{ awb: string; courier: string }>;
   requestPickup(shipmentId: string): Promise<void>;
   label(shipmentId: string): Promise<string | null>;
   cancel(orderId: string): Promise<void>;
@@ -164,8 +180,45 @@ class LiveShiprocket implements ShippingGateway {
     return { orderId: String(d.order_id), shipmentId: String(d.shipment_id) };
   }
 
-  async assignAwb(shipmentId: string): Promise<{ awb: string; courier: string }> {
-    const d = await this.call("POST", "/courier/assign/awb", { shipment_id: shipmentId });
+  async createReturn(r: ReturnRequest): Promise<{ orderId: string; shipmentId: string }> {
+    const d = await this.call("POST", "/orders/create/return", {
+      order_id: r.orderRef,
+      order_date: shiprocketDate(r.orderDate),
+      pickup_customer_name: r.buyer.name,
+      pickup_last_name: "",
+      pickup_address: r.buyer.line1,
+      pickup_address_2: r.buyer.line2,
+      pickup_city: r.buyer.city,
+      pickup_state: r.buyer.state,
+      pickup_country: "India",
+      pickup_pincode: r.buyer.pincode,
+      pickup_email: r.buyer.email,
+      pickup_phone: r.buyer.phone,
+      shipping_customer_name: r.seller.name,
+      shipping_last_name: "",
+      shipping_address: r.seller.address,
+      shipping_address_2: "",
+      shipping_city: r.seller.city,
+      shipping_state: r.seller.state,
+      shipping_country: "India",
+      shipping_pincode: r.seller.pincode,
+      shipping_email: r.seller.email,
+      shipping_phone: r.seller.phone,
+      order_items: r.items.map((i) => ({ name: i.name, sku: i.sku, units: i.units, selling_price: i.priceRupees, discount: 0, hsn: i.hsn, qc_enable: false })),
+      payment_method: "PREPAID",
+      total_discount: 0,
+      sub_total: r.subTotalRupees,
+      length: r.lengthCm,
+      breadth: r.breadthCm,
+      height: r.heightCm,
+      weight: r.weightKg,
+    });
+    if (!d.order_id || !d.shipment_id) throw new ShiprocketError(errorText(d) || "the return order wasn't created.");
+    return { orderId: String(d.order_id), shipmentId: String(d.shipment_id) };
+  }
+
+  async assignAwb(shipmentId: string, opts: { isReturn?: boolean } = {}): Promise<{ awb: string; courier: string }> {
+    const d = await this.call("POST", "/courier/assign/awb", { shipment_id: shipmentId, ...(opts.isReturn ? { is_return: 1 } : {}) });
     const data = d?.response?.data ?? {};
     if (d.awb_assign_status !== 1 || !data.awb_code) {
       throw new ShiprocketError(errorText(data) || errorText(d) || "no courier could take this parcel. Check the wallet balance and the pincode.");
@@ -203,8 +256,11 @@ class PracticeShiprocket implements ShippingGateway {
   async createOrder(): Promise<{ orderId: string; shipmentId: string }> {
     return { orderId: `P${randomInt(10 ** 8)}`, shipmentId: `P${randomInt(10 ** 8)}` };
   }
-  async assignAwb(): Promise<{ awb: string; courier: string }> {
-    return { awb: `PRACTICE${String(randomInt(10 ** 8)).padStart(8, "0")}`, courier: "Practice Courier" };
+  async createReturn(): Promise<{ orderId: string; shipmentId: string }> {
+    return { orderId: `P${randomInt(10 ** 8)}`, shipmentId: `P${randomInt(10 ** 8)}` };
+  }
+  async assignAwb(_shipmentId?: string, opts: { isReturn?: boolean } = {}): Promise<{ awb: string; courier: string }> {
+    return { awb: `PRACTICE${opts.isReturn ? "R" : ""}${String(randomInt(10 ** 8)).padStart(8, "0")}`, courier: "Practice Courier" };
   }
   async requestPickup(): Promise<void> {}
   async label(): Promise<string | null> {

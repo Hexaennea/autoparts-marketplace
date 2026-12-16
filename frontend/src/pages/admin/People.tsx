@@ -292,7 +292,7 @@ const ACTION_LABEL: Record<string, string> = {
   "fulfilment.pack": "Shipment packed", "fulfilment.ship": "Shipment dispatched", "fulfilment.deliver": "Shipment delivered", "fulfilment.cancel": "Shipment cancelled by seller",
   "fulfilment.accept_return": "Return accepted", "fulfilment.reject_return": "Return declined", "fulfilment.cancelled_by_buyer": "Shipment cancelled by buyer",
   "fulfilment.return_requested": "Return requested", "fulfilment.admin_deliver": "Marked delivered by admin", "fulfilment.admin_cancel": "Shipment cancelled by admin",
-  "fulfilment.admin_accept_return": "Return accepted by admin", "fulfilment.admin_reject_return": "Return declined by admin",
+  "fulfilment.admin_accept_return": "Return accepted by admin", "fulfilment.admin_book_return_pickup": "Return pickup booked by admin", "fulfilment.book_return_pickup": "Return pickup booked", "fulfilment.practice_return_update": "Practice return update", "fulfilment.admin_reject_return": "Return declined by admin",
   "payout.created": "Payout recorded", "payout.hold": "Invoice put on hold", "payout.release": "Invoice released for payout",
   "mechanic.applied": "Mechanic applied", "mechanic.approve": "Mechanic approved", "mechanic.reject": "Mechanic rejected", "mechanic.suspend": "Mechanic suspended",
   "mechanic.reinstate": "Mechanic reinstated", "mechanic.tier": "Mechanic tier changed",

@@ -777,3 +777,23 @@
 /* "Forgot password?" sits on the Password label line, at the right. */
 .auth__pw { position: relative; }
 .auth__forgot { position: absolute; top: 0; right: 0; line-height: inherit; }
+
+/* Cart page heading: cart picture, title and number of different parts */
+.cart-head { display: flex; align-items: center; gap: 14px; margin-bottom: var(--s5); }
+.cart-head__img { width: 64px; height: auto; flex: none; }
+.cart-head__title { margin: 0; }
+.cart-empty .empty__art { width: 200px; height: auto; padding: 0; border-radius: 0; background: none; }
+
+/* Mobile home: "Find my car" first, then the categories; the video and big heading are left out. */
+.vhero__mtitle { display: none; }
+@media (max-width: 768px) {
+  div.reveal-root { display: flex; flex-direction: column; }
+  .reveal-root > * { order: 3; }
+  .reveal-root > .vhero { order: 1; }
+  .reveal-root > .home-cats { order: 2; }
+  .vhero__media, .vhero__pause { display: none; }
+  .vhero__copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .vhero__inner { margin-top: 0; padding-top: var(--s6); padding-bottom: var(--s6); gap: var(--s4); }
+  .vhero__mtitle { display: block; margin: 0; font-family: var(--font-heading); font-size: 20px; font-weight: 700; color: var(--ink-inverse); }
+  .home-cats { padding-top: var(--s8); }
+}

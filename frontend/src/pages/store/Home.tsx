@@ -163,6 +163,7 @@ export function HomePage() {
               </>
             )}
           </div>
+          <h2 className="vhero__mtitle">Find my car</h2>
           <VehicleSelector
             key={vehicle ? `${vehicle.variant.id}-${vehicle.year}` : "none"}
             initial={vehicle}
@@ -194,7 +195,7 @@ export function HomePage() {
         <CarFinder />
       </section>
 
-      <section className="container section" aria-labelledby="cats">
+      <section className="container section home-cats" aria-labelledby="cats">
         <div className="section__head reveal">
           <h2 id="cats">{vehicle ? `${vehicle.variant.model} parts by category` : "Shop by category"}</h2>
         </div>

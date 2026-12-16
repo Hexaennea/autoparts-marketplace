@@ -7,6 +7,7 @@ import { useQuery } from "../lib/query";
 import { Link } from "../lib/router";
 import type { Category } from "../lib/types";
 import { CarMap } from "./carmap";
+import { CarPhotoMap, photoSpotX } from "./carphoto";
 import { Button, Skeleton } from "./core";
 import { prefersReducedMotion } from "./motion";
 import { PartArtDefs, PartThumb } from "./partart";
@@ -27,9 +28,9 @@ export function CarFinder() {
   // On a phone the car is wider than the screen; bring the chosen pin into the middle.
   const pick = (slug: string, centre: boolean) => {
     setActive(slug);
-    const box = scroller.current, target = sheetOf(slug);
-    if (!centre || !box || !target || box.scrollWidth <= box.clientWidth) return;
-    box.scrollTo({ left: (target.pin[0] / 1000) * box.scrollWidth - box.clientWidth / 2, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    const box = scroller.current, x = photoSpotX(slug);
+    if (!centre || !box || x === null || box.scrollWidth <= box.clientWidth) return;
+    box.scrollTo({ left: x * box.scrollWidth - box.clientWidth / 2, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   };
 
   return (
@@ -37,7 +38,7 @@ export function CarFinder() {
       <PartArtDefs />
       <div className="finder__map">
         <div className="finder__scroll" ref={scroller}>
-          <CarMap active={active} names={names} onPick={(slug) => pick(slug, false)} label="Car with a numbered pin for each system" />
+          <CarPhotoMap active={active} names={names} onPick={(slug) => pick(slug, false)} label="Car with a number for each system" />
         </div>
         <p className="finder__hint">Tap a number on the car, or pick a system below.</p>
       </div>

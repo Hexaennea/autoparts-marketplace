@@ -281,6 +281,8 @@ export interface Fulfilment {
   refund_upi?: string | null;
   refund_reference?: string | null;
   refund_paid_at?: string | null;
+  /** Shiprocket return pickup: the courier collecting the parts from the buyer. */
+  return_pickup?: { carrier: string | null; awb: string; status: string | null; status_at: string | null; booked_at: string | null; received_at: string | null; practice: boolean } | null;
   shipped_at: string | null;
   delivered_at: string | null;
   invoice_number: string | null;

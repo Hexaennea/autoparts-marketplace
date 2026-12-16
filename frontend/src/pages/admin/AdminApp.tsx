@@ -1,4 +1,5 @@
-import { LuArrowRight, LuBell, LuCar, LuChartColumn, LuClipboardCheck, LuHistory, LuPackage, LuPalette, LuSettings, LuShieldAlert, LuShieldCheck, LuStore, LuUsers, LuUndo2, LuWallet, LuWrench } from "react-icons/lu";
+import { LuArrowRight, LuBell, LuCar, LuChartColumn, LuClipboardCheck, LuHistory, LuPackage, LuPalette, LuSettings, LuShieldAlert, LuShieldCheck, LuStore, LuUsers, LuUndo2, LuWallet, LuWrench, LuMegaphone } from "react-icons/lu";
+import { OfferPopupPage } from "./OfferPopup";
 import { type RefundList, RefundsPage } from "./Refunds";
 import { PortalClaimPage, PortalClaimsPage } from "../Warranty";
 import { PortalLayout } from "../../layouts/PortalLayout";
@@ -143,6 +144,7 @@ function AdminPortal({ superAdmin }: { superAdmin: boolean }) {
         { to: "/admin/users", label: "Users", icon: LuUsers },
         ...(superAdmin ? [{ to: "/admin/admins", label: "Admins", icon: LuShieldCheck }] : []),
         { to: "/admin/audit", label: "Audit log", icon: LuHistory },
+        { to: "/admin/offer-popup", label: "Offer popup", icon: LuMegaphone },
         { to: "/admin/settings", label: "Settings", icon: LuSettings },
         ...(superAdmin ? [{ to: "/admin/theme", label: "Theme", icon: LuPalette }] : []),
       ]}
@@ -167,6 +169,7 @@ function AdminPortal({ superAdmin }: { superAdmin: boolean }) {
           { path: "/admin/users", render: () => <UsersPage /> },
           ...(superAdmin ? [{ path: "/admin/admins", render: () => <AdminsPage /> }] : []),
           { path: "/admin/audit", render: () => <AuditPage /> },
+          { path: "/admin/offer-popup", render: () => <OfferPopupPage /> },
           { path: "/admin/settings", render: () => <SettingsPage /> },
           ...(superAdmin ? [{ path: "/admin/theme", render: () => <ThemePage /> }] : []),
         ]}

@@ -59,7 +59,7 @@ function GoogleSignIn({ onDone, onError }: { onDone: (session: Session) => void;
     onError(null);
     try {
       const session = await signInWithGoogle();
-      invalidate("/api/");
+      invalidate("/api/", { drop: true });
       onDone(session);
     } catch (err) {
       if (err instanceof GoogleSignInCancelled) return;
@@ -117,7 +117,7 @@ export function LoginPage() {
     setError(null);
     try {
       const session = await api.post<Session>("/api/auth/login", { email, password });
-      invalidate("/api/");
+      invalidate("/api/", { drop: true });
       finish(session);
     } catch (err) {
       setError(errorMessage(err));
@@ -254,7 +254,7 @@ export function ResetPasswordPage() {
     setBusy(true);
     try {
       const session = await api.post<Session>("/api/auth/reset", { token, new_password: password });
-      invalidate("/api/");
+      invalidate("/api/", { drop: true });
       setSession(session);
       const u = session.user;
       navigate(u?.role === "admin" ? "/admin" : u?.role === "seller" ? "/seller" : u?.mechanic ? "/mechanic" : "/", { replace: true });

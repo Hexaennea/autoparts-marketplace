@@ -371,6 +371,46 @@ export async function courierNotice(db: Db, fulfilmentId: number, stage: string,
   }
 }
 
+/** Return pickup progress: booked and out for pickup go to the buyer; arrived and problems to the seller. */
+export async function returnCourierNotice(db: Db, fulfilmentId: number, stage: "booked" | "out_for_pickup" | "arrived" | "failed", statusText = ""): Promise<void> {
+  const c = await db.one(
+    `SELECT f.id, f.order_id, f.return_awb, f.return_carrier, o.number, o.buyer_id, s.user_id AS seller_user_id, s.display_name AS seller_name
+     FROM fulfilments f JOIN orders o ON o.id = f.order_id JOIN sellers s ON s.id = f.seller_id WHERE f.id = ?`,
+    [fulfilmentId],
+  );
+  if (!c) return;
+  const courier = c.return_carrier ? `${c.return_carrier} (tracking ${c.return_awb})` : "The courier";
+  if (stage === "booked") {
+    await notify(db, Number(c.buyer_id), {
+      kind: "return_pickup_booked",
+      title: `Return pickup booked · ${c.number}`,
+      body: `${courier} will collect the parts for ${c.seller_name}. Pack them in the original box with all accessories and keep it ready.`,
+      link: `/orders/${c.order_id}`,
+    });
+  } else if (stage === "out_for_pickup") {
+    await notify(db, Number(c.buyer_id), {
+      kind: "return_pickup_today",
+      title: "Return pickup today",
+      body: `${courier} is coming today to collect your return for order ${c.number}. Keep the packed parts ready.`,
+      link: `/orders/${c.order_id}`,
+    });
+  } else if (stage === "arrived") {
+    await notify(db, Number(c.seller_user_id), {
+      kind: "seller_return_arrived",
+      title: `Return parcel delivered to you · ${c.number}`,
+      body: "Check the parts, then accept the return to refund the buyer, or decline it with a reason.",
+      link: `/seller/orders/${c.id}`,
+    });
+  } else {
+    await notify(db, Number(c.seller_user_id), {
+      kind: "seller_return_problem",
+      title: `Return pickup problem · ${c.number}`,
+      body: `Courier update: ${statusText}. Check the return in Shiprocket and contact the buyer if needed.`,
+      link: `/seller/orders/${c.id}`,
+    });
+  }
+}
+
 const rs = (paise: number) => `₹${(paise / 100).toFixed(2)}`;
 
 /** A cash on delivery return was accepted: tell the buyer when to expect the money and the admins to send it. */

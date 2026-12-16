@@ -493,3 +493,33 @@ p.push-optin--compact { display: block; }
 /* Seller security deposit */
 .deposit-bar { height: 8px; border-radius: 99px; background: var(--paper-2, #eef2f7); overflow: hidden; }
 .deposit-bar span { display: block; height: 100%; background: var(--ok, #15803d); border-radius: 99px; }
+
+/* ---------- offer popup (Admin -> Offer popup) ---------- */
+.offer { display: grid; gap: 14px; }
+.offer__img { display: block; width: 100%; max-height: 320px; object-fit: cover; border-radius: 12px; background: var(--shelf); }
+.offer__msg { margin: 0; white-space: pre-line; line-height: 1.55; }
+.offer-preview { border: 1px solid var(--rule); border-radius: 14px; padding: 18px; display: grid; gap: 14px; max-width: 480px; }
+.offer-preview__title { font-weight: 700; font-size: 18px; }
+.offer-preview__foot { display: flex; justify-content: flex-end; gap: 8px; }
+.offer-slides { display: grid; gap: 12px; }
+.offer-slides__viewport { overflow: hidden; }
+.offer-slides__track { display: flex; transition: transform 450ms cubic-bezier(0.22, 1, 0.36, 1); }
+.offer-slides__slide { flex: 0 0 100%; min-width: 0; }
+.offer-slides__dots { display: flex; justify-content: center; gap: 8px; }
+.offer-slides__dot { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: var(--rule); cursor: pointer; transition: width 200ms ease, background 200ms ease; }
+.offer-slides__dot.is-on { width: 22px; background: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .offer-slides__track, .offer-slides__dot { transition: none; } }
+.offer-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Notifications page: the alert status and the sounds sit together as one settings card. */
+.notify-settings { display: flex; flex-direction: column; margin-bottom: var(--s5); }
+.notify-settings > .card { margin: 0; }
+.notify-settings > .card:not(:last-child) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.notify-settings > .card + .card { border-top: 1px solid var(--rule); border-top-left-radius: 0; border-top-right-radius: 0; margin-top: -1px; }
+.push-optin--on .card__body { padding-top: 12px; padding-bottom: 12px; }
+.push-optin--on .push-optin__icon { width: 18px; height: 18px; }
+.tone-setting > summary { cursor: pointer; font-size: var(--fs-sm); padding-top: 12px; padding-bottom: 12px; }
+.pager > span { white-space: nowrap; }
+@media (max-width: 560px) {
+  .pager { padding-left: 0; padding-right: 0; }
+}

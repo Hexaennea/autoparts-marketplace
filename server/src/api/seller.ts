@@ -9,7 +9,7 @@ import { COLUMNS, applyImport, parseImport, toCsv } from "../services/csv_import
 import { type ListingData, listingEditable, saveListing, setStatus } from "../services/listings.js";
 import { listingSubmittedNotice, sellerApplicationNotice } from "../services/notify.js";
 import { depositOut } from "../services/deposit.js";
-import { applyCourierUpdate, cancelShiprocket, deliverFulfilment, shipWithShiprocket } from "../services/shipping.js";
+import { applyCourierUpdate, applyReturnCourierUpdate, bookReturnPickup, cancelShiprocket, deliverFulfilment, returnPickupOut, shipWithShiprocket } from "../services/shipping.js";
 import { courierStage, courierStatusLabel, shippingGateway } from "../services/shiprocket.js";
 import { isProduction } from "../config.js";
 import { storeImage } from "../services/media.js";
@@ -843,6 +843,9 @@ const SELLER_ACTIONS: Record<string, Set<string>> = {
   cancel: new Set(["placed", "packed"]),
   accept_return: new Set(["return_requested"]),
   reject_return: new Set(["return_requested"]),
+  // Return pickup through Shiprocket, and (practice mode only) moving a practice return along.
+  book_return_pickup: new Set(["return_requested"]),
+  practice_return_update: new Set(["return_requested"]),
 };
 
 export async function sellerFulfilmentDetail(ctx: Ctx, f: Row) {
@@ -918,6 +921,10 @@ function shippingActionOffered(ctx: Ctx, f: Row, action: string): boolean {
       return mode === "live" && booked && !f.label_url;
     case "practice_update":
       return mode === "practice" && booked && String(f.tracking_number ?? "").startsWith("PRACTICE");
+    case "book_return_pickup":
+      return mode !== null && !f.return_awb;
+    case "practice_return_update":
+      return mode === "practice" && String(f.return_awb ?? "").startsWith("PRACTICE") && !f.return_received_at;
     default:
       return true;
   }
@@ -931,8 +938,10 @@ function shippingOut(ctx: Ctx, f: Row) {
     courier_status: courierStatusLabel(f.courier_status ?? null),
     courier_status_at: f.courier_status_at ?? null,
     practice: String(f.tracking_number ?? "").startsWith("PRACTICE"),
+    return_pickup: returnPickupOut(f),
   };
 }
+
 
 api.route("GET", "/api/seller/orders/{fulfilment_id:int}", { auth: "seller" }, async (ctx) => {
   return sellerFulfilmentDetail(ctx, await ownFulfilment(ctx, ctx.sellerId()));
@@ -947,7 +956,8 @@ export const FulfilmentActionIn = z.object({
   tracking_number: optional(pattern(/^[A-Za-z0-9-]{6,40}$/, "^[A-Za-z0-9-]{6,40}$")),
   reason: optional(LongText(0, 500)),
   // practice_update: the courier status to pretend Shiprocket sent.
-  courier_status: optional(z.enum(["PICKED UP", "IN TRANSIT", "OUT FOR DELIVERY", "DELIVERED", "UNDELIVERED", "RTO INITIATED"])),
+  // practice_return_update: the same for a practice return parcel.
+  courier_status: optional(z.enum(["OUT FOR PICKUP", "PICKED UP", "IN TRANSIT", "OUT FOR DELIVERY", "DELIVERED", "UNDELIVERED", "PICKUP FAILED", "RTO INITIATED"])),
 });
 export type FulfilmentActionInT = z.output<typeof FulfilmentActionIn>;
 
@@ -983,7 +993,10 @@ export async function applyFulfilmentAction(
   body: FulfilmentActionInT,
 ): Promise<void> {
   const now = utcnow();
-  const stateAction: Record<string, string> = { cancel: "cancel_seller", ship_shiprocket: "ship", cancel_booking: "unship", refresh_label: "unship", practice_update: "unship" };
+  const stateAction: Record<string, string> = {
+    cancel: "cancel_seller", ship_shiprocket: "ship", cancel_booking: "unship", refresh_label: "unship", practice_update: "unship",
+    book_return_pickup: "accept_return", practice_return_update: "accept_return",
+  };
   ensureCan(f, stateAction[action] ?? action);
   if (action === "pack") {
     await transition(ctx.db, f, "pack", actor, actorUserId);
@@ -1017,6 +1030,15 @@ export async function applyFulfilmentAction(
     } else {
       if (!body.courier_status) throw new ApiError(422, "validation_error", "Choose a courier status.", { fields: { courier_status: "Required." } });
       await applyCourierUpdate(ctx.db, f, body.courier_status, "practice");
+    }
+  } else if (action === "book_return_pickup" || action === "practice_return_update") {
+    const gateway = shippingGateway(isProduction(ctx.settings));
+    if (!gateway) throw new ApiError(503, "shiprocket_unavailable", "Shiprocket isn't set up on this server.");
+    if (action === "book_return_pickup") await bookReturnPickup(ctx.db, gateway, f, actorUserId);
+    else {
+      if (!f.return_awb) throw conflict("No return pickup is booked for this shipment.", "no_return_pickup");
+      if (!body.courier_status) throw new ApiError(422, "validation_error", "Choose a courier status.", { fields: { courier_status: "Required." } });
+      await applyReturnCourierUpdate(ctx.db, f, body.courier_status, "practice");
     }
   } else if (action === "cancel") {
     if (!body.reason || body.reason.length < 3) {

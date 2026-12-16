@@ -302,3 +302,23 @@
 .catnav__find svg { width: 16px; height: 16px; stroke-width: 1.75; }
 .catnav__find::before { display: none; }
 .catnav__find, .catnav__find:hover { color: var(--brand); font-weight: 600; }
+
+/* Home finder: the car photo with a clear button over each printed number. */
+.carphoto { position: relative; width: 100%; }
+.carphoto__img { display: block; width: 100%; height: auto; border-radius: var(--r); }
+.carphoto__spot { position: absolute; width: 3.4%; aspect-ratio: 1; min-width: 30px; transform: translate(-50%, -50%); border: 0; padding: 0; border-radius: 50%; background: transparent; cursor: pointer; transition: box-shadow 160ms ease; }
+.carphoto__spot:hover { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 0 0 6px rgba(30, 58, 138, 0.45); }
+.carphoto__spot.is-on { box-shadow: 0 0 0 3px #fff, 0 0 0 7px #f59e0b; }
+.carphoto__spot:focus-visible { outline: 3px solid #f59e0b; outline-offset: 3px; }
+@media (max-width: 768px) {
+  .finder__scroll .carphoto { width: 900px; max-width: none; }
+}
+/* The chosen part: an SVG over the photo dims the car except the part's outline, and the outline glows. */
+.carphoto__lit { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; border-radius: var(--r); overflow: hidden; animation: carphoto-fade 260ms ease both; }
+.carphoto__shade { fill: rgba(15, 23, 42, 0.42); }
+.carphoto__halo { fill: rgba(245, 158, 11, 0.18); stroke: #f59e0b; stroke-width: 10; stroke-linejoin: round; opacity: 0.7; animation: carphoto-pulse 1.8s ease-in-out 260ms infinite; }
+.carphoto__edge { fill: none; stroke: #f59e0b; stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.carphoto__spot { z-index: 1; }
+@keyframes carphoto-fade { from { opacity: 0; } }
+@keyframes carphoto-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .carphoto__lit, .carphoto__halo { animation: none; } }

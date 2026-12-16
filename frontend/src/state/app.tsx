@@ -85,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     await unregisterPush(); // this device stops getting the leaving account's alerts
     const session = await api.post<Session>("/api/auth/logout");
-    invalidate("/api/");
+    invalidate("/api/", { drop: true });
     setSession(session);
   }, [setSession]);
 
@@ -291,7 +291,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ quote, count: quote?.summary.item_count ?? 0, loading, add, setQuantity, remove, reload }),
+    () => ({ quote, count: quote ? quote.groups.reduce((n, g) => n + g.lines.length, 0) : 0, loading, add, setQuantity, remove, reload }),
     [quote, loading, add, setQuantity, remove, reload],
   );
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

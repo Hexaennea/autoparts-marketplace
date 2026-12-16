@@ -19,6 +19,8 @@ const BY_KIND: Record<string, ToneGroup> = {
   order_out_for_delivery: "update",
   order_refund_due: "update",
   order_refund_sent: "update",
+  return_pickup_booked: "update",
+  return_pickup_today: "update",
   warranty_update: "update",
   seller_warranty_update: "update",
   // Something went wrong or needs action.
@@ -27,6 +29,8 @@ const BY_KIND: Record<string, ToneGroup> = {
   seller_return_requested: "alert",
   return_declined: "alert",
   seller_delivery_problem: "alert",
+  seller_return_arrived: "alert",
+  seller_return_problem: "alert",
   seller_warranty_claim: "alert",
   seller_deposit_owed: "alert",
   seller_deposit_used: "alert",

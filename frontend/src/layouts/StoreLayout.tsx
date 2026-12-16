@@ -17,6 +17,7 @@ import logoFullOnLight from "../assets/brand/partzit-logo-full.svg";
 import logoFullOnDark from "../assets/brand/partzit-logo-full-on-dark.svg";
 import { MyCarDialog } from "../ui/vehicle";
 import { NotificationBell } from "../ui/notifications";
+import { StoreOfferPopup } from "../ui/offer";
 
 /**
  * The Partzit logo. It sits on the navy header, the footer and the portal side bar by default;
@@ -428,6 +429,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         <CategoryNav categories={categories.data} active={activeCategory} sellActive={pathname === "/sell"} findActive={pathname.startsWith("/parts")} />
       </header>
       <MyCarDialog open={carOpen} onClose={() => setCarOpen(false)} />
+      <StoreOfferPopup />
       <main id="main" className="store-main" ref={main}>{children}</main>
       <BottomNav categories={categories.data} onCar={() => setCarOpen(true)} />
       <footer className="ftr carton">
