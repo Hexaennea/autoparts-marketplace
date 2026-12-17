@@ -30,7 +30,7 @@ export function CartPage() {
   if (!quote || (quote.groups.length === 0 && quote.issues.length === 0)) {
     return (
       <div className="container page cart-empty">
-        <Empty art={cartArt} title="Your cart is empty" action={<Button to="/search" variant="primary">Browse parts</Button>}>
+        <Empty art={cartArt} title="Your cart is empty" action={<Button to="/search" variant="primary">Shop now</Button>}>
           Find parts by your car or by part number — they'll wait here while you compare.
         </Empty>
       </div>

@@ -6,6 +6,8 @@
 export interface PartSheet {
   /** Slug of the top-level category. */
   slug: string;
+  /** Shown when the store has no category with this slug (the admin renamed or removed it). */
+  name: string;
   /** One line under the title. */
   about: string;
   /** Where the numbered pin sits on the car map (1000 × 540 drawing). */
@@ -22,6 +24,7 @@ export interface PartSheet {
 export const PART_SHEETS: PartSheet[] = [
   {
     slug: "brakes",
+    name: "Brakes",
     about: "Everything that stops the car: the pads and discs at the wheels, and the hydraulics that work them.",
     pin: [235, 482], anchor: [235, 360],
     parts: {
@@ -34,6 +37,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "filters",
+    name: "Filters",
     about: "The filters every service needs, for oil, air, cabin air and fuel.",
     pin: [262, 104], anchor: [249, 265],
     parts: {
@@ -45,6 +49,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "engine",
+    name: "Engine",
     about: "Ignition, timing and sealing parts for petrol and diesel engines, from spark plugs to overhaul kits.",
     pin: [190, 116], anchor: [206, 300],
     parts: {
@@ -58,6 +63,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "fuel-system",
+    name: "Fuel System",
     about: "Parts that store fuel and deliver it to the engine, for petrol, diesel and CNG cars.",
     pin: [700, 478], anchor: [705, 335],
     parts: {
@@ -69,6 +75,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "exhaust-emission",
+    name: "Exhaust & Emission",
     about: "The pipes, silencers and emission parts that run under the car from the engine to the tail.",
     pin: [890, 478], anchor: [878, 384],
     parts: {
@@ -80,6 +87,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "suspension-steering",
+    name: "Suspension & Steering",
     about: "Shock absorbers, arms, joints and steering parts that keep the car steady and pointing straight.",
     pin: [330, 478], anchor: [262, 310],
     parts: {
@@ -92,6 +100,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "wheels-tyres",
+    name: "Wheels & Tyres",
     about: "Tyres, wheels, bearings and the small parts that hold them on.",
     pin: [795, 482], anchor: [800, 400],
     parts: {
@@ -103,6 +112,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "clutch-transmission",
+    name: "Clutch & Transmission",
     about: "The clutch, gearbox and shafts that carry power from the engine to the wheels.",
     pin: [425, 478], anchor: [300, 318],
     parts: {
@@ -116,6 +126,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "electricals",
+    name: "Electricals",
     about: "Battery, charging, starting, and the sensors and switches around the car.",
     pin: [334, 116], anchor: [311, 263],
     parts: {
@@ -129,6 +140,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "lighting",
+    name: "Lighting",
     about: "Headlights, tail lights, bulbs and every other lamp on the car.",
     pin: [52, 196], anchor: [90, 288],
     parts: {
@@ -140,6 +152,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "cooling",
+    name: "Cooling",
     about: "The radiator, pump, hoses and coolant that keep the engine at the right temperature.",
     pin: [118, 150], anchor: [111, 300],
     parts: {
@@ -151,6 +164,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "ac-heating",
+    name: "AC & Heating",
     about: "Compressor, condenser, cooling coil and blower for the air conditioning and heater.",
     pin: [406, 96], anchor: [392, 278],
     parts: {
@@ -162,6 +176,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "body-exterior",
+    name: "Body & Exterior",
     about: "Panels, glass, mirrors, wipers and trim for the outside of the car.",
     pin: [668, 304], anchor: [668, 304],
     parts: {
@@ -175,6 +190,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "interior",
+    name: "Interior",
     about: "Seats, mats, trim and controls inside the cabin.",
     pin: [520, 216], anchor: [520, 216],
     parts: {
@@ -187,6 +203,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "oils-fluids",
+    name: "Oils & Fluids",
     about: "Engine oil, gear oil and every other fluid the car needs.",
     pin: [140, 478], anchor: [200, 342],
     parts: {
@@ -198,6 +215,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "accessories-car-care",
+    name: "Accessories & Car Care",
     about: "Covers, cleaning products, electronics and safety items for everyday use.",
     pin: [600, 84], anchor: [600, 150],
     parts: {
@@ -209,6 +227,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "tools-garage-equipment",
+    name: "Tools & Garage Equipment",
     about: "Hand tools, jacks, inflators and diagnostic tools for home garages and workshops.",
     pin: [900, 120], anchor: [878, 282],
     parts: {
@@ -220,6 +239,7 @@ export const PART_SHEETS: PartSheet[] = [
   },
   {
     slug: "ev-hybrid",
+    name: "EV & Hybrid",
     about: "Chargers, high-voltage parts and fluids for electric and hybrid cars.",
     pin: [585, 478], anchor: [585, 354],
     parts: {

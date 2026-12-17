@@ -1,6 +1,6 @@
 // "Find the part on your car": the car with a numbered pin for every system (home page and /parts),
 // and the two small links into the part sheets from a product page and from search results.
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowRight } from "react-icons/lu";
 import { PART_SHEETS, glyphOf, sheetFor, sheetLink, sheetNumber, sheetOf, sheetOfPart } from "../lib/partsheets";
 import { useQuery } from "../lib/query";
@@ -18,8 +18,25 @@ export function CarFinder() {
   const cats = useQuery<Category[]>("/api/categories");
   const [active, setActive] = useState(PART_SHEETS[0]!.slug);
   const scroller = useRef<HTMLDivElement>(null);
+  // Picking a part blurs the rest of the car; a tap anywhere outside the car and the system
+  // buttons (or Escape) clears the blur. The panel keeps showing the last part.
+  const [focus, setFocus] = useState(false);
+  const finder = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    const away = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (t?.closest(".carphoto, .finder__chip")) return;
+      setFocus(false);
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setFocus(false); };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
+  }, [focus]);
   const groups = useMemo(() => new Map((cats.data ?? []).map((c) => [c.slug, c])), [cats.data]);
-  const names = useMemo(() => Object.fromEntries((cats.data ?? []).map((c) => [c.slug, c.name])), [cats.data]);
+  // The store's own group names; the built-in name stands in for a group the store doesn't have.
+  const names = useMemo(() => ({ ...Object.fromEntries(PART_SHEETS.map((s) => [s.slug, s.name])), ...Object.fromEntries((cats.data ?? []).map((c) => [c.slug, c.name])) }), [cats.data]);
   const sheet = sheetOf(active)!;
   const group = groups.get(active);
   const kids = group?.children ?? [];
@@ -28,17 +45,18 @@ export function CarFinder() {
   // On a phone the car is wider than the screen; bring the chosen pin into the middle.
   const pick = (slug: string, centre: boolean) => {
     setActive(slug);
+    setFocus(true);
     const box = scroller.current, x = photoSpotX(slug);
     if (!centre || !box || x === null || box.scrollWidth <= box.clientWidth) return;
     box.scrollTo({ left: x * box.scrollWidth - box.clientWidth / 2, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   };
 
   return (
-    <div className="finder">
+    <div className="finder" ref={finder}>
       <PartArtDefs />
       <div className="finder__map">
         <div className="finder__scroll" ref={scroller}>
-          <CarPhotoMap active={active} names={names} onPick={(slug) => pick(slug, false)} label="Car with a number for each system" />
+          <CarPhotoMap active={active} focus={focus} names={names} onPick={(slug) => pick(slug, false)} label="Car with a number for each system" />
         </div>
         <p className="finder__hint">Tap a number on the car, or pick a system below.</p>
       </div>
@@ -48,12 +66,13 @@ export function CarFinder() {
           <span className="finder__num" translate="no">{two(sheetNumber(active))}</span>
           <div>
             <p className="finder__eyebrow">Part sheet</p>
-            <h3 className="finder__name">{group ? group.name : <Skeleton width={150} height={20} />}</h3>
+            <h3 className="finder__name">{cats.data ? names[active] : <Skeleton width={150} height={20} />}</h3>
           </div>
         </div>
         <p className="finder__about">{sheet.about}</p>
         <ul className="finder__parts" key={active}>
           {!cats.data && [0, 1, 2, 3].map((i) => <li key={i}><Skeleton height={40} /></li>)}
+          {cats.data && !group && <li className="finder__none small muted">No part types in this system yet.</li>}
           {shown.map((k) => (
             <li key={k.id}>
               <Link to={sheetLink(active, k.slug)}><PartThumb name={glyphOf(k.slug)} size={34} /><span>{k.name}</span></Link>
@@ -68,10 +87,10 @@ export function CarFinder() {
       </aside>
 
       <div className="finder__rail" role="group" aria-label="All systems">
-        {PART_SHEETS.filter((s) => !cats.data || groups.has(s.slug)).map((s) => (
+        {PART_SHEETS.map((s) => (
           <button key={s.slug} type="button" className={`finder__chip${s.slug === active ? " is-on" : ""}`} aria-pressed={s.slug === active} data-chip={s.slug} onClick={() => pick(s.slug, true)}>
             <span className="finder__chip-num" translate="no">{sheetNumber(s.slug)}</span>
-            {names[s.slug] ?? <Skeleton width={72} height={10} />}
+            {cats.data ? names[s.slug] : <Skeleton width={72} height={10} />}
           </button>
         ))}
       </div>

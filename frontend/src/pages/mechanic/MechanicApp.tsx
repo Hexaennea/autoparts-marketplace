@@ -220,7 +220,7 @@ function Counter({ home, reload }: { home: MechanicHome; reload: () => void }) {
   const orderRef = useRef<HTMLElement>(null);
   const q = useDebounced(text.trim(), 250);
   const discount = home.terms?.discount_bps ?? 0;
-  const results = useQuery<SearchResult>(q.length >= 2 ? "/api/search" : null, { q, vehicle: vehicle?.variant.id, fit: vehicle ? "only" : "all", per_page: 30 });
+  const results = useQuery<SearchResult>(q.length >= 2 ? "/api/search" : null, { q, vehicle: vehicle?.variant.id, fit: vehicle ? "only" : "all", per_page: 30 }, { keepPrevious: true });
   useEffect(() => { box.current?.focus(); }, []);
 
   const lines = useMemo(() => cart.quote?.groups.flatMap((g) => g.lines) ?? [], [cart.quote]);

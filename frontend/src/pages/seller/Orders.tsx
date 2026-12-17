@@ -41,7 +41,7 @@ export function SellerOrdersPage() {
   const [text, setText] = useState(params.get("q") ?? "");
   const q = useDebounced(text, 300);
   useEffect(() => { if ((params.get("q") ?? "") !== q) update({ q: q || null, page: null }); }, [q, params, update]);
-  const list = useQuery<Paged<Row> & { counts: Record<string, number> }>("/api/seller/orders", { status: status === "all" ? undefined : status, q: params.get("q") ?? "", page });
+  const list = useQuery<Paged<Row> & { counts: Record<string, number> }>("/api/seller/orders", { status: status === "all" ? undefined : status, q: params.get("q") ?? "", page }, { keepPrevious: true });
   const d = list.data;
   const c = d?.counts ?? {};
   const showPayout = status === "delivered" || status === "all";

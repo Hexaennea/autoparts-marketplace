@@ -42,7 +42,7 @@ export function OrdersPage() {
   // Only once the debounce has caught up with the box: otherwise "Clear filters" (text "" but the
   // debounced value still old) would briefly put the old search back into the URL.
   useEffect(() => { if (q === text.trim() && (params.get("q") ?? "") !== q) update({ q: q || null, page: null }, true); }, [q, text, params, update]);
-  const orders = useQuery<Paged<Order> & { counts: Record<string, number> }>("/api/orders", { page, status, period, q: params.get("q") ?? "" });
+  const orders = useQuery<Paged<Order> & { counts: Record<string, number> }>("/api/orders", { page, status, period, q: params.get("q") ?? "" }, { keepPrevious: true });
   const data = orders.data;
   const c = data?.counts ?? {};
   const filtered = Boolean(status || period || params.get("q"));

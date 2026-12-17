@@ -272,7 +272,7 @@ function ClaimsTable({ data, linkBase, showSeller, onPage }: { data: ListData; l
 
 export function MyClaimsPage() {
   const [page, setPage] = useState(1);
-  const q = useQuery<ListData>("/api/warranty", { page });
+  const q = useQuery<ListData>("/api/warranty", { page }, { keepPrevious: true });
   return (
     <div className="container page">
       <PageHeader title="Warranty claims" subtitle="Parts you reported as faulty. To start a claim, open the order and press Claim warranty next to the part." back={{ to: "/orders", label: "Orders" }} />
@@ -331,7 +331,7 @@ export function PortalClaimsPage({ side }: { side: "seller" | "admin" }) {
   const [tab, setTab] = useState<string>(side === "admin" ? "escalated" : "active");
   const [page, setPage] = useState(1);
   const api_ = side === "admin" ? "/api/admin/warranty" : "/api/seller/warranty";
-  const q = useQuery<ListData>(api_, { status: tab, page });
+  const q = useQuery<ListData>(api_, { status: tab, page }, { keepPrevious: true });
   const tabs = side === "admin"
     ? [{ value: "escalated", label: "Needs decision", count: q.data?.counts.escalated }, { value: "open", label: "Waiting for seller" }, { value: "active", label: "All open" }, { value: "done", label: "Finished" }]
     : [{ value: "active", label: "Open", count: q.data?.counts.active }, { value: "done", label: "Finished" }, { value: "all", label: "All" }];

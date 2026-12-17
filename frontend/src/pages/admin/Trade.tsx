@@ -30,7 +30,7 @@ export function MechanicsAdminPage() {
   const page = Number(params.get("page") ?? 1);
   const [find, setFind] = useState("");
   const search = useDebounced(find.trim(), 250);
-  const q = useQuery<MechanicList>("/api/admin/mechanics", { status, q: search, page });
+  const q = useQuery<MechanicList>("/api/admin/mechanics", { status, q: search, page }, { keepPrevious: true });
   const toast = useToast();
   const [busy, setBusy] = useState<string>("");
   const [ask, setAsk] = useState<{ row: MechanicRow; action: "reject" | "suspend" } | null>(null);

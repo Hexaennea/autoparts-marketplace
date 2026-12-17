@@ -316,7 +316,8 @@ export function Dialog({ open, onClose, title, children, footer, wide, drawer }:
       delete el.dataset.swiped;
     };
     if (open) {
-      if (!el.open) { tidy(); el.showModal(); }
+      // The dialog itself takes focus, so the close button doesn't open with a focus ring on it.
+      if (!el.open) { tidy(); el.showModal(); el.focus({ preventScroll: true }); }
       return;
     }
     const finish = () => { if (el.open) el.close(); tidy(); setVisible(false); };
@@ -331,6 +332,7 @@ export function Dialog({ open, onClose, title, children, footer, wide, drawer }:
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       className={`dialog ${wide ? "dialog--wide" : ""} ${drawer ? "drawer" : ""} ${leaving ? "is-closing" : ""}`}
       aria-labelledby={titleId}
       onClose={onClose}

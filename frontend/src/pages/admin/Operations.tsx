@@ -24,7 +24,7 @@ export function ModerationPage() {
   const [text, setText, params, update] = useSearchText();
   const status = params.get("status") ?? "pending";
   const page = Number(params.get("page") ?? 1) || 1;
-  const q = useQuery<Paged<ModRow> & { counts: Record<string, number> }>("/api/admin/products", { status: status === "all" ? "" : status, q: params.get("q") ?? "", page });
+  const q = useQuery<Paged<ModRow> & { counts: Record<string, number> }>("/api/admin/products", { status: status === "all" ? "" : status, q: params.get("q") ?? "", page }, { keepPrevious: true });
   const d = q.data;
   const c = d?.counts ?? {};
   return (
@@ -156,7 +156,7 @@ export function AdminOrdersPage() {
   const status = params.get("status") ?? "";
   const seller = params.get("seller") ?? "";
   const page = Number(params.get("page") ?? 1) || 1;
-  const q = useQuery<Paged<OrderRow> & { counts?: Record<string, number>; seller?: { id: number; display_name: string } | null }>("/api/admin/orders", { status, seller, q: params.get("q") ?? "", page });
+  const q = useQuery<Paged<OrderRow> & { counts?: Record<string, number>; seller?: { id: number; display_name: string } | null }>("/api/admin/orders", { status, seller, q: params.get("q") ?? "", page }, { keepPrevious: true });
   const c = q.data?.counts ?? {};
   const d = q.data;
   return (

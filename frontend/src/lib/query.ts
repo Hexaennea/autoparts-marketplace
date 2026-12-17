@@ -45,15 +45,24 @@ export interface QueryState<T> {
   mutate: (next: T | ((prev: T | undefined) => T)) => void;
 }
 
-export function useQuery<T>(path: string | null, params?: Params): QueryState<T> {
+export interface QueryOptions {
+  /**
+   * Lists with filters or pages (orders, listings, admin tables): while the rows for new filters
+   * load, keep showing the old rows instead of a skeleton. Leave it off where the data drives a
+   * choice (a car picker's lists), so an old list can never be picked from.
+   */
+  keepPrevious?: boolean;
+}
+
+export function useQuery<T>(path: string | null, params?: Params, { keepPrevious = false }: QueryOptions = {}): QueryState<T> {
   const key = path ? keyOf(path, params) : "";
   const [data, setData] = useState<T | undefined>(() => (key ? (cache.get(key) as T | undefined) : undefined));
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(path) && !cache.has(key));
   const [fetching, setFetching] = useState<boolean>(Boolean(path));
   const [tick, setTick] = useState(0);
-  // What is on screen and where it came from: the same endpoint with other filters (another page,
-  // status, search) keeps showing its rows until the new ones arrive, instead of a blank skeleton.
+  // What is on screen and where it came from: with keepPrevious, the same endpoint with other filters
+  // (another page, status, search) keeps showing its rows until the new ones arrive.
   const dataRef = useRef(data);
   dataRef.current = data;
   const shown = useRef<{ path: string | null; generation: number }>({ path: cache.has(key) ? path : null, generation });
@@ -72,7 +81,7 @@ export function useQuery<T>(path: string | null, params?: Params): QueryState<T>
     }
     const controller = new AbortController();
     const cached = cache.get(key) as T | undefined;
-    const keep = cached === undefined && dataRef.current !== undefined && shown.current.path === path && shown.current.generation === generation;
+    const keep = keepPrevious && cached === undefined && dataRef.current !== undefined && shown.current.path === path && shown.current.generation === generation;
     if (!keep) setData(cached);
     setLoading(cached === undefined && !keep);
     setFetching(true);
@@ -99,7 +108,7 @@ export function useQuery<T>(path: string | null, params?: Params): QueryState<T>
       controller.abort();
       listeners.get(key)?.delete(listener);
     };
-  }, [key, path, tick]);
+  }, [key, path, tick, keepPrevious]);
 
   // Fetch again; whatever is on screen stays until the answer arrives.
   const reload = useCallback(() => {

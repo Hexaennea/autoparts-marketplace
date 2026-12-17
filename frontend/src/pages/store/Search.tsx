@@ -116,7 +116,7 @@ export function SearchPage() {
     max_price: params.get("max_price") ?? undefined, in_stock: params.get("in_stock") === "1" ? "true" : undefined,
     condition: params.get("condition") ?? undefined, sort: params.get("sort") ?? undefined, page,
   };
-  const result = useQuery<SearchResult>("/api/search", query);
+  const result = useQuery<SearchResult>("/api/search", query, { keepPrevious: true });
   const categories = useQuery<Category[]>("/api/categories");
   const data = result.data;
   const q = params.get("q");

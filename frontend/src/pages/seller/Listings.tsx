@@ -51,7 +51,7 @@ export function ListingsPage() {
   const [text, setText] = useState(params.get("q") ?? "");
   const q = useDebounced(text, 300);
   useEffect(() => { if ((params.get("q") ?? "") !== q) update({ q: q || null, page: null }); }, [q, params, update]);
-  const list = useQuery<Paged<Row> & { counts: Record<string, number> }>("/api/seller/products", { status, q: params.get("q") ?? "", page });
+  const list = useQuery<Paged<Row> & { counts: Record<string, number> }>("/api/seller/products", { status, q: params.get("q") ?? "", page }, { keepPrevious: true });
   const d = list.data;
   const c = d?.counts ?? {};
   const all = (c.active ?? 0) + (c.pending ?? 0) + (c.draft ?? 0) + (c.rejected ?? 0);

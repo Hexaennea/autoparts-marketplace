@@ -122,7 +122,7 @@ function ReviewPrompt({ status, productId }: { status: ReviewStatus; productId: 
 
 function Reviews({ product }: { product: ProductDetail }) {
   const [page, setPage] = useState(1);
-  const reviews = useQuery<Paged<Review> & { can_review: boolean; review_status: ReviewStatus; reviewable_orders: ReviewableOrder[] }>(`/api/products/${product.id}/reviews`, { page });
+  const reviews = useQuery<Paged<Review> & { can_review: boolean; review_status: ReviewStatus; reviewable_orders: ReviewableOrder[] }>(`/api/products/${product.id}/reviews`, { page }, { keepPrevious: true });
   const [items, setItems] = useState<Review[]>([]);
   const [form, setForm] = useState({ rating: 5, title: "", body: "" });
   // Which delivered order this review is for: the one from "Write a review" on an order page

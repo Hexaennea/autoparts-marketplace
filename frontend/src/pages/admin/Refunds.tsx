@@ -17,7 +17,7 @@ export interface RefundList { items: RefundRow[]; counts: { due: number; paid: n
 
 export function RefundsPage() {
   const [tab, setTab] = useState<"due" | "paid">("due");
-  const q = useQuery<RefundList>("/api/admin/refunds", { status: tab });
+  const q = useQuery<RefundList>("/api/admin/refunds", { status: tab }, { keepPrevious: true });
   const toast = useToast();
   const [pay, setPay] = useState<RefundRow | null>(null);
   const [reference, setReference] = useState("");

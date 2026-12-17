@@ -101,3 +101,116 @@
 .toolbar .filter-box .input, .toolbar .input-group > .input, .toolbar .input { height: 40px; }
 .no-data { padding: var(--s8) var(--s6); }
 .card__head { padding: 14px 20px; }
+
+/* ---- phones: everything a step smaller so more fits on the screen ---- */
+@media (max-width: 640px) {
+  :root {
+    --fs-md: 0.875rem; --fs-lg: 1rem; --fs-xl: 1.125rem; --fs-2xl: 1.375rem; --fs-3xl: 1.75rem;
+    --fs-h1: 1.375rem; --fs-h2: 1.25rem;
+  }
+  body { font-size: var(--fs-md); }
+  .btn { --h: 40px; padding: 0 var(--s4); }
+  .btn--sm { --h: 32px; padding: 0 12px; }
+  .btn--lg { --h: 44px; }
+  .input, .select { height: 40px; font-size: var(--fs-md); }
+  .card--pad { padding: var(--s4); }
+  .card__head { padding: 12px 16px; }
+  /* header */
+  .logo__img { height: 34px; width: auto; }
+  .search__input { height: 40px; }
+  .search__go { height: 32px; width: 32px; }
+  .plate { height: 36px; }
+  .hdr-action { height: 40px; }
+  /* list and search pages */
+  .search-layout { padding-top: var(--s4); }
+  .results-head { gap: var(--s2); }
+  .results-head__filters { height: 40px; }
+  .results-head__sort .select { height: 40px; min-width: 0; }
+  .fitbar { padding: 10px 12px; gap: 10px; }
+  .fitbar > svg { width: 18px; height: 18px; }
+  .page-head { margin-bottom: var(--s4); }
+  .page-head__icon { width: 40px; height: 40px; border-radius: 12px; }
+  .page-head__icon svg { width: 20px; height: 20px; }
+  .tab { padding: 9px 10px; }
+  .table th { padding: 10px 12px; }
+  .table td { padding: 12px; }
+  .badge { height: 26px; padding: 0 10px; font-size: var(--fs-xs); }
+  .pager__btn { min-width: 34px; height: 34px; }
+}
+
+/* ---- phone bottom menu: no box on tap, smoother pill and icon ---- */
+@media (max-width: 768px) {
+  .bnav { box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.06); border-top-color: #e8edf5; }
+  .bnav__item { -webkit-tap-highlight-color: transparent; outline: none; }
+  /* The grey square on press and the blue focus box after a tap: the pill already shows the choice. */
+  .bnav__item:active { background: none; }
+  .bnav__item:focus { outline: none; }
+  .bnav__item:focus-visible { outline: none; }
+  .bnav__item:focus-visible .bnav__icon, .bnav__item:focus-visible > svg { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
+  /* Icon rises a little and the label fades to the brand colour when chosen. */
+  .bnav__item > svg, .bnav__item .bnav__icon { transition: transform 320ms cubic-bezier(0.34, 1.4, 0.64, 1), color 220ms ease; }
+  .bnav__item > span:last-child { transition: color 220ms ease, opacity 220ms ease; opacity: 0.85; }
+  .bnav__item.is-active > svg, .bnav__item.is-active .bnav__icon { transform: translateY(-1px) scale(1.06); }
+  .bnav__item.is-active > span:last-child { opacity: 1; }
+  .bnav__item:active > svg, .bnav__item:active .bnav__icon { transform: scale(0.9); transition-duration: 90ms; }
+  .bnav__ind::after { top: 7px; width: 54px; height: 30px; background: var(--tile); box-shadow: inset 0 0 0 1px rgba(29, 78, 216, 0.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bnav__item > svg, .bnav__item .bnav__icon, .bnav__item > span:last-child { transition: none; }
+  .bnav__item.is-active > svg, .bnav__item.is-active .bnav__icon { transform: none; }
+}
+
+/* ---- home hero: lighter shade so the video reads clearly; the copy keeps a soft shadow ---- */
+@media (min-width: 769px) {
+  .vhero__shade {
+    background:
+      linear-gradient(180deg, rgba(0,0,0,.18) 0%, rgba(0,0,0,0) 18%, rgba(0,0,0,0) 52%, rgba(0,0,0,.55) 80%, var(--navy) 100%),
+      linear-gradient(90deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,.12) 40%, rgba(0,0,0,0) 55%);
+  }
+  .vhero h1, .vhero__lede, .vhero__car { text-shadow: 0 2px 16px rgba(0, 0, 0, 0.45); }
+  .vhero__video { image-rendering: auto; }
+}
+
+/* ---- phones: category bar in two rows. Row 1: Find by car and Sell on Partzit;
+   row 2: the categories, full width, swiped sideways. ---- */
+@media (max-width: 768px) {
+  .catnav__bar { flex-wrap: wrap; height: auto; column-gap: var(--s4); row-gap: 0; }
+  .catnav__find { order: 1; padding: 10px 0; }
+  .catnav__sell { order: 2; margin-left: auto; padding: 10px 0; }
+  .catnav__scroller { order: 3; flex: 1 0 100%; border-top: 1px solid var(--rule); }
+  .catnav__row { height: 40px; gap: var(--s5); padding: 0; }
+  .catnav__row .catnav__link { padding: 10px 0; }
+  .catnav__scroller:not(:has(.catnav__link, .skeleton)) { display: none; }
+}
+
+/* ---- car finder photo: blur and dim the rest of the car only after a part is picked ---- */
+.carphoto__blur { opacity: 0; transition: opacity 320ms ease; }
+.carphoto__lit.is-focus .carphoto__blur { opacity: 1; }
+.carphoto__lit .carphoto__shade { fill: rgba(15, 23, 42, 0.3); }
+.carphoto__lit:not(.is-focus) .carphoto__halo { opacity: 0.35; }
+@media (prefers-reduced-motion: reduce) { .carphoto__blur { transition: none; } }
+
+/* ---- page changes: the phone bottom menu and the store header stay put. The page cross-fade
+   (view transition "page") used to paint over the fixed menu, so it vanished and came back on
+   every tab change. Each gets its own layer, drawn above the page and never animated. ---- */
+.hdr { view-transition-name: store-header; }
+.bnav { view-transition-name: store-bnav; }
+::view-transition-group(store-header), ::view-transition-group(store-bnav) { animation: none; z-index: 10; }
+::view-transition-old(store-header), ::view-transition-old(store-bnav) { display: none; }
+::view-transition-new(store-header), ::view-transition-new(store-bnav) { animation: none; }
+
+/* ---- phones: the home video comes back as a short banner above "Find my car" ---- */
+@media (max-width: 768px) {
+  .vhero__media { display: block; position: relative; inset: auto; z-index: 0; aspect-ratio: 16 / 9; }
+  .vhero__pause { display: grid; top: var(--s3); right: var(--s3); width: 34px; height: 34px; }
+  .vhero__video { object-position: 50% 50%; }
+  .vhero__shade { background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 65%, var(--navy) 100%); }
+  .vhero__inner { padding-top: var(--s4); }
+}
+
+/* ---- icon-only buttons keep their icon full size on phones (the smaller phone padding squeezed
+   the close "x" to a dot), and an open dialog shows no outline on itself ---- */
+.btn.btn--icon { padding: 0; width: var(--h); }
+.btn.btn--icon > svg { width: 18px; height: 18px; flex: none; }
+.dialog__head .btn--icon { border-radius: 50%; }
+dialog:focus, dialog:focus-visible { outline: none; }

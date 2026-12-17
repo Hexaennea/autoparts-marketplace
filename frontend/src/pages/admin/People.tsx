@@ -53,7 +53,7 @@ export function SellersPage() {
   const [text, setText, params, update] = useSearchText();
   const status = params.get("status") ?? "";
   const page = Number(params.get("page") ?? 1) || 1;
-  const q = useQuery<Paged<SellerRow> & { counts: Record<string, number> }>("/api/admin/sellers", { status, q: params.get("q") ?? "", page });
+  const q = useQuery<Paged<SellerRow> & { counts: Record<string, number> }>("/api/admin/sellers", { status, q: params.get("q") ?? "", page }, { keepPrevious: true });
   const d = q.data;
   const c = d?.counts ?? {};
   // GSTIN matters while verifying; once a seller is reviewed it is on their detail page.
@@ -238,7 +238,7 @@ export function UsersPage() {
   const toast = useToast();
   const filter = params.get("status") ?? "";
   const page = Number(params.get("page") ?? 1) || 1;
-  const q = useQuery<Paged<UserRow>>("/api/admin/users", { status: filter, q: params.get("q") ?? "", page });
+  const q = useQuery<Paged<UserRow>>("/api/admin/users", { status: filter, q: params.get("q") ?? "", page }, { keepPrevious: true });
   const d = q.data;
   const setStatus = async (u: UserRow, status: "active" | "suspended") => {
     try {
@@ -364,7 +364,7 @@ export function AuditPage() {
   const [text, setText, params, update] = useSearchText();
   const entity = params.get("entity") ?? "";
   const page = Number(params.get("page") ?? 1) || 1;
-  const q = useQuery<Paged<AuditRow> & { entities: string[] }>("/api/admin/audit", { entity, q: params.get("q") ?? "", page });
+  const q = useQuery<Paged<AuditRow> & { entities: string[] }>("/api/admin/audit", { entity, q: params.get("q") ?? "", page }, { keepPrevious: true });
   const d = q.data;
   return (
     <>

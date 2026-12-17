@@ -50,8 +50,10 @@ export function photoSpotX(slug: string): number | null {
   return i >= 0 && SPOTS[i] ? SPOTS[i]![0] / PHOTO_W : null;
 }
 
-export function CarPhotoMap({ active, onPick, names, label }: {
+export function CarPhotoMap({ active, onPick, names, label, focus = true }: {
   active: string | null;
+  /** True after the shopper picks a part: the rest of the car blurs and dims around it. */
+  focus?: boolean;
   onPick: (slug: string) => void;
   /** Category names by slug: spoken labels, and a system an admin switched off gets no button. */
   names?: Record<string, string>;
@@ -65,15 +67,20 @@ export function CarPhotoMap({ active, onPick, names, label }: {
       <img className="carphoto__img" src={carPhoto} alt="" width={PHOTO_W} height={PHOTO_H} decoding="async" />
       {shape && (
         // The car dims except the part's own outline, which gets a glowing orange edge.
-        <svg key={active} className="carphoto__lit" viewBox={`0 0 ${PHOTO_W} ${PHOTO_H}`} preserveAspectRatio="none" aria-hidden="true">
+        <svg key={active} className={`carphoto__lit${focus ? " is-focus" : ""}`} viewBox={`0 0 ${PHOTO_W} ${PHOTO_H}`} preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <mask id="carphoto-cut">
               <rect width={PHOTO_W} height={PHOTO_H} fill="#fff" />
               <path d={shape} fill="#000" />
             </mask>
             <filter id="carphoto-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5" /></filter>
+            <filter id="carphoto-soft" x="0" y="0" width="100%" height="100%"><feGaussianBlur stdDeviation="2.5" edgeMode="duplicate" /></filter>
           </defs>
-          <rect className="carphoto__shade" width={PHOTO_W} height={PHOTO_H} mask="url(#carphoto-cut)" />
+          {/* Everything but the chosen part goes soft and darker; tapping elsewhere clears it. */}
+          <g className="carphoto__blur" mask="url(#carphoto-cut)">
+            <image href={carPhoto} width={PHOTO_W} height={PHOTO_H} preserveAspectRatio="none" filter="url(#carphoto-soft)" />
+            <rect className="carphoto__shade" width={PHOTO_W} height={PHOTO_H} />
+          </g>
           <path className="carphoto__halo" d={shape} filter="url(#carphoto-glow)" />
           <path className="carphoto__edge" d={shape} />
         </svg>

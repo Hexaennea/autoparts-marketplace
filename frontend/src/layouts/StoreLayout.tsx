@@ -51,7 +51,7 @@ function SearchBox() {
   const listId = useId();
   const box = useRef<HTMLFormElement>(null);
   const debounced = useDebounced(text.trim(), 200);
-  const suggest = useQuery<Suggest>(open && debounced.length >= 2 ? "/api/search/suggest" : null, { q: debounced, vehicle: vehicle?.variant.id });
+  const suggest = useQuery<Suggest>(open && debounced.length >= 2 ? "/api/search/suggest" : null, { q: debounced, vehicle: vehicle?.variant.id }, { keepPrevious: true });
 
   useEffect(() => setText(initial), [initial]);
   useEffect(() => {

@@ -390,7 +390,7 @@ export function NotificationBell() {
 export function NotificationsPage() {
   const [params, update] = useSearchParams();
   const page = Number(params.get("page") ?? 1) || 1;
-  const list = useQuery<Paged<AppNotification> & { unread: number }>("/api/notifications", { page });
+  const list = useQuery<Paged<AppNotification> & { unread: number }>("/api/notifications", { page }, { keepPrevious: true });
   const d = list.data;
   const count = useUnreadCount();
   const words = WORDING[useAudience()];

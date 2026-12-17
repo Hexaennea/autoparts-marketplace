@@ -283,6 +283,7 @@ const words: Record<string, string> = {
   "Tap the heart on any part to keep it here.": "किसी भी पार्ट पर दिल का निशान दबाएँ, वह यहाँ सेव रहेगा।",
   "Nothing saved yet": "अभी कुछ सेव नहीं है",
   "Browse parts": "पार्ट देखें",
+  "Shop now": "अभी शॉप करें",
   "Password changed. Other devices have been signed out.": "पासवर्ड बदल गया। बाकी डिवाइस से साइन आउट कर दिया गया है।",
   "Password": "पासवर्ड",
   "Current password": "मौजूदा पासवर्ड",
