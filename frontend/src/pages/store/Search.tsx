@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LuCar, LuChevronLeft, LuInfo, LuSlidersHorizontal, LuX } from "react-icons/lu";
+import { LuCar, LuChevronLeft, LuInfo, LuPlus, LuSlidersHorizontal, LuX } from "react-icons/lu";
 import searchArt from "../../assets/art/oil-filter.svg";
 import { useQuery } from "../../lib/query";
 import { useSearchParams } from "../../lib/router";
@@ -139,10 +139,12 @@ export function SearchPage() {
           <div className="grow">
             <h1 className="results-head__title">{title}</h1>
             <p className="small muted" aria-live="polite">
-              {data ? `${data.total.toLocaleString("en-IN")} part${data.total === 1 ? "" : "s"}` : "Searching…"}
+              {data ? `${data.total.toLocaleString("en-IN")} part${data.total === 1 ? "" : "s"} found` : "Searching…"}
               {catName && q ? ` in ${catName}` : ""}
             </p>
           </div>
+          {/* Phones: a plain full-width prompt to add the car, above Filters and Sort. */}
+          {!vehicle && <button type="button" className="results-head__addcar" onClick={() => setCarOpen(true)}><LuPlus aria-hidden="true" />Add vehicle to see exact fits</button>}
           <Button className="results-head__filters" icon={LuSlidersHorizontal} onClick={() => setFiltersOpen(true)}>Filters</Button>
           <label className="results-head__sort">
             <span className="sr-only">Sort by</span>
@@ -174,7 +176,7 @@ export function SearchPage() {
               <div className="strong">Add your car to see what fits</div>
               <span className="small muted">Each result will be marked with a clear fit check for your variant.</span>
             </div>
-            <Button size="sm" variant="primary" onClick={() => setCarOpen(true)}>Select your car</Button>
+            <Button size="sm" variant="primary" icon={LuPlus} onClick={() => setCarOpen(true)}>Add vehicle</Button>
           </div>
         )}
 

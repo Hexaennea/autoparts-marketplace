@@ -214,3 +214,73 @@
 .btn.btn--icon > svg { width: 18px; height: 18px; flex: none; }
 .dialog__head .btn--icon { border-radius: 50%; }
 dialog:focus, dialog:focus-visible { outline: none; }
+
+/* ---- the top strip, header and category bar run the full screen width; the page content
+   stays centred at the normal width. ---- */
+.topstrip .container, .hdr .container, .catnav .container { max-width: none; padding-left: clamp(16px, 3vw, 56px); padding-right: clamp(16px, 3vw, 56px); }
+
+/* ---- home "shop by car brand" strip: logos always in full colour (no grey tone) ---- */
+.brandstrip__logo img, .brandstrip__logo:hover img { filter: none; opacity: 1; }
+/* Each car maker logo sits on its own white card, always (not only on hover). */
+.brandstrip__logo { background: #fff; border-color: #e6ebf3; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 16px -10px rgba(30, 58, 138, 0.18); }
+.brandstrip__logo:hover, .brandstrip__logo:focus-visible { border-color: #c9d5ea; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 14px 28px -14px rgba(30, 58, 138, 0.28); }
+
+/* ---- phone store screens, as in the Dec 2026 mockup ---- */
+.results-head__addcar { display: none; }
+@media (max-width: 768px) {
+  /* top strip: blue, Track order with a truck icon */
+  .topstrip { background: #1e3a8a; }
+  .topstrip__track { display: inline-flex; align-items: center; gap: 6px; }
+  .topstrip__track svg { width: 16px; height: 16px; }
+  /* header: the car button is an icon-only square */
+  .plate.plate--empty > span { display: none; }
+  .plate.plate--empty { width: 40px; padding: 0; justify-content: center; border-radius: 10px; }
+  .plate.plate--empty svg { width: 20px; height: 20px; }
+  .search__input { border-radius: 999px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06); }
+  /* row 1 links in brand blue; active category gets a soft pill and a thick underline */
+  .catnav__find, .catnav__sell { color: var(--tile-ink); font-weight: 600; }
+  .catnav__find svg { color: var(--tile-ink); }
+  .catnav__row .catnav__link { padding: 8px 12px; border-radius: 12px 12px 0 0; }
+  .catnav__row .catnav__link.is-active { background: var(--tile); color: var(--tile-ink); }
+  .catnav__ind::after { height: 3px; background: var(--tile-ink); border-radius: 3px; }
+  .catnav__row { gap: 4px; }
+
+  /* results head: title and count, then the add-car prompt, then Filters | Sort at equal width */
+  .results-head { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+  .results-head > .grow { grid-column: 1 / -1; }
+  .results-head__title { font-size: 1.5rem; }
+  .results-head__addcar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 16px; border: 1px solid var(--rule-strong); border-radius: 12px; background: var(--label); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; text-align: left; }
+  .results-head__addcar svg { width: 20px; height: 20px; color: var(--tile-ink); flex: none; }
+  .results-head__addcar:active { background: var(--tile); }
+  .results-head__filters { display: inline-flex; width: 100%; height: 46px; justify-content: center; flex-direction: row-reverse; gap: 10px; border-radius: 12px; }
+  .results-head__sort { position: relative; display: block; }
+  .results-head__sort::before { content: "Sort:"; position: absolute; left: 14px; top: 50%; translate: 0 -50%; pointer-events: none; color: var(--ink); font-size: var(--fs-md); }
+  .results-head__sort .select { width: 100%; height: 46px; padding-left: 52px; border-radius: 12px; }
+
+  /* part sheet card: title, picture with text, full-width blue button */
+  .sheet-banner { display: grid; grid-template-columns: 56px 1fr; gap: 10px 14px; padding: 18px; border: 1px solid #cfdcf5; border-radius: 16px; background: linear-gradient(180deg, #f3f7ff, #eaf1fd); }
+  .sheet-banner > .pa-defs { position: absolute; }
+  .sheet-banner__text { display: contents; }
+  .sheet-banner__text > strong { grid-column: 1 / -1; grid-row: 1; font-size: var(--fs-lg); }
+  .sheet-banner > .part-thumb, .sheet-banner > svg:not(.pa-defs), .sheet-banner > span:first-of-type:not(.sheet-banner__text):not(.sheet-banner__go) { grid-column: 1; grid-row: 2; }
+  .sheet-banner__text > .small { grid-column: 2; grid-row: 2; font-size: var(--fs-md); color: var(--ink-2); align-self: center; }
+  .sheet-banner__go { grid-column: 1 / -1; grid-row: 3; justify-content: center; height: 46px; margin-top: 6px; border-radius: 12px; background: var(--tile-ink); color: #fff; font-size: var(--fs-md); box-shadow: 0 4px 12px rgba(29, 78, 216, 0.22); }
+  .sheet-banner:hover { background: linear-gradient(180deg, #f3f7ff, #eaf1fd); }
+
+  /* add-your-car card: one row, no small print, "+ Add vehicle" button on the right */
+  .fitbar:not(.fitbar--set) { flex-wrap: nowrap; padding: 14px 16px; border-radius: 16px; }
+  .fitbar:not(.fitbar--set) .small { display: none; }
+  .fitbar:not(.fitbar--set) .strong { font-size: var(--fs-md); line-height: 1.3; }
+  .fitbar:not(.fitbar--set) > svg { color: var(--ink-3); width: 26px; height: 26px; }
+  .fitbar:not(.fitbar--set) .btn { flex: none; height: 42px; border-radius: 12px; }
+
+  /* bottom menu: chosen item shown by colour, no pill */
+  .bnav__ind::after { background: transparent; box-shadow: none; }
+  .bnav__item.is-active { color: var(--tile-ink); }
+  .bnav__item.is-active svg { stroke-width: 2.3; }
+}
+@media (max-width: 768px) {
+  .results-head__sort .select { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; padding-right: 32px; line-height: 44px; padding-top: 0; padding-bottom: 0; }
+  .catnav__row .catnav__link.is-active { box-shadow: inset 0 -3px 0 var(--tile-ink); }
+  .catnav__row.has-ind > .catnav__link.is-active { box-shadow: none; }
+}

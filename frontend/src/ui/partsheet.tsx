@@ -135,7 +135,7 @@ export function SheetBanner({ slug }: { slug: string | null }) {
         <strong>Not sure which part you need?</strong>
         <span className="small muted">See it on the car, numbered, with what to change together.</span>
       </span>
-      <span className="sheet-banner__go">Open the part sheet<LuArrowRight aria-hidden="true" /></span>
+      <span className="sheet-banner__go">Open part sheet<LuArrowRight aria-hidden="true" /></span>
     </Link>
   );
 }

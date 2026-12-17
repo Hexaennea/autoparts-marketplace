@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { IconType } from "react-icons";
-import { LuArrowRight, LuBell, LuCar, LuChevronDown, LuChevronLeft, LuChevronRight, LuEllipsis, LuHeart, LuHouse, LuLanguages, LuLayoutGrid, LuLogIn, LuLogOut, LuPackage, LuPhone, LuScanSearch, LuSearch, LuShieldCheck, LuShoppingCart, LuStore, LuUser, LuWrench } from "react-icons/lu";
+import { LuArrowRight, LuBell, LuCar, LuChevronDown, LuChevronLeft, LuChevronRight, LuEllipsis, LuHeart, LuHouse, LuLanguages, LuLayoutGrid, LuLogIn, LuLogOut, LuPackage, LuPhone, LuScanSearch, LuSearch, LuShieldCheck, LuShoppingCart, LuStore, LuTruck, LuUser, LuWrench } from "react-icons/lu";
 import { rupees } from "../lib/format";
 import { useDebounced, useQuery } from "../lib/query";
 import { Link, useRouter } from "../lib/router";
@@ -181,7 +181,7 @@ function TopStrip() {
           {SUPPORT_PHONE && (
             <a href={`tel:${SUPPORT_PHONE.replace(/\s+/g, "")}`} className="topstrip__phone"><LuPhone aria-hidden="true" /> {SUPPORT_PHONE}</a>
           )}
-          <Link to="/orders">Track order</Link>
+          <Link to="/orders" className="topstrip__track"><LuTruck aria-hidden="true" />Track order</Link>
           <LanguageSwitch />
         </div>
       </div>
