@@ -330,7 +330,7 @@ export function ProductPage({ id }: { id: number }) {
             </div>
             <ul className="buybox__facts">
               <li><LuStore aria-hidden="true" /><span>Sold and shipped by <strong>{p.seller.name}</strong>, {p.seller.city}{p.seller.rating_count > 0 ? ` · ${p.seller.rating_avg.toFixed(1)}★ seller` : ""}</span></li>
-              <li><LuTruck aria-hidden="true" /><span>{(free_shipping_threshold_paise ?? 99_900) > 0 ? `Free delivery on orders from this seller over ${rupees(free_shipping_threshold_paise ?? 99_900)}.` : "Free delivery."} Cash on delivery available.</span></li>
+              <li><LuTruck aria-hidden="true" /><span>{(free_shipping_threshold_paise ?? 99_900) > 0 ? `Free delivery on orders from this seller over ${rupees(free_shipping_threshold_paise ?? 99_900)}.` : "Free delivery."}</span></li>
               <li><LuRotateCcw aria-hidden="true" /><span>{(return_window_days ?? 7) > 0 ? `${return_window_days ?? 7}-day returns if it doesn't fit your listed car.` : "Returns as per the seller's policy."}</span></li>
               <li><LuShieldCheck aria-hidden="true" /><span>{warranty(p.warranty_months)} warranty · GST invoice included</span></li>
             </ul>

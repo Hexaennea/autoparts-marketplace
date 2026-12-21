@@ -458,7 +458,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
           </nav>
           <div>
             <div className="micro">Buying with confidence</div>
-            <p>Pay on delivery or online · {returnDays}-day returns on wrong-fit parts · Prices include GST</p>
+            <p>Secure online payment · {returnDays}-day returns on wrong-fit parts · Prices include GST</p>
           </div>
         </div>
         <div className="container ftr__base">© {new Date().getFullYear()} {app_name}. All brand names belong to their owners.</div>

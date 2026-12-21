@@ -86,9 +86,13 @@ export function useQuery<T>(path: string | null, params?: Params, { keepPrevious
     setLoading(cached === undefined && !keep);
     setFetching(true);
     setError(null);
+    const startedIn = generation;
     api
       .get<T>(path, paramsRef.current, controller.signal)
       .then((result) => {
+        // Asked for before a sign-in or sign-out: it may be the previous account's data. Never keep
+        // or show it; the drop already told this query to fetch again for the new account.
+        if (startedIn !== generation) return;
         cache.set(key, result);
         shown.current = { path, generation };
         setData(result);
@@ -117,7 +121,9 @@ export function useQuery<T>(path: string | null, params?: Params, { keepPrevious
 
   const refresh = useCallback(async () => {
     if (!path) return;
+    const startedIn = generation;
     const result = await api.get<T>(path, paramsRef.current);
+    if (startedIn !== generation) return; // signed in or out meanwhile: not this account's data
     cache.set(key, result);
     // The filters changed while this was loading (e.g. another tab picked): don't show stale rows.
     if (keyRef.current !== key) return;

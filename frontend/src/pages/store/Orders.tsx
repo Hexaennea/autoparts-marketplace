@@ -6,7 +6,7 @@ import { date, dateTime, rupees } from "../../lib/format";
 import { invalidate, useDebounced, useQuery } from "../../lib/query";
 import { Link, useSearchParams } from "../../lib/router";
 import type { Fulfilment, Order, Paged } from "../../lib/types";
-import { useToast } from "../../state/app";
+import { useCart, useToast } from "../../state/app";
 import { WarrantyLine } from "../Warranty";
 import { FALLBACK_ART, StatusBadge, SummaryRows, TrackingRoute } from "../../ui/commerce";
 import { Alert, Button, Dialog, Empty, ErrorState, Field, PageHeader, Pagination, SkeletonCards, SkeletonDetail, Tabs } from "../../ui/core";
@@ -142,6 +142,7 @@ function ReasonDialog({ open, title, label, cta, askUpi = false, onClose, onSubm
 
 function Shipment({ order, f, onChange }: { order: Order; f: Fulfilment; onChange: (o: Order) => void }) {
   const toast = useToast();
+  const cart = useCart();
   const [dialog, setDialog] = useState<"" | "cancel" | "return">("");
   const unpaid = f.status === "pending_payment";
   const act = async (kind: "cancel" | "return", reason: string, upi = "") => {
@@ -149,7 +150,8 @@ function Shipment({ order, f, onChange }: { order: Order; f: Fulfilment; onChang
     onChange(updated);
     invalidate("/api/orders");
     setDialog("");
-    toast(kind === "cancel" ? (unpaid ? "Order cancelled. Nothing was charged." : "Cancelled. Any online payment will be refunded.") : "Return requested. The seller will arrange pickup.");
+    if (kind === "cancel" && unpaid) void cart.reload(); // the unpaid order's parts are back in the cart
+    toast(kind === "cancel" ? (unpaid ? "Order cancelled. Nothing was charged. The parts are back in your cart." : "Cancelled. Any online payment will be refunded.") : "Return requested. The seller will arrange pickup.");
   };
   const terminal = f.status === "cancelled" || f.status === "pending_payment";
   return (

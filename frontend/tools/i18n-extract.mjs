@@ -13,7 +13,7 @@
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const jsonAt = process.argv.indexOf("--json");
 const outFile = jsonAt > 0 ? process.argv[jsonAt + 1] : null;
@@ -156,7 +156,7 @@ if (outFile) writeFileSync(outFile, JSON.stringify(list, null, 1));
 
 // ---- patterns for sentences that carry values -------------------------------------------------
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const extra = (await import(path.join(frontend, "tools/i18n-server-strings.mjs"))).SERVER_TEMPLATES;
+const extra = (await import(pathToFileURL(path.join(frontend, "tools/i18n-server-strings.mjs")).href)).SERVER_TEMPLATES;
 const templates = [];
 for (const item of list) {
   if (item.kind !== "pattern") continue;
@@ -176,7 +176,7 @@ ${templates.map(([s, k]) => `  [${JSON.stringify(s)}, ${JSON.stringify(k)}],`).j
 writeFileSync(path.join(frontend, "src/i18n/templates.ts"), body);
 
 // ---- report ----------------------------------------------------------------------------------
-const serverKeys = (await import(path.join(frontend, "tools/i18n-server-strings.mjs"))).SERVER_STRINGS;
+const serverKeys = (await import(pathToFileURL(path.join(frontend, "tools/i18n-server-strings.mjs")).href)).SERVER_STRINGS;
 const wanted = [...new Set([...list.map((x) => x.key), ...serverKeys, ...extra.map(([, k]) => k)])];
 for (const lang of ["hi", "ta"]) {
   const text = readFileSync(path.join(frontend, `src/i18n/${lang}.ts`), "utf8");

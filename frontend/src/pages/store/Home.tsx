@@ -178,7 +178,7 @@ export function HomePage() {
           <li><span className="trust__num" aria-hidden="true">01</span><div><strong>Verified sellers</strong><span>GSTIN and bank checked</span></div></li>
           <li><span className="trust__num" aria-hidden="true">02</span><div><strong>GST invoice</strong><span>On every order</span></div></li>
           <li><span className="trust__num" aria-hidden="true">03</span><div><strong>{returnDays > 0 ? `${returnDays}-day wrong-fit returns` : "Wrong-fit returns"}</strong><span>If it doesn’t fit, send it back</span></div></li>
-          <li><span className="trust__num" aria-hidden="true">04</span><div><strong>Cash on delivery</strong><span>Or pay online securely</span></div></li>
+          <li><span className="trust__num" aria-hidden="true">04</span><div><strong>Secure online payment</strong><span>UPI, cards and net banking</span></div></li>
         </ul>
       </div>
 

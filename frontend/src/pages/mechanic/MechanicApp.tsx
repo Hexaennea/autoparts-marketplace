@@ -211,7 +211,6 @@ function Counter({ home, reload }: { home: MechanicHome; reload: () => void }) {
   const [text, setText] = useState("");
   const [carOpen, setCarOpen] = useState(false);
   const [addressOpen, setAddressOpen] = useState(false);
-  const [method, setMethod] = useState<"cod" | "online">("cod");
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [placed, setPlaced] = useState<Order | null>(null);
@@ -236,8 +235,9 @@ function Counter({ home, reload }: { home: MechanicHome; reload: () => void }) {
     setPlacing(true);
     setError(null);
     try {
+      await cart.settle(); // a +/- tapped just before still counts
       const order = await api.post<Order>("/api/orders", {
-        address_id: home.address.id, payment_method: method, idempotency_key: key,
+        address_id: home.address.id, payment_method: "online", idempotency_key: key,
         vehicle_label: vehicle ? `${vehicle.variant.make} ${vehicle.variant.model} ${vehicle.variant.name} (${vehicle.year})` : undefined,
       });
       invalidate("/api/orders");
@@ -397,6 +397,19 @@ function Counter({ home, reload }: { home: MechanicHome; reload: () => void }) {
                     </div>
                   )}
                   <div><dt>Delivery</dt><dd>{summary.shipping_paise ? rupees(summary.shipping_paise) : "Free"}</dd></div>
+                  {summary.shipping_paise > 0 && cart.quote && (
+                    <div className="mx-sum__note mx-sum__ship">
+                      <dt>
+                        {cart.quote.groups.filter((g) => g.shipping_paise > 0).map((g) => (
+                          <span key={g.seller.id} className="mx-sum__ship-line">
+                            {cart.quote!.groups.length > 1 && <span translate="no" className="mx-sum__ship-seller">{g.seller.name}</span>}
+                            <span>Add {rupees(g.free_shipping_remaining_paise)} more at list price for free delivery.</span>
+                          </span>
+                        ))}
+                        <span className="mx-sum__ship-line">Delivery is {rupees(cart.quote.rules.shipping_fee_paise)} per seller when that seller's parts are under {rupees(cart.quote.rules.free_shipping_threshold_paise)} at list price. Your trade discount does not count against it.</span>
+                      </dt>
+                    </div>
+                  )}
                   <div className="mx-sum__total"><dt>Total</dt><dd>{rupees(summary.total_paise)}</dd></div>
                   <div className="mx-sum__note"><dt>Includes GST</dt><dd>{rupees(summary.gst_paise)}</dd></div>
                 </dl>
@@ -408,10 +421,7 @@ function Counter({ home, reload }: { home: MechanicHome; reload: () => void }) {
                 ) : <div className="mx-muted">No delivery address yet.</div>}
                 <button type="button" className="mx-link" onClick={() => setAddressOpen(true)}>{home.address ? "Change" : "Add address"}</button>
               </div>
-              <div className="mx-pay" role="radiogroup" aria-label="Payment method">
-                <button type="button" role="radio" aria-checked={method === "cod"} className={`mx-chip${method === "cod" ? " is-on" : ""}`} onClick={() => setMethod("cod")}>Cash on delivery</button>
-                <button type="button" role="radio" aria-checked={method === "online"} className={`mx-chip${method === "online" ? " is-on" : ""}`} onClick={() => setMethod("online")}>Pay online</button>
-              </div>
+              <p className="mx-pay mx-muted">Pay online: UPI, cards or net banking.</p>
               {error && <Alert kind="bad">{error}</Alert>}
               <button type="button" className="mx-place" disabled={placing || !summary} onClick={() => void place()}>
                 {placing ? "Placing order…" : <>Place order<span>{summary ? rupees(summary.total_paise) : ""}</span></>}

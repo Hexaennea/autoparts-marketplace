@@ -71,6 +71,8 @@ export interface SellerGroup {
   lines: Line[];
   shippingPaise: number;
   itemsPaise: number;
+  /** The parts at list price (before a mechanic's trade discount): what free delivery is judged on. */
+  listPaise: number;
 }
 
 export class Quote {
@@ -149,8 +151,9 @@ export async function buildQuote(
   settings: Settings,
   wanted: Array<[number, number]>,
   mechanic: MechanicTerms | null = null,
+  rules?: Rules,
 ): Promise<Quote> {
-  const rules = await getSettings(db, settings);
+  rules ??= await getSettings(db, settings);
   const ids = wanted.map(([pid]) => pid);
   const rows = new Map<number, Row>();
   if (ids.length) {
@@ -186,16 +189,19 @@ export async function buildQuote(
     }
     let group = groups.get(row.seller_id);
     if (!group) {
-      group = { sellerId: row.seller_id, sellerName: row.seller_name, lines: [], shippingPaise: 0, itemsPaise: 0 };
+      group = { sellerId: row.seller_id, sellerName: row.seller_name, lines: [], shippingPaise: 0, itemsPaise: 0, listPaise: 0 };
       groups.set(row.seller_id, group);
     }
     const unitPaise = mechanic ? mechanicUnitPaise(Number(row.price_paise), mechanic.discountBps) : Number(row.price_paise);
     const total = unitPaise * quantity;
     group.lines.push({ product: row, quantity, unitPaise, total });
     group.itemsPaise += total;
+    group.listPaise += Number(row.price_paise) * quantity;
   }
+  // Free delivery is judged on the list price, so a mechanic's trade discount never costs them free
+  // delivery: the same parts ship free for a mechanic exactly when they would for any shopper.
   for (const group of groups.values()) {
-    group.shippingPaise = group.itemsPaise < rules.free_shipping_threshold_paise ? rules.shipping_fee_paise : 0;
+    group.shippingPaise = group.listPaise < rules.free_shipping_threshold_paise ? rules.shipping_fee_paise : 0;
   }
   return new Quote([...groups.values()], issues, mechanic);
 }
@@ -206,7 +212,7 @@ export function quoteOut(quote: Quote, rules: Rules) {
       seller: { id: g.sellerId, name: g.sellerName },
       items_paise: g.itemsPaise,
       shipping_paise: g.shippingPaise,
-      free_shipping_remaining_paise: Math.max(0, rules.free_shipping_threshold_paise - g.itemsPaise),
+      free_shipping_remaining_paise: Math.max(0, rules.free_shipping_threshold_paise - g.listPaise),
       subtotal_paise: g.itemsPaise + g.shippingPaise,
       item_count: g.lines.reduce((n, l) => n + l.quantity, 0),
       lines: g.lines.map((line) => ({
@@ -334,6 +340,21 @@ export async function cancelUnpaidOrder(
   }
   if (cancelled) {
     const now = utcnow();
+    // Placing an online order empties the cart before payment. When that payment never happens (the
+    // buyer cancels, or it runs out of time), the parts go back into their cart so nothing is lost.
+    // Parts already back in the cart keep the larger quantity, never the sum.
+    if (actor === "buyer" || actor === "system") {
+      await db.execute(
+        `INSERT INTO cart_items (user_id, product_id, quantity, added_at)
+         SELECT o.buyer_id, oi.product_id, LEAST(20, SUM(oi.quantity)), ?
+         FROM orders o JOIN fulfilments f ON f.order_id = o.id JOIN order_items oi ON oi.fulfilment_id = f.id
+         JOIN products p ON p.id = oi.product_id
+         WHERE o.id = ? AND f.status = 'cancelled' AND p.status = 'active'
+         GROUP BY o.buyer_id, oi.product_id
+         ON CONFLICT (user_id, product_id) DO UPDATE SET quantity = GREATEST(cart_items.quantity, excluded.quantity)`,
+        [now, orderId],
+      );
+    }
     await db.execute("UPDATE payments SET status = 'failed', updated_at = ? WHERE order_id = ? AND status = 'created'", [
       now,
       orderId,

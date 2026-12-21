@@ -174,7 +174,7 @@ export function RegisterPage() {
   };
 
   return (
-    <AuthShell title="Create your account" aside={<><h2>Why an account?</h2><p>Save your cars to the garage, keep your delivery addresses, pay on delivery and return wrong-fit parts{returnDays > 0 ? ` within ${returnDays} ${returnDays === 1 ? "day" : "days"}` : ""}.</p></>}>
+    <AuthShell title="Create your account" aside={<><h2>Why an account?</h2><p>Save your cars to the garage, keep your delivery addresses, track orders and return wrong-fit parts{returnDays > 0 ? ` within ${returnDays} ${returnDays === 1 ? "day" : "days"}` : ""}.</p></>}>
       {error && <Alert kind="bad">{error}</Alert>}
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
         <Field label="Full name" error={errors.full_name}>{(p) => <input className="input" {...p} autoComplete="name" value={form.full_name} maxLength={80} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />}</Field>

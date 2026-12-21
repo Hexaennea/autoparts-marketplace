@@ -277,6 +277,11 @@ async function freshOrder(ctx: Ctx, orderId: number): Promise<Row> {
 api.route("POST", "/api/orders", { auth: "buyer", body: CheckoutIn, rate: "checkout", status: 201 }, async (ctx) => {
   const user = ctx.requireUser();
   const body = ctx.body;
+  if (body.payment_method === "cod" && !ctx.settings.codEnabled) {
+    throw new ApiError(422, "cod_unavailable", "Cash on delivery is no longer available. Please pay online.", {
+      fields: { payment_method: "Pay online." },
+    });
+  }
   const address = await ctx.db.one("SELECT * FROM addresses WHERE id = ? AND user_id = ?", [body.address_id, user.id]);
   if (!address) {
     throw new ApiError(422, "validation_error", "Choose a delivery address.", {

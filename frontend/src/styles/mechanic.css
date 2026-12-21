@@ -18,6 +18,15 @@
 .mx-top__right { margin-left: auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mx-top__who { font-weight: 600; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34vw; }
 .mx-top__link { font-size: 0.875rem; font-weight: 500; color: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+/* Phones: logo, badge, Shop, sign out and language all fit on one row (the language button keeps its icon). */
+@media (max-width: 480px) {
+  .mx-top { gap: 8px; padding: 8px 12px; }
+  .mx-top .logo__img { height: 24px; }
+  .mx-top__tag { padding: 2px 6px; font-size: 0.625rem; }
+  .mx-top .lang-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .mx-top .lang-btn span { display: none; }
+  .mx-top__link { padding: 10px 4px; }
+}
 .mx-icon { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
 .mx-icon svg { width: 20px; height: 20px; }
 .mx-icon:hover { background: rgba(127, 127, 127, 0.18); }
@@ -92,14 +101,18 @@
 .mx-sum { margin: 0; display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 2px solid #111; }
 .mx-sum > div { display: flex; justify-content: space-between; gap: 12px; }
 .mx-sum dt, .mx-sum dd { margin: 0; }
+.mx-sum dd { white-space: nowrap; text-align: right; }
+.mx-sum dt { min-width: 0; }
 .mx-sum__save { color: #14602a; font-weight: 600; }
 .mx-sum__total { font-size: 1.25rem; font-weight: 700; }
 .mx-sum__note { color: #555; font-size: 0.8125rem; }
+.mx-sum__ship dt { display: flex; flex-direction: column; gap: 2px; }
+.mx-sum__ship-line:first-child { color: #111; font-weight: 600; }
+.mx-sum__ship-seller::after { content: ": "; }
 .mx-ship { font-size: 0.9375rem; }
 .mx-ship__label { font-size: 0.8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #444; }
 .mx-link { border: 0; background: none; padding: 4px 0; color: #0b4fd6; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
-.mx-pay { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.mx-pay .mx-chip { text-align: center; padding: 0 8px; }
+.mx-pay { margin: 0; }
 .mx-place { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; padding: 0 20px; border: 0; border-radius: 6px; background: #14803a; color: #fff; font: inherit; font-size: 1.1875rem; font-weight: 700; cursor: pointer; }
 .mx-place:disabled { background: #8fb89c; cursor: default; }
 .mx-done { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 12px; border-radius: 6px; background: #e7f5ea; color: #14602a; }

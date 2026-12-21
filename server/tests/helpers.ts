@@ -73,6 +73,7 @@ export function makeSettings(overrides: Partial<Settings> = {}): Settings {
     rateLimitEnabled: false,
     frontendDist: path.join(ROOT, "dist"),
     media: { kind: "local" }, // never upload to a real bucket from tests, even if server/.env has one
+    codEnabled: true, // live checkout is online-only; the tests still cover cash on delivery orders already on file
     ...overrides,
   });
 }

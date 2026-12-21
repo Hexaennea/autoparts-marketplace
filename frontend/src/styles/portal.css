@@ -128,14 +128,23 @@
 .fitpick__make.is-active, .fitpick__make.is-active:hover { background: var(--accent-soft); color: var(--accent); }
 .fitpick__make.is-active::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: var(--accent); }
 .fitpick__make.is-active .tab__count { background: var(--accent); color: var(--ink-inverse); }
-.fitpick__make .tab__count { float: right; }
-.fitpick__models { overflow-y: auto; max-height: 460px; padding: var(--s3); display: flex; flex-direction: column; gap: var(--s3); }
+.fitpick__make { display: flex; align-items: center; gap: 6px; }
+.fitpick__make-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fitpick__make .tab__count { flex: none; }
+.fitpick__models { overflow-y: auto; max-height: 460px; padding: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
 .fitpick__model { border: 1px solid var(--rule); border-radius: var(--r); overflow: hidden; }
-.fitpick__model-head { display: flex; align-items: center; gap: var(--s2); padding: 9px 12px; background: var(--label-sunk); border-bottom: 1px solid var(--rule); }
-.fitpick__variants { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px var(--s3); padding: 8px 12px; }
+.fitpick__model-head { display: flex; align-items: center; gap: var(--s2); padding: 0 0 0 12px; background: var(--label-sunk); }
+.fitpick__model.is-open .fitpick__model-head { border-bottom: 1px solid var(--rule); }
+.fitpick__model-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s2); padding: 10px 12px 10px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fitpick__model-toggle strong { flex: 1; min-width: 0; }
+.fitpick__chev { flex: none; color: var(--ink-3, var(--ink-2)); transition: transform var(--t-fast) var(--ease-out); }
+.fitpick__model.is-open .fitpick__chev { transform: rotate(180deg); }
+.fitpick__find { position: sticky; top: calc(-1 * var(--s3)); z-index: 2; }
+.fitpick__empty { padding: 8px 12px; margin: 0; }
+.fitpick__variants { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 2px var(--s3); padding: 8px 12px; }
 .fitpick__variants .check { font-size: var(--fs-sm); padding: 4px 0; }
 .fitpick__summary { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s3); }
-@media (max-width: 768px) { .fitpick { grid-template-columns: 1fr; } .fitpick__makes { flex-direction: row; overflow-x: auto; max-height: none; border-right: 0; border-bottom: 1px solid var(--rule); } .fitpick__make { width: auto; white-space: nowrap; } }
+@media (max-width: 768px) { .fitpick { grid-template-columns: 1fr; } .fitpick__makes { flex-direction: row; overflow-x: auto; max-height: none; border-right: 0; border-bottom: 1px solid var(--rule); } .fitpick__make { width: auto; flex: none; white-space: nowrap; } .fitpick__make-name { overflow: visible; } .fitpick__models { max-height: 60vh; } }
 /* Phones: the action buttons share the bar (and wrap to a second line if the labels are long). */
 @media (max-width: 768px) { .editor__bar { flex-wrap: wrap; padding: var(--s2); } .editor__bar > .btn { flex: 1 1 auto; } }
 /* minmax(0, …): the scrolling make tabs inside must not stretch the form past the screen. */

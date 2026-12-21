@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSlidingIndicator } from "../../ui/motion";
 import type { DragEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
-import { LuArchive, LuArrowLeft, LuArrowRight, LuCheck, LuCircle, LuExternalLink, LuGripVertical, LuImagePlus, LuPlus, LuRotateCcw, LuSend, LuTrash2, LuX } from "react-icons/lu";
+import { LuArchive, LuArrowLeft, LuArrowRight, LuCheck, LuChevronDown, LuCircle, LuExternalLink, LuGripVertical, LuImagePlus, LuPlus, LuRotateCcw, LuSend, LuTrash2, LuX } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { paiseToInput, parseRupees, percentOff, rupees, warranty } from "../../lib/format";
 import { useChanged } from "../../lib/changed";
@@ -38,35 +38,53 @@ const EMPTY: FormState = {
 
 /* ---------------- fitment picker ---------------- */
 
-function ModelVariants({ model, selected, toggle, setMany }: { model: Model; selected: Map<number, Variant>; toggle: (v: Variant) => void; setMany: (vs: Variant[], on: boolean) => void }) {
-  const variants = useQuery<Variant[]>(`/api/vehicles/models/${model.id}/variants`);
+function ModelVariants({ model, selected, toggle, setMany, open, onOpen }: { model: Model; selected: Map<number, Variant>; toggle: (v: Variant) => void; setMany: (vs: Variant[], on: boolean) => void; open: boolean; onOpen: (open: boolean) => void }) {
+  // Variants load when the model is opened: a make with 25 models no longer fires 25 requests at once.
+  const variants = useQuery<Variant[]>(open ? `/api/vehicles/models/${model.id}/variants` : null);
   const list = variants.data ?? [];
-  const chosen = list.filter((v) => selected.has(v.id)).length;
+  const ticked = Array.from(selected.values()).filter((v) => v.model_id === model.id).length;
+  const chosen = list.length ? list.filter((v) => selected.has(v.id)).length : ticked;
   const all = list.length > 0 && chosen === list.length;
   const generations = Array.from(new Set(list.map((v) => v.generation ?? "")));
+  const bodyId = `fitpick-model-${model.id}`;
   return (
-    <div className="fitpick__model">
+    <div className={`fitpick__model${open ? " is-open" : ""}`}>
       <div className="fitpick__model-head">
-        <label className="check grow">
-          <input type="checkbox" checked={all} ref={(el: HTMLInputElement | null) => { if (el) el.indeterminate = chosen > 0 && !all; }} onChange={() => setMany(list, !all)} disabled={!list.length} />
-          <strong>{model.name}</strong>
+        <label className="check">
+          <input
+            type="checkbox"
+            aria-label={`All ${model.name} variants`}
+            checked={all}
+            ref={(el: HTMLInputElement | null) => { if (el) el.indeterminate = chosen > 0 && !all; }}
+            onChange={() => setMany(list, !all)}
+            disabled={!list.length}
+          />
         </label>
-        <span className="xs muted">{chosen ? `${chosen} of ${list.length}` : `${list.length} variants`}</span>
+        <button type="button" className="fitpick__model-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => onOpen(!open)}>
+          <strong>{model.name}</strong>
+          <span className="xs muted">{chosen ? `${chosen} selected` : open && list.length ? `${list.length} variants` : ""}</span>
+          <LuChevronDown className="fitpick__chev" aria-hidden="true" />
+        </button>
       </div>
-      {variants.loading && <div className="fitpick__variants" role="status" aria-busy="true"><span className="sr-only">Loading</span>{[70, 55, 62].map((x, i) => <Skeleton key={i} height={14} width={`${x}%`} />)}</div>}
-      {generations.map((gen) => (
-        <div key={gen}>
-          {generations.length > 1 && <div className="micro fitpick__gen">{gen || "Other"}</div>}
-          <div className="fitpick__variants">
-            {list.filter((v) => (v.generation ?? "") === gen).map((v) => (
-              <label key={v.id} className="check">
-                <input type="checkbox" checked={selected.has(v.id)} onChange={() => toggle(v)} />
-                <span>{v.name} <span className="muted">· {v.years} · {v.fuel_label} {v.transmission_label}</span></span>
-              </label>
-            ))}
-          </div>
+      {open && (
+        <div id={bodyId}>
+          {variants.loading && <div className="fitpick__variants" role="status" aria-busy="true"><span className="sr-only">Loading</span>{[70, 55, 62].map((x, i) => <Skeleton key={i} height={14} width={`${x}%`} />)}</div>}
+          {!variants.loading && list.length === 0 && <p className="xs muted fitpick__empty">No variants listed for this model yet.</p>}
+          {generations.map((gen) => (
+            <div key={gen}>
+              {generations.length > 1 && <div className="micro fitpick__gen">{gen || "Other"}</div>}
+              <div className="fitpick__variants">
+                {list.filter((v) => (v.generation ?? "") === gen).map((v) => (
+                  <label key={v.id} className="check">
+                    <input type="checkbox" checked={selected.has(v.id)} onChange={() => toggle(v)} />
+                    <span>{v.name} <span className="muted">· {v.years} · {v.fuel_label} {v.transmission_label}</span></span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
     </div>
   );
 }
@@ -74,6 +92,8 @@ function ModelVariants({ model, selected, toggle, setMany }: { model: Model; sel
 function FitmentPicker({ selected, onChange }: { selected: Map<number, Variant>; onChange: (m: Map<number, Variant>) => void }) {
   const makes = useQuery<Make[]>("/api/vehicles/makes");
   const [makeId, setMakeId] = useState<number | null>(null);
+  const [find, setFind] = useState("");
+  const [opened, setOpened] = useState<Set<number>>(new Set());
   useEffect(() => { if (makeId === null && makes.data?.length) setMakeId((selected.values().next().value as Variant | undefined)?.make_id ?? makes.data[0]!.id); }, [makes.data, makeId, selected]);
   // The highlight slides from the old make to the new one.
   const makesRef = useSlidingIndicator<HTMLDivElement>(String(makeId ?? ""), { selector: ":scope > .fitpick__make.is-active", className: "fitpick__ind", signature: String(makes.data?.length ?? 0) });
@@ -86,6 +106,17 @@ function FitmentPicker({ selected, onChange }: { selected: Map<number, Variant>;
     selected.forEach((v) => { const key = `${v.make} ${v.model}`; out.set(key, [...(out.get(key) ?? []), v]); });
     return Array.from(out.entries());
   }, [selected]);
+  const term = find.trim().toLowerCase();
+  const shown = (models.data ?? []).filter((m) => !term || m.name.toLowerCase().includes(term));
+  // A model with ticked variants starts open, so what is chosen is in view.
+  const isOpen = (m: Model) => opened.has(m.id) || Array.from(selected.values()).some((v) => v.model_id === m.id && !opened.has(-m.id));
+  const setOpen = (m: Model, on: boolean) => setOpened((prev) => {
+    const next = new Set(prev);
+    next.delete(on ? -m.id : m.id);
+    next.add(on ? m.id : -m.id); // -id: closed by hand, even though it has ticks
+    return next;
+  });
+  const pickMake = (id: number) => { setMakeId(id); setFind(""); };
 
   return (
     <div>
@@ -93,14 +124,16 @@ function FitmentPicker({ selected, onChange }: { selected: Map<number, Variant>;
         <div className="fitpick__makes" role="tablist" aria-label="Makes" ref={makesRef}>
           {!makes.data && [64, 80, 56, 72, 60].map((x, i) => <div key={i} className="fitpick__make" aria-hidden="true"><Skeleton height={12} width={x} /></div>)}
           {makes.data?.map((m) => (
-            <button key={m.id} type="button" role="tab" aria-selected={m.id === makeId} className={`fitpick__make ${m.id === makeId ? "is-active" : ""}`} onClick={() => setMakeId(m.id)}>
-              {m.name} {perMake(m.id) > 0 && <span className="tab__count">{perMake(m.id)}</span>}
+            <button key={m.id} type="button" role="tab" aria-selected={m.id === makeId} className={`fitpick__make ${m.id === makeId ? "is-active" : ""}`} onClick={() => pickMake(m.id)}>
+              <span className="fitpick__make-name">{m.name}</span>{perMake(m.id) > 0 && <span className="tab__count">{perMake(m.id)}</span>}
             </button>
           ))}
         </div>
         <div className="fitpick__models">
+          <input className="input fitpick__find" type="search" placeholder="Find a model" aria-label="Find a model" value={find} onChange={(e) => setFind(e.target.value)} maxLength={40} />
           {models.loading && <SkeletonList rows={3} trail={false} />}
-          {models.data?.map((m) => <ModelVariants key={m.id} model={m} selected={selected} toggle={toggle} setMany={setMany} />)}
+          {models.data && shown.length === 0 && <p className="small muted">No model matches “{find.trim()}”.</p>}
+          {shown.map((m) => <ModelVariants key={m.id} model={m} selected={selected} toggle={toggle} setMany={setMany} open={isOpen(m)} onOpen={(on) => setOpen(m, on)} />)}
         </div>
       </div>
       {groups.length > 0 && (

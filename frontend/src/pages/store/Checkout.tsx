@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuBanknote, LuCircleCheck, LuCreditCard, LuFlaskConical, LuLock, LuMapPin, LuPlus } from "react-icons/lu";
+import { LuCircleCheck, LuCreditCard, LuFlaskConical, LuLock, LuMapPin, LuPlus } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { openRazorpay } from "../../lib/razorpay";
 import { rupees } from "../../lib/format";
@@ -20,7 +20,7 @@ function newKey(): string {
 }
 
 export function CheckoutPage() {
-  const { quote, reload } = useCart();
+  const { quote, reload, settle } = useCart();
   const { vehicle } = useVehicle();
   const toast = useToast();
   const { navigate } = useRouter();
@@ -28,7 +28,6 @@ export function CheckoutPage() {
   const { max_addresses, return_window_days } = useConfig();
   const atLimit = (addresses.data?.length ?? 0) >= max_addresses;
   const [addressId, setAddressId] = useState<number | null>(null);
-  const [method, setMethod] = useState<"cod" | "online">("cod");
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,8 +49,9 @@ export function CheckoutPage() {
     setBusy(true);
     setError(null);
     try {
+      await settle(); // quantity changes still on their way to the server count
       const order = await api.post<Order>("/api/orders", {
-        address_id: addressId, payment_method: method, idempotency_key: key,
+        address_id: addressId, payment_method: "online", idempotency_key: key,
         vehicle_label: vehicle ? `${vehicle.variant.make} ${vehicle.variant.model} ${vehicle.variant.name} (${vehicle.year})` : undefined,
       });
       placed.current = true;
@@ -104,13 +104,9 @@ export function CheckoutPage() {
 
           <section className="card">
             <header className="card__head"><h2><span className="step-n">2</span> Payment</h2></header>
-            <div className="card__body stack" style={{ "--gap": "10px" }} role="radiogroup" aria-label="Payment method">
+            <div className="card__body stack" style={{ "--gap": "10px" }}>
               <label className="radio-card">
-                <input type="radio" name="pay" checked={method === "cod"} onChange={() => setMethod("cod")} />
-                <span><strong className="row" style={{ "--gap": "6px" }}><LuBanknote aria-hidden="true" size={16} /> Cash on delivery</strong><span className="small muted">Pay each seller's courier when your parts arrive.</span></span>
-              </label>
-              <label className="radio-card">
-                <input type="radio" name="pay" checked={method === "online"} onChange={() => setMethod("online")} />
+                <input type="radio" name="pay" checked readOnly />
                 <span><strong className="row" style={{ "--gap": "6px" }}><LuCreditCard aria-hidden="true" size={16} /> Pay online</strong><span className="small muted">UPI, cards and net banking. Refunds go back automatically if a seller cancels.</span></span>
               </label>
             </div>
@@ -156,13 +152,13 @@ export function CheckoutPage() {
                   { label: `Delivery (${quote!.groups.length} shipment${quote!.groups.length === 1 ? "" : "s"})`, value: s.shipping_paise ? rupees(s.shipping_paise) : "Free" },
                   { label: "Includes GST", value: rupees(s.gst_paise), muted: true },
                 ]}
-                total={{ label: method === "cod" ? "Pay on delivery" : "Pay now", value: rupees(s.total_paise) }}
+                total={{ label: "Pay now", value: rupees(s.total_paise) }}
               />
             ) : <div className="summary" role="status" aria-busy="true"><span className="sr-only">Loading</span>{[0, 1, 2].map((i) => <div key={i} className="row row--between"><Skeleton height={12} width="45%" /><Skeleton height={12} width={70} /></div>)}<Skeleton height={18} /></div>}
             {mrpSaving > 0 && <p className="small ok-text">MRP saving: you pay {rupees(mrpSaving)} less than MRP.</p>}
             {error && <Alert kind="bad">{error}</Alert>}
             <Button variant="primary" size="lg" block busy={busy} disabled={!quote || !addressId} onClick={() => void place()}>
-              {method === "cod" ? "Place order" : "Continue to payment"}
+              Continue to payment
             </Button>
             <p className="xs muted">
               {(return_window_days ?? 7) > 0

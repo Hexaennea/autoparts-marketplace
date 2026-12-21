@@ -66,6 +66,8 @@ export interface Settings {
 
   demoMode: boolean;
   paymentsTestMode: boolean;
+  /** Cash on delivery for new orders. Off: shoppers and mechanics must pay online. Old COD orders still work. */
+  codEnabled: boolean;
 }
 
 function bool(value: string | undefined, fallback: boolean): boolean {
@@ -203,6 +205,7 @@ export function loadSettings(overrides: Partial<Settings> = {}): Settings {
 
     demoMode: bool(process.env.PARTPILOT_DEMO_MODE, env !== "production"),
     paymentsTestMode: bool(process.env.PARTPILOT_PAYMENTS_TEST_MODE, env !== "production"),
+    codEnabled: bool(process.env.PARTPILOT_COD, false),
   };
   return { ...settings, ...overrides };
 }
