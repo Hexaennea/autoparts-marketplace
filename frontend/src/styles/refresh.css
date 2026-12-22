@@ -160,17 +160,6 @@
   .bnav__item.is-active > svg, .bnav__item.is-active .bnav__icon { transform: none; }
 }
 
-/* ---- home hero: lighter shade so the video reads clearly; the copy keeps a soft shadow ---- */
-@media (min-width: 769px) {
-  .vhero__shade {
-    background:
-      linear-gradient(180deg, rgba(0,0,0,.18) 0%, rgba(0,0,0,0) 18%, rgba(0,0,0,0) 52%, rgba(0,0,0,.55) 80%, var(--navy) 100%),
-      linear-gradient(90deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,.12) 40%, rgba(0,0,0,0) 55%);
-  }
-  .vhero h1, .vhero__lede, .vhero__car { text-shadow: 0 2px 16px rgba(0, 0, 0, 0.45); }
-  .vhero__video { image-rendering: auto; }
-}
-
 /* ---- phones: category bar in two rows. Row 1: Find by car and Sell on Partzit;
    row 2: the categories, full width, swiped sideways. ---- */
 @media (max-width: 768px) {
@@ -198,15 +187,6 @@
 ::view-transition-group(store-header), ::view-transition-group(store-bnav) { animation: none; z-index: 10; }
 ::view-transition-old(store-header), ::view-transition-old(store-bnav) { display: none; }
 ::view-transition-new(store-header), ::view-transition-new(store-bnav) { animation: none; }
-
-/* ---- phones: the home video comes back as a short banner above "Find my car" ---- */
-@media (max-width: 768px) {
-  .vhero__media { display: block; position: relative; inset: auto; z-index: 0; aspect-ratio: 16 / 9; }
-  .vhero__pause { display: grid; top: var(--s3); right: var(--s3); width: 34px; height: 34px; }
-  .vhero__video { object-position: 50% 50%; }
-  .vhero__shade { background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 65%, var(--navy) 100%); }
-  .vhero__inner { padding-top: var(--s4); }
-}
 
 /* ---- icon-only buttons keep their icon full size on phones (the smaller phone padding squeezed
    the close "x" to a dot), and an open dialog shows no outline on itself ---- */

@@ -39,7 +39,7 @@ async function newSeller(anon: Client): Promise<Client> {
   let res = await anon.post("/api/auth/register", {
     full_name: "Seller Person",
     email: "seller.new@example.com",
-    password: "Sturdy#Pass2026",
+    password: "Sturdy#Pass1",
   });
   anon.csrf = res.body.data.csrf;
   res = await anon.post("/api/seller/apply", applyPayload());
@@ -95,7 +95,7 @@ test("seller application validation", () =>
     await anon.post("/api/auth/register", {
       full_name: "Seller Person",
       email: "s2@example.com",
-      password: "Sturdy#Pass2026",
+      password: "Sturdy#Pass1",
     });
     anon.csrf = (await anon.get("/api/auth/session")).body.data.csrf;
     const badChecksum = applyPayload({ gstin: "27AAACT1234Q1Z1" });

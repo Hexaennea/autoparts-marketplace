@@ -1,15 +1,15 @@
 // Part sheets. /parts is the car with a pin for every system; /parts/:slug is one system's sheet:
-// a numbered drawing of every part type (switchable to a shaded, realistic view) with the listings
+// a numbered drawing of every part type (shown as realistic photos) with the listings
 // for each number beside it, ready to tick and add to the cart.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { LuArrowLeft, LuArrowRight, LuCar, LuChevronDown, LuChevronRight, LuImage, LuLayoutGrid, LuLightbulb, LuPencilRuler, LuShoppingCart } from "react-icons/lu";
+import { LuArrowLeft, LuArrowRight, LuCar, LuChevronDown, LuChevronRight, LuLayoutGrid, LuLightbulb, LuShoppingCart } from "react-icons/lu";
 import { rupees } from "../../lib/format";
 import { PART_SHEETS, glyphOf, sheetLink, sheetOf, sheetOfPart } from "../../lib/partsheets";
 import { useQuery } from "../../lib/query";
 import { Link, useSearchParams } from "../../lib/router";
 import type { Category, ProductCard, Variant } from "../../lib/types";
 import { useCart, useToast, useVehicle } from "../../state/app";
-import { CarMap } from "../../ui/carmap";
+import { CarPhotoMap } from "../../ui/carphoto";
 import { FitStamp, Price } from "../../ui/commerce";
 import { Badge, Button, ErrorState, NoData, Skeleton } from "../../ui/core";
 import { FadeImg, prefersReducedMotion } from "../../ui/motion";
@@ -18,19 +18,14 @@ import { CarFinder } from "../../ui/partsheet";
 import { MyCarDialog } from "../../ui/vehicle";
 import { NotFound } from "./NotFound";
 
-interface SheetPart { id: number; slug: string; name: string; total: number; fitting: number; items: ProductCard[] }
+/** `image`: the part type's picture an admin uploaded; shown instead of the drawing. */
+interface SheetPart { id: number; slug: string; name: string; image?: string | null; total: number; fitting: number; items: ProductCard[] }
 interface SheetData {
   category: { id: number; name: string; slug: string; image: string | null };
   vehicle: Variant | null;
   parts: SheetPart[];
 }
-type View = "draw" | "real";
-
-const VIEW_KEY = "partzit.sheetview";
 const two = (n: number) => String(n).padStart(2, "0");
-const readView = (): View => {
-  try { return localStorage.getItem(VIEW_KEY) === "real" ? "real" : "draw"; } catch { return "draw"; }
-};
 
 function useMedia(query: string): boolean {
   const [hit, setHit] = useState(() => typeof matchMedia === "function" && matchMedia(query).matches);
@@ -101,8 +96,16 @@ function Stage({ parts, selected, cols, onSelect }: { parts: SheetPart[]; select
           <g key={part.slug} className={`ps-cell${on ? " is-on" : ""}`} role="button" tabIndex={0} aria-pressed={on} aria-label={part.name} data-part={part.slug}
             onClick={() => onSelect(part.slug)} onKeyDown={key(part.slug)}>
             <rect className="ps-cell__frame" x={cx - CELL_W / 2 + 7} y={cy - CELL_H / 2 + 7} width={CELL_W - 14} height={CELL_H - 14} rx={16} />
-            <ellipse className="pa-ground" cx={cx} cy={cy + 88} rx={68} ry={8} fill="url(#pa-shadow)" />
-            <g transform={`translate(${cx},${cy + 6}) scale(1.5)`}><PartArt name={glyphOf(part.slug)} /></g>
+            {!part.image && <ellipse className="pa-ground" cx={cx} cy={cy + 88} rx={68} ry={8} fill="url(#pa-shadow)" />}
+            <g className={part.image ? "ps-cell__art has-photo" : "ps-cell__art"} transform={`translate(${cx},${cy + 6}) scale(1.5)`}><PartArt name={glyphOf(part.slug)} /></g>
+            {part.image && (
+              // The uploaded photo fills the cell; the drawing stays as the fallback for part types without one.
+              <g className="ps-cell__photo">
+                <clipPath id={`ps-clip-${part.slug}`}><rect x={cx - CELL_W / 2 + 7} y={cy - CELL_H / 2 + 7} width={CELL_W - 14} height={CELL_H - 14} rx={16} /></clipPath>
+                <image href={part.image} x={cx - CELL_W / 2 + 7} y={cy - CELL_H / 2 + 7} width={CELL_W - 14} height={CELL_H - 14} preserveAspectRatio="xMidYMid slice" clipPath={`url(#ps-clip-${part.slug})`} />
+                <rect className="ps-cell__ring" x={cx - CELL_W / 2 + 7} y={cy - CELL_H / 2 + 7} width={CELL_W - 14} height={CELL_H - 14} rx={16} />
+              </g>
+            )}
             <path className="ps-cell__lead" d={`M${cx - 80},${cy - 72}L${cx - 62},${cy - 56}`} />
             <circle className="ps-cell__disc" cx={cx - 90} cy={cy - 82} r={15} />
             <text className="ps-cell__num" x={cx - 90} y={cy - 77}>{i + 1}</text>
@@ -144,7 +147,10 @@ function Item({ part, number, open, withCar, picked, onOpen, onToggle }: {
     <li className={`ps-item${open ? " is-open" : ""}`} data-item={part.slug}>
       <button type="button" className="ps-item__head" aria-expanded={open} onClick={onOpen}>
         <span className="ps-item__num" translate="no">{number}</span>
-        <PartThumb name={glyphOf(part.slug)} size={44} />
+        <span className="ps-item__thumb">
+          <PartThumb name={glyphOf(part.slug)} size={44} />
+          {part.image && <img className="ps-item__photo" src={part.image} alt="" width={44} height={44} loading="lazy" />}
+        </span>
         <span className="ps-item__text">
           <span className="ps-item__name">{part.name}</span>
           <span className="ps-item__meta">
@@ -184,7 +190,6 @@ export function PartSheetPage({ slug }: { slug: string }) {
   const index = PART_SHEETS.findIndex((s) => s.slug === slug);
   const query = useQuery<SheetData>(`/api/part-sheets/${slug}`, vehicle ? { vehicle: vehicle.variant.id } : undefined);
   const cats = useQuery<Category[]>("/api/categories");
-  const [view, setView] = useState<View>(readView);
   const [selected, setSelected] = useState<string | null>(params.get("part"));
   const [picked, setPicked] = useState<Record<number, ProductCard>>({});
   const [busy, setBusy] = useState(false);
@@ -207,10 +212,6 @@ export function PartSheetPage({ slug }: { slug: string }) {
   if (query.error?.status === 404) return <NotFound />;
   if (query.error) return <div className="container"><ErrorState message={query.error.message} onRetry={query.reload} /></div>;
 
-  const show = (next: View) => {
-    setView(next);
-    try { localStorage.setItem(VIEW_KEY, next); } catch { /* private mode: the choice just isn't remembered */ }
-  };
   const choose = (partSlug: string, reveal: boolean) => {
     setSelected(partSlug);
     if (!reveal) return;
@@ -247,7 +248,7 @@ export function PartSheetPage({ slug }: { slug: string }) {
   const cols = narrow ? (parts.length <= 4 ? 2 : 3) : parts.length <= 6 ? 3 : parts.length <= 8 ? 4 : 5;
 
   return (
-    <div className={`container page ps is-${view}`}>
+    <div className="container page ps is-real">
       <PartArtDefs />
       <nav className="crumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link><LuChevronRight aria-hidden="true" /><Link to="/parts">Find by car</Link><LuChevronRight aria-hidden="true" /><span>{name}</span>
@@ -259,7 +260,11 @@ export function PartSheetPage({ slug }: { slug: string }) {
           <h1>{name ?? <Skeleton width={240} height={32} />}</h1>
           {sheet && <p className="ps-head__about">{sheet.about}</p>}
         </div>
-        {sheet && <div className="ps-head__car"><CarMap locator active={slug} label="Where this system sits on the car" /></div>}
+        {sheet && (
+          <div className="ps-head__car">
+            <CarPhotoMap active={slug} label="Where this system sits on the car" />
+          </div>
+        )}
       </header>
 
       <div className="ps-bar">
@@ -279,11 +284,6 @@ export function PartSheetPage({ slug }: { slug: string }) {
             <Button size="sm" onClick={() => setCarOpen(true)}>Add my car</Button>
           </div>
         )}
-        <div className="ps-toggle" role="group" aria-label="View" data-view={view}>
-          <span className="ps-toggle__thumb" aria-hidden="true" />
-          <button type="button" aria-pressed={view === "draw"} onClick={() => show("draw")}><LuPencilRuler aria-hidden="true" />Drawing</button>
-          <button type="button" aria-pressed={view === "real"} onClick={() => show("real")}><LuImage aria-hidden="true" />Realistic</button>
-        </div>
       </div>
 
       <div className="ps-grid">

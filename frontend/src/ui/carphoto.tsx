@@ -54,7 +54,8 @@ export function CarPhotoMap({ active, onPick, names, label, focus = true }: {
   active: string | null;
   /** True after the shopper picks a part: the rest of the car blurs and dims around it. */
   focus?: boolean;
-  onPick: (slug: string) => void;
+  /** Left out: a picture only (the part sheet's "where it sits" car), with no buttons on the numbers. */
+  onPick?: (slug: string) => void;
   /** Category names by slug: spoken labels, and a system an admin switched off gets no button. */
   names?: Record<string, string>;
   label: string;
@@ -63,7 +64,7 @@ export function CarPhotoMap({ active, onPick, names, label, focus = true }: {
   const at = PART_SHEETS.findIndex((s) => s.slug === active);
   const shape = at >= 0 ? SHAPES[at] : undefined;
   return (
-    <div className="carphoto" role="group" aria-label={label}>
+    <div className="carphoto" role={onPick ? "group" : "img"} aria-label={label}>
       <img className="carphoto__img" src={carPhoto} alt="" width={PHOTO_W} height={PHOTO_H} decoding="async" />
       {shape && (
         // The car dims except the part's own outline, which gets a glowing orange edge.
@@ -85,7 +86,7 @@ export function CarPhotoMap({ active, onPick, names, label, focus = true }: {
           <path className="carphoto__edge" d={shape} />
         </svg>
       )}
-      {PART_SHEETS.map((s, i) => {
+      {onPick && PART_SHEETS.map((s, i) => {
         const spot = SPOTS[i];
         if (!spot || (known && !(s.slug in names!))) return null;
         const on = s.slug === active;

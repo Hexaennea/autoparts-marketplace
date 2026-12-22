@@ -44,7 +44,7 @@ export function AddressForm({ initial, onSaved, submitLabel = "Save address" }: 
   return (
     <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
       <Field label="Full name" error={errors.full_name}>{(p) => <input className="input" {...p} autoComplete="name" maxLength={80} value={form.full_name} onChange={set("full_name")} required />}</Field>
-      <Field label="Mobile number" error={errors.phone} hint="For the courier to reach you">{(p) => <input className="input" {...p} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={14} value={form.phone} onChange={set("phone")} required />}</Field>
+      <Field label="Mobile number" error={errors.phone} hint="For the courier to reach you">{(p) => <input className="input" {...p} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={20} value={form.phone} onChange={set("phone")} required />}</Field>
       <Field label="Flat, house, building" className="span-2" error={errors.line1}>{(p) => <input className="input" {...p} autoComplete="address-line1" maxLength={120} value={form.line1} onChange={set("line1")} required />}</Field>
       <Field label="Area, street" optional error={errors.line2}>{(p) => <input className="input" {...p} autoComplete="address-line2" maxLength={120} value={form.line2} onChange={set("line2")} />}</Field>
       <Field label="Landmark" optional error={errors.landmark}>{(p) => <input className="input" {...p} maxLength={80} value={form.landmark} onChange={set("landmark")} />}</Field>

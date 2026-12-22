@@ -54,6 +54,16 @@ test("model named in query", () =>
     assert.ok(data.items.every((i: any) => i.category.includes("Brake") || i.title.toLowerCase().includes("brake")));
   }));
 
+test("text with nothing to search on finds nothing, not every part", () =>
+  withEnv(async (_env, anon) => {
+    for (const query of ["@@@###", "%%%", "😀😀"]) {
+      const data = (await anon.get("/api/search").query({ q: query })).body.data;
+      assert.equal(data.total, 0, query);
+    }
+    const long = await anon.get("/api/search").query({ q: "brake ".repeat(40) });
+    assert.equal(long.status, 200); // over-long text is cut, not refused
+  }));
+
 test("part number lookup is normalised", () =>
   withEnv(async (_env, anon) => {
     for (const query of ["55810M68K00", "55810-m68k00", "558 10 M68 K00"]) {

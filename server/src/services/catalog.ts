@@ -115,7 +115,7 @@ export const PRODUCT_CARD_SELECT = `
            p.rating_avg, p.rating_count, p.is_universal, p.warranty_months, p.status,
            b.name AS brand, b.is_oem AS brand_is_oem,
            c.name AS category, c.slug AS category_slug,
-           s.id AS seller_id, s.display_name AS seller_name, s.city AS seller_city, s.low_stock_threshold,
+           s.id AS seller_id, s.short_code AS seller_name, s.city AS seller_city, s.low_stock_threshold,
            (SELECT m.thumb_path FROM media m WHERE m.product_id = p.id ORDER BY m.position, m.id LIMIT 1) AS thumb
     FROM products p
     JOIN brands b ON b.id = p.brand_id

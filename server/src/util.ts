@@ -167,6 +167,7 @@ export const checks = {
   phone(v: string): string {
     let digits = v.replace(/\D/g, "");
     if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+    else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1); // 09876543210
     if (!PHONE_RE.test(digits)) throw new ValueError("Enter a valid 10-digit mobile number");
     return digits;
   },

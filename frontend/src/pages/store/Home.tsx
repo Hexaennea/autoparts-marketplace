@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { LuArrowRight, LuCarFront, LuFileSpreadsheet, LuListChecks, LuPause, LuPlay, LuWallet } from "react-icons/lu";
+import { LuArrowRight, LuBadgeCheck, LuCarFront, LuCheck, LuCircleCheck, LuCreditCard, LuHash, LuPause, LuPlay, LuReceiptIndianRupee, LuRotateCcw } from "react-icons/lu";
 import heroLarge from "../../assets/media/hero-1600.mp4";
 import heroLargeWebm from "../../assets/media/hero-1600.webm";
 import heroSmall from "../../assets/media/hero-960.mp4";
 import heroSmallWebm from "../../assets/media/hero-960.webm";
 import heroPoster from "../../assets/media/hero-poster.jpg";
+import sellArt from "../../assets/media/sell-parts.webp";
+import sellArtSmall from "../../assets/media/sell-parts-760.webp";
 import { carLogoUrl } from "../../lib/car-logos";
 import { rupees, warranty } from "../../lib/format";
 import { useQuery } from "../../lib/query";
@@ -53,7 +55,7 @@ function ProofLabel({ product }: { product: ProductCard }) {
   );
 }
 
-/** Full-bleed background film. Muted, looped, never autoplays for people who ask for reduced motion, and always pausable. */
+/** The hero film, in a rounded card beside the car finder. Muted, looped, never autoplays for people who ask for reduced motion, and always pausable. */
 function HeroVideo() {
   const ref = useRef<HTMLVideoElement | null>(null);
   const reduce = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -67,19 +69,36 @@ function HeroVideo() {
   }, [playing]);
   return (
     <>
-      <div className="vhero__media" aria-hidden="true">
-        <video ref={ref} className="vhero__video" muted loop playsInline preload={reduce ? "none" : "auto"} poster={heroPoster}>
+      <div className="hx__film" aria-hidden="true">
+        <video ref={ref} className="hx__video" muted loop playsInline preload={reduce ? "none" : "auto"} poster={heroPoster}>
           <source src={heroSmallWebm} type="video/webm" media="(max-width: 768px)" />
           <source src={heroSmall} type="video/mp4" media="(max-width: 768px)" />
           <source src={heroLargeWebm} type="video/webm" />
           <source src={heroLarge} type="video/mp4" />
         </video>
-        <div className="vhero__shade" />
       </div>
-      <button type="button" className="vhero__pause" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause background video" : "Play background video"}>
+      <button type="button" className="hx__pause" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause background video" : "Play background video"}>
         {playing ? <LuPause aria-hidden="true" /> : <LuPlay aria-hidden="true" />}
       </button>
     </>
+  );
+}
+
+/** A real listing floating over the film: says whether it fits the chosen car, once we know. */
+function HeroPick({ product }: { product: ProductCard }) {
+  const { vehicle } = useVehicle();
+  const detail = useQuery<ProductDetail>(vehicle ? `/api/products/${product.id}` : null, { vehicle: vehicle?.variant.id });
+  const fits = vehicle && detail.data?.fits === true;
+  const tag = fits ? `Fits your ${vehicle.variant.model} ${vehicle.variant.name.split(" ")[0]}` : product.is_universal ? "Fits every car" : "Popular right now";
+  return (
+    <Link to={`/p/${product.id}/${product.slug}`} className="hx__pick">
+      <img src={product.image ?? FALLBACK_ART} alt="" width={84} height={64} />
+      <span className="hx__pick-body">
+        <span className={fits || product.is_universal ? "hx__pick-tag is-fit" : "hx__pick-tag"}>{(fits || product.is_universal) && <LuCheck aria-hidden="true" />}{tag}</span>
+        <span className="hx__pick-title">{product.title}{product.brand ? ` · ${product.brand}` : ""}</span>
+        <strong className="hx__pick-price">{rupees(product.trade_price_paise ?? product.price_paise)}</strong>
+      </span>
+    </Link>
   );
 }
 
@@ -141,44 +160,57 @@ export function HomePage() {
   const scope = vehicle ? `&vehicle=${vehicle.variant.id}` : "";
   // Sections below the hero fade up as they scroll into view (styles/motion.css).
   const page = useReveal<HTMLDivElement>();
+  const [partNo, setPartNo] = useState("");
 
   return (
     <div className="reveal-root" ref={page}>
-      <section className="vhero" aria-labelledby="hero-title">
-        <HeroVideo />
-        <div className="container vhero__inner">
-          <div className="vhero__copy">
-            {vehicle && <span className="vhero__car"><LuCarFront aria-hidden="true" />{vehicle.variant.make} {vehicle.variant.model} · {vehicle.year}</span>}
+      <section className="hx" aria-labelledby="hero-title">
+        <div className="container hx__inner">
+          <div className="hx__copy">
+            {vehicle
+              ? <p className="hx__eyebrow"><LuCarFront aria-hidden="true" />{vehicle.variant.make} {vehicle.variant.model} · {vehicle.year}</p>
+              : <p className="hx__eyebrow">India’s car-parts marketplace</p>}
             {vehicle ? (
               <>
                 <h1 id="hero-title">Parts for your {vehicle.variant.model}.</h1>
-                <p className="vhero__lede">
-                  Checked against the <strong>{short}</strong> ({vehicle.year}, {vehicle.variant.fuel_label.toLowerCase()} {vehicle.variant.transmission_label}).
-                </p>
+                <p className="hx__lede">Checked against the <strong>{short}</strong> ({vehicle.year}, {vehicle.variant.fuel_label.toLowerCase()} {vehicle.variant.transmission_label}).</p>
               </>
             ) : (
               <>
-                <h1 id="hero-title">Car parts that fit. Exactly.</h1>
-                <p className="vhero__lede">Tell us your car once. Every part then says plainly whether it fits your variant — or search straight by part number.</p>
+                <h1 id="hero-title">Car parts that fit. <span>Exactly.</span></h1>
+                <p className="hx__lede">Tell us your car once. Every part then says plainly whether it fits your variant — or search straight by part number.</p>
               </>
             )}
+            <div className="hx__finder">
+              <h2 className="hx__ftitle"><LuCarFront aria-hidden="true" />{vehicle ? "Change your car" : "Find parts for your car"}</h2>
+              <VehicleSelector
+                key={vehicle ? `${vehicle.variant.id}-${vehicle.year}` : "none"}
+                layout="stack"
+                initial={vehicle}
+                onSelect={(v) => { setVehicle(v); navigate(`/search?vehicle=${v.variant.id}`); }}
+                submitLabel="Show parts that fit"
+              />
+              <div className="hx__or" aria-hidden="true"><span>or</span></div>
+              <form className="hx__pn" role="search" aria-label="Look up a part number" onSubmit={(e) => { e.preventDefault(); const q = partNo.trim(); if (q) navigate(`/search?q=${encodeURIComponent(q)}${scope}`); }}>
+                <input className="input" value={partNo} onChange={(e) => setPartNo(e.target.value)} placeholder="Enter a part number" aria-label="Part number" autoComplete="off" spellCheck={false} />
+                <Button type="submit" variant="secondary" icon={LuHash}>Look up</Button>
+              </form>
+            </div>
           </div>
-          <h2 className="vhero__mtitle">Find my car</h2>
-          <VehicleSelector
-            key={vehicle ? `${vehicle.variant.id}-${vehicle.year}` : "none"}
-            initial={vehicle}
-            onSelect={(v) => { setVehicle(v); navigate(`/search?vehicle=${v.variant.id}`); }}
-            submitLabel={vehicle ? "Show parts" : "Find parts"}
-          />
+          <div className="hx__media">
+            <HeroVideo />
+            <span className="hx__chip"><LuCircleCheck aria-hidden="true" />Every part checked against your exact variant</span>
+            {lead && <HeroPick product={lead} />}
+          </div>
         </div>
       </section>
 
       <div className="container">
-        <ul className="trust reveal" aria-label="Why buy here">
-          <li><span className="trust__num" aria-hidden="true">01</span><div><strong>Verified sellers</strong><span>GSTIN and bank checked</span></div></li>
-          <li><span className="trust__num" aria-hidden="true">02</span><div><strong>GST invoice</strong><span>On every order</span></div></li>
-          <li><span className="trust__num" aria-hidden="true">03</span><div><strong>{returnDays > 0 ? `${returnDays}-day wrong-fit returns` : "Wrong-fit returns"}</strong><span>If it doesn’t fit, send it back</span></div></li>
-          <li><span className="trust__num" aria-hidden="true">04</span><div><strong>Secure online payment</strong><span>UPI, cards and net banking</span></div></li>
+        <ul className="trust trust--icons reveal" aria-label="Why buy here">
+          <li><span className="trust__icon" aria-hidden="true"><LuBadgeCheck /></span><div><strong>Verified sellers</strong><span>GSTIN and bank checked</span></div></li>
+          <li><span className="trust__icon" aria-hidden="true"><LuReceiptIndianRupee /></span><div><strong>GST invoice</strong><span>On every order</span></div></li>
+          <li><span className="trust__icon" aria-hidden="true"><LuRotateCcw /></span><div><strong>{returnDays > 0 ? `${returnDays}-day wrong-fit returns` : "Wrong-fit returns"}</strong><span>If it doesn’t fit, send it back</span></div></li>
+          <li><span className="trust__icon" aria-hidden="true"><LuCreditCard /></span><div><strong>Secure online payment</strong><span>UPI, cards and net banking</span></div></li>
         </ul>
       </div>
 
@@ -282,18 +314,13 @@ export function HomePage() {
       )}
 
       <section className="sell-band" aria-labelledby="sell">
-        <div className="sell-band__bg" aria-hidden="true" />
         <div className="container sell-band__inner reveal">
           <div>
             <h2 id="sell">Sell parts to car owners and garages across India.</h2>
             <p>List once with exact fitment, get orders from buyers who already know it fits, and get paid after delivery.</p>
             <Button to="/sell" variant="sticker" size="lg" iconRight={LuArrowRight}>Start selling</Button>
           </div>
-          <ul className="sell-band__facts">
-            <li><LuListChecks aria-hidden="true" /><div><strong>Fitment picker</strong><span>Tick the variants a part fits — buyers see a clear yes or no.</span></div></li>
-            <li><LuFileSpreadsheet aria-hidden="true" /><div><strong>Bulk upload</strong><span>Import hundreds of listings from one CSV and sync stock.</span></div></li>
-            <li><LuWallet aria-hidden="true" /><div><strong>Clear payouts</strong><span>Commission and TCS shown on every order before you ship.</span></div></li>
-          </ul>
+          <img className="sell-band__art" src={sellArt} srcSet={`${sellArtSmall} 760w, ${sellArt} 1376w`} sizes="(max-width: 1024px) 92vw, 640px" alt="" width={1376} height={729} loading="lazy" decoding="async" />
         </div>
       </section>
     </div>

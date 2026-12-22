@@ -13,6 +13,7 @@ import { applyCourierUpdate, applyReturnCourierUpdate, bookReturnPickup, cancelS
 import { courierStage, courierStatusLabel, shippingGateway } from "../services/shiprocket.js";
 import { isProduction } from "../config.js";
 import { storeImage } from "../services/media.js";
+import { newShortCode } from "../services/seller-code.js";
 import { GSTIN, IFSC, Int, LongText, PAN, Phone, Pincode, QueryBool, State, Text, optional } from "../util.js";
 import { userPayload } from "./auth.js";
 import { fulfilmentOut, invoiceResponse } from "./orders.js";
@@ -75,8 +76,8 @@ api.route("POST", "/api/seller/apply", { auth: "user", body: ApplyIn, rate: "sel
   }
   const sellerId = await ctx.db.insert(
     `INSERT INTO sellers (user_id, business_name, display_name, gstin, pan, phone, address_line, city, state,
-         pincode, bank_account_name, bank_account_last4, bank_ifsc, kyc_status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+         pincode, bank_account_name, bank_account_last4, bank_ifsc, kyc_status, created_at, short_code)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
     [
       user.id,
       body.business_name,
@@ -92,6 +93,7 @@ api.route("POST", "/api/seller/apply", { auth: "user", body: ApplyIn, rate: "sel
       body.bank_account_number.slice(-4),
       body.bank_ifsc,
       utcnow(),
+      await newShortCode(ctx.db, body.display_name),
     ],
   );
   await ctx.db.execute("UPDATE users SET role = 'seller', updated_at = ? WHERE id = ?", [utcnow(), user.id]);
@@ -361,7 +363,7 @@ function toData(b: ListingInT): ListingData {
 
 const ListingsQuery = z.object({
   status: blankEnum(["draft", "pending", "active", "rejected", "archived", "low_stock"]),
-  q: z.string().max(80).default(""),
+  q: z.string().max(2000).default("").transform((s) => s.trim().slice(0, 80)), // longer text is cut, not refused
   page: Int.pipe(z.number().gte(1).lte(1000)).default(1),
   per_page: Int.pipe(z.number().gte(1).lte(100)).default(20),
 });
@@ -730,7 +732,7 @@ api.route(
 
 const SellerOrdersQuery = z.object({
   status: blankEnum(["to_ship", "placed", "packed", "shipped", "delivered", "cancelled", "returns", "return_requested", "returned"]),
-  q: z.string().max(40).default(""),
+  q: z.string().max(2000).default("").transform((s) => s.trim().slice(0, 40)), // longer text is cut, not refused
   page: Int.pipe(z.number().gte(1).lte(1000)).default(1),
   per_page: Int.pipe(z.number().gte(1).lte(100)).default(20),
 });

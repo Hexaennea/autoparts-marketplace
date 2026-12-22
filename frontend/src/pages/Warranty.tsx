@@ -342,7 +342,7 @@ export function PortalClaimsPage({ side }: { side: "seller" | "admin" }) {
         <div className="toolbar"><Tabs value={tab} onChange={(v) => { setTab(v); setPage(1); }} items={tabs} label="Claim status" /></div>
         {q.error && <ErrorState message={q.error.message} onRetry={q.reload} />}
         {!q.data && !q.error && <SkeletonTable rows={4} cols={5} />}
-        {q.data && q.data.items.length === 0 && <Empty title="Nothing here">No warranty claims in this list.</Empty>}
+        {q.data && q.data.items.length === 0 && <Empty title="No data found">No warranty claims in this list.</Empty>}
         {q.data && q.data.items.length > 0 && <ClaimsTable data={q.data} linkBase={`/${side}/warranty`} showSeller={side === "admin"} onPage={setPage} />}
       </Card>
     </>

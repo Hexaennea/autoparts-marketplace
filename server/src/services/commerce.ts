@@ -11,6 +11,7 @@ import { bpsOf, gstIncluded, gstInShipment } from "../util.js";
 import { mediaUrl } from "./catalog.js";
 import { codRefundDueNotices, orderPlacedNotices, shipmentNotice, stockNotice, unpaidCancelledNotice } from "./notify.js";
 import { paymentGateway } from "./payments.js";
+import { SELLER_LABEL_SQL } from "./seller-code.js";
 
 // ---- runtime settings (admin-editable) -----------------------------------------------------------
 
@@ -140,7 +141,7 @@ export class Quote {
 export const PRICING_SELECT = `
     SELECT p.id, p.title, p.slug, p.sku, p.part_number, p.price_paise, p.mrp_paise, p.stock, p.status,
            p.gst_rate_bps, p.hsn_code, p.seller_id, p.is_universal, p.warranty_months, b.name AS brand,
-           s.display_name AS seller_name, s.kyc_status,
+           ${SELLER_LABEL_SQL} AS seller_name, s.kyc_status,
            (SELECT m.thumb_path FROM media m WHERE m.product_id = p.id ORDER BY m.position, m.id LIMIT 1) AS thumb
     FROM products p JOIN brands b ON b.id = p.brand_id JOIN sellers s ON s.id = p.seller_id
 `;

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { LuCar, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
-import heartArt from "../../assets/art/headlight.svg";
+import wishArt from "../../assets/art/wishlist-empty.gif";
+import wishArtStill from "../../assets/art/wishlist-empty-still.png";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { useChanged } from "../../lib/changed";
 import { useQuery } from "../../lib/query";
@@ -9,6 +10,7 @@ import type { Address, GarageEntry, Order, Paged, ProductCard, User } from "../.
 import { useAuth, useConfig, useToast, useVehicle } from "../../state/app";
 import { ProductGrid } from "../../ui/commerce";
 import { Badge, Button, Card, Dialog, Empty, Field, PageHeader, SkeletonCards, SkeletonList, Tabs } from "../../ui/core";
+import { PasswordInput } from "./Auth";
 import { MyCarDialog } from "../../ui/vehicle";
 import { AddressForm } from "./AddressForm";
 import { useWishlist } from "./wishlist";
@@ -40,7 +42,7 @@ function Profile() {
     <Card title="Profile" pad>
       <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Field label="Full name" error={errors.full_name}>{(p) => <input className="input" {...p} value={form.full_name} maxLength={80} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />}</Field>
-        <Field label="Mobile number" optional error={errors.phone}>{(p) => <input className="input" {...p} type="tel" value={form.phone} maxLength={14} onChange={(e) => setForm({ ...form, phone: e.target.value })} />}</Field>
+        <Field label="Mobile number" optional error={errors.phone}>{(p) => <input className="input" {...p} type="tel" value={form.phone} maxLength={20} onChange={(e) => setForm({ ...form, phone: e.target.value })} />}</Field>
         <Field label="Email" hint="Contact support to change your sign-in email.">{(p) => <input className="input" {...p} value={user?.email ?? ""} disabled />}</Field>
         <div className="span-2"><Button type="submit" variant="primary" busy={busy} disabled={!changed}>Save changes</Button></div>
       </form>
@@ -157,7 +159,9 @@ function Wishlist() {
   const hidden = list.data ? [...wish.ids].filter((id) => !shown.has(id)).length : 0;
   const note = hidden > 0 && <p className="small muted">{hidden} saved part{hidden === 1 ? " is" : "s are"} no longer available.</p>;
   if (list.data?.length === 0) {
-    return <Card pad><Empty art={heartArt} title={hidden > 0 ? "None of your saved parts are on sale now" : "Nothing saved yet"} action={<Button to="/search">Browse parts</Button>}>Tap the heart on any part to keep it here.</Empty>{note}</Card>;
+    // The parts-in-a-box animation loops; people who ask for less motion get its first frame.
+    const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return <Card pad className="wish-empty"><Empty art={still ? wishArtStill : wishArt} title={hidden > 0 ? "None of your saved parts are on sale now" : "Nothing saved yet"} action={<Button to="/search">Browse parts</Button>}>Tap the heart on any part to keep it here.</Empty>{note}</Card>;
   }
   return (
     <div className="stack" style={{ "--gap": "12px" }}>
@@ -169,15 +173,26 @@ function Wishlist() {
 
 function Security() {
   const toast = useToast();
-  const [form, setForm] = useState({ current_password: "", new_password: "" });
+  const [form, setForm] = useState({ current_password: "", new_password: "", confirm_password: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const save = async () => {
-    setBusy(true);
     setErrors({});
+    // Checked here only: the server gets the current and new password, as before. An empty box
+    // gets its own message; "don't match" is only for two different passwords.
+    const problems: Record<string, string> = {};
+    if (!form.current_password) problems.current_password = "Current password can't be empty.";
+    if (!form.new_password) problems.new_password = "New password can't be empty.";
+    if (!form.confirm_password) problems.confirm_password = "Type the new password again.";
+    else if (form.new_password && form.confirm_password !== form.new_password) problems.confirm_password = "The two passwords don't match.";
+    if (Object.keys(problems).length) {
+      setErrors(problems);
+      return;
+    }
+    setBusy(true);
     try {
-      await api.post("/api/auth/password", form);
-      setForm({ current_password: "", new_password: "" });
+      await api.post("/api/auth/password", { current_password: form.current_password, new_password: form.new_password });
+      setForm({ current_password: "", new_password: "", confirm_password: "" });
       toast("Password changed. Other devices have been signed out.");
     } catch (err) {
       if (err instanceof ApiError) setErrors(err.fields);
@@ -187,8 +202,11 @@ function Security() {
   return (
     <Card title="Password" pad>
       <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <Field label="Current password" error={errors.current_password}>{(p) => <input className="input" {...p} type="password" autoComplete="current-password" value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} />}</Field>
-        <Field label="New password" error={errors.new_password} hint="10+ characters with a mix of letters, numbers and symbols.">{(p) => <input className="input" {...p} type="password" autoComplete="new-password" value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })} />}</Field>
+        <div className="span-2 account-pw__current">
+          <Field label="Current password" error={errors.current_password}>{(p) => <PasswordInput {...p} required={false} autoComplete="current-password" value={form.current_password} onChange={(v) => setForm({ ...form, current_password: v })} />}</Field>
+        </div>
+        <Field label="New password" error={errors.new_password} hint="6 to 12 characters.">{(p) => <PasswordInput {...p} required={false} autoComplete="new-password" value={form.new_password} onChange={(v) => setForm({ ...form, new_password: v })} />}</Field>
+        <Field label="Confirm new password" error={errors.confirm_password}>{(p) => <PasswordInput {...p} required={false} autoComplete="new-password" value={form.confirm_password} onChange={(v) => { setForm({ ...form, confirm_password: v }); setErrors((x) => ({ ...x, confirm_password: "" })); }} />}</Field>
         <div className="span-2"><Button type="submit" variant="primary" busy={busy}>Change password</Button></div>
       </form>
     </Card>

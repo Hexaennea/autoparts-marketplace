@@ -39,7 +39,7 @@ const options = {
   sourcemap: watch ? "inline" : "linked",
   legalComments: "linked",
   metafile: true,
-  loader: { ".woff": "file", ".woff2": "file", ".svg": "file", ".webp": "file", ".png": "file", ".jpg": "file", ".mp4": "file", ".webm": "file" },
+  loader: { ".woff": "file", ".woff2": "file", ".svg": "file", ".webp": "file", ".png": "file", ".jpg": "file", ".gif": "file", ".mp4": "file", ".webm": "file" },
   define: { "process.env.NODE_ENV": JSON.stringify(watch ? "development" : "production") },
   logLevel: "info",
 };

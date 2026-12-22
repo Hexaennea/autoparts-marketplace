@@ -12,8 +12,8 @@ async function withEnv(fn: (env: TestEnv) => Promise<void>) {
   }
 }
 
-const TEMP = "Temp#Pass2026x";
-const OWN = "MyOwn#Pass2026y";
+const TEMP = "Temp#Pass26x";
+const OWN = "MyOwn#Pass26";
 
 async function createAdmin(env: TestEnv, email: string, superAdmin = false) {
   const owner = await env.client(ADMIN);
@@ -99,11 +99,11 @@ test("password reset forces a new password and signs the admin out", () =>
     const { id } = await createAdmin(env, "ops3@partpilot.test");
     const admin = await activate(env, "ops3@partpilot.test");
     const owner = await env.client(ADMIN);
-    const res = await owner.post(`/api/admin/admins/${id}/password`, { password: "Reset#Pass2026z" });
+    const res = await owner.post(`/api/admin/admins/${id}/password`, { password: "Reset#Pass26" });
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.data.must_change_password, true);
     assert.equal((await admin.get("/api/admin/dashboard")).status, 401);
-    const again = await env.client(["ops3@partpilot.test", "Reset#Pass2026z"]);
+    const again = await env.client(["ops3@partpilot.test", "Reset#Pass26"]);
     assert.equal((await again.get("/api/admin/dashboard")).body.error.code, "password_change_required");
   }));
 

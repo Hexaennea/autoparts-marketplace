@@ -3,14 +3,14 @@
 // menus to open, no animation. Everything else (returns, invoices, addresses) is one tap away in
 // the regular site.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuCheck, LuLogOut, LuMinus, LuPlus, LuRotateCcw, LuSearch, LuTrash2, LuX } from "react-icons/lu";
+import { LuCheck, LuLogOut, LuPackage, LuMinus, LuPlus, LuRotateCcw, LuSearch, LuTrash2, LuX } from "react-icons/lu";
 import { api, errorMessage, ApiError } from "../../lib/api";
 import { date, rupees } from "../../lib/format";
 import { invalidate, useDebounced, useQuery } from "../../lib/query";
 import { Link, Redirect, useRouter } from "../../lib/router";
 import type { Address, Order, ProductCard, SearchResult, Session, Variant, Vehicle } from "../../lib/types";
 import { useAuth, useCart, useConfig, useToast, useVehicle } from "../../state/app";
-import { Alert, Button, Dialog, Field } from "../../ui/core";
+import { Alert, Button, Dialog, Field, Skeleton } from "../../ui/core";
 import { useSignOut } from "../../ui/exitConfirm";
 import { LanguageSwitch } from "../../ui/language";
 import { VehicleSelector } from "../../ui/vehicle";
@@ -58,6 +58,61 @@ function Shell({ children, bar }: { children: React.ReactNode; bar?: React.React
       </header>
       <main id="main" className="mx-main">{children}</main>
     </div>
+  );
+}
+
+/* ------------------------------------------------ loading ------------------------------------------------ */
+
+/** Placeholder part rows, the same boxes as PartRow, while a search runs. */
+function SkeletonParts({ rows = 4 }: { rows?: number }) {
+  return (
+    <ul className="mx-parts" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="mx-part">
+          <Skeleton height={56} width={56} style={{ borderRadius: 8 }} />
+          <div className="mx-part__main">
+            <Skeleton height={15} width={`${[70, 56, 82, 64][i % 4]}%`} />
+            <Skeleton height={11} width="40%" style={{ marginTop: 8 }} />
+            <Skeleton height={18} width={90} style={{ marginTop: 8, borderRadius: 999 }} />
+          </div>
+          <div className="mx-part__price"><Skeleton height={18} width={64} /></div>
+          <div className="mx-part__buy"><Skeleton height={36} width={150} style={{ borderRadius: 10 }} /></div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The counter's layout (car, part search, order) as grey boxes while it loads. */
+function CounterSkeleton() {
+  return (
+    <Shell bar={<Skeleton onDark height={34} width={150} style={{ borderRadius: 8 }} />}>
+      <div role="status" aria-busy="true">
+        <span className="sr-only">Loading</span>
+        <Skeleton height={38} style={{ borderRadius: 12, marginBottom: 16 }} />
+        <div className="mx-cols">
+          <div className="mx-left">
+            <section className="mx-card">
+              <Skeleton height={20} width={90} />
+              <div className="mx-chips">{[150, 130, 96, 84].map((w, i) => <Skeleton key={i} height={34} width={w} style={{ borderRadius: 999 }} />)}</div>
+            </section>
+            <section className="mx-card">
+              <Skeleton height={20} width={90} />
+              <Skeleton height={46} style={{ borderRadius: 12, marginTop: 12 }} />
+              <div className="mx-chips mx-chips--quick">{[90, 110, 80, 100, 86].map((w, i) => <Skeleton key={i} height={30} width={w} style={{ borderRadius: 999 }} />)}</div>
+              <Skeleton height={16} width={170} style={{ marginTop: 18 }} />
+              <SkeletonParts rows={3} />
+            </section>
+          </div>
+          <aside className="mx-card mx-order">
+            <Skeleton height={20} width={110} />
+            <Skeleton height={14} width="80%" style={{ marginTop: 16 }} />
+            <Skeleton height={14} width="60%" style={{ marginTop: 10 }} />
+            <Skeleton height={46} style={{ borderRadius: 12, marginTop: 24 }} />
+          </aside>
+        </div>
+      </div>
+    </Shell>
   );
 }
 
@@ -147,12 +202,12 @@ function MechanicJoin() {
             <div className="mx-grid">
               <Field label="Your name" error={errors.full_name}>{(p) => <input className="input mx-input" {...p} value={form.full_name} onChange={set("full_name")} autoComplete="name" required maxLength={80} />}</Field>
               <Field label="Email" error={errors.email}>{(p) => <input className="input mx-input" {...p} type="email" value={form.email} onChange={set("email")} autoComplete="email" required maxLength={254} />}</Field>
-              <Field label="Password" error={errors.password} hint="10+ characters with a mix of letters, numbers and symbols.">{(p) => <PasswordInput {...p} value={form.password} onChange={(v) => { setForm((f) => ({ ...f, password: v })); setErrors((x) => ({ ...x, password: "" })); }} autoComplete="new-password" />}</Field>
+              <Field label="Password" error={errors.password} hint="6 to 12 characters.">{(p) => <PasswordInput {...p} value={form.password} onChange={(v) => { setForm((f) => ({ ...f, password: v })); setErrors((x) => ({ ...x, password: "" })); }} autoComplete="new-password" />}</Field>
             </div>
           )}
           <div className="mx-grid">
             <Field label="Garage name" error={errors.garage_name}>{(p) => <input className="input mx-input" {...p} value={form.garage_name} onChange={set("garage_name")} required maxLength={80} />}</Field>
-            <Field label="Mobile number" error={errors.phone}>{(p) => <input className="input mx-input" {...p} inputMode="numeric" value={form.phone} onChange={set("phone")} autoComplete="tel" required maxLength={13} />}</Field>
+            <Field label="Mobile number" error={errors.phone}>{(p) => <input className="input mx-input" {...p} inputMode="numeric" value={form.phone} onChange={set("phone")} autoComplete="tel" required maxLength={20} />}</Field>
             <Field label="Garage address" error={errors.line1}>{(p) => <input className="input mx-input" {...p} value={form.line1} onChange={set("line1")} autoComplete="street-address" required maxLength={120} />}</Field>
             <Field label="City" error={errors.city}>{(p) => <input className="input mx-input" {...p} value={form.city} onChange={set("city")} required maxLength={60} />}</Field>
             <Field label="State" error={errors.state}>{(p) => <select className="select mx-input" {...p} value={form.state} onChange={set("state")} required><option value="">Choose state</option>{INDIAN_STATES.map((s) => <option key={s} value={s}>{s}</option>)}</select>}</Field>
@@ -174,6 +229,7 @@ function PartRow({ part, discountBps, inCart, onAdd }: { part: ProductCard; disc
   const price = discountBps ? tradePrice(part.price_paise, discountBps) : part.price_paise;
   return (
     <li className="mx-part">
+      <div className="mx-part__img">{part.image ? <img src={part.image} alt="" loading="lazy" decoding="async" width={56} height={56} /> : <LuPackage aria-hidden="true" />}</div>
       <div className="mx-part__main">
         <div className="mx-part__title" translate="no">{part.title}</div>
         <div className="mx-part__meta"><span translate="no">{part.brand}</span> · <span className="pn" translate="no">{part.part_number}</span></div>
@@ -312,9 +368,10 @@ function Counter({ home, reload }: { home: MechanicHome; reload: () => void }) {
             {q.length >= 2 ? (
               <>
                 <p className="mx-muted" role="status">
-                  {results.loading && !list ? "Searching…" : list && list.length ? (vehicle ? "Only parts that fit this car." : "Parts for any car. Pick a car to see only what fits.") : null}
+                  {results.loading && !list ? <span className="sr-only">Searching…</span> : list && list.length ? (vehicle ? "Only parts that fit this car." : "Parts for any car. Pick a car to see only what fits.") : null}
                 </p>
                 {results.error && <Alert kind="bad">{results.error.message}</Alert>}
+                {results.loading && !list && <SkeletonParts />}
                 {list && list.length === 0 && <p className="mx-empty">No data found</p>}
                 {list && list.length > 0 && <ul className="mx-parts">{list.map((p) => <PartRow key={p.id} part={p} discountBps={discount} inCart={inCart(p.id)} onAdd={add} />)}</ul>}
               </>
@@ -512,12 +569,12 @@ export default function MechanicApp() {
   const last = useRef<MechanicHome | null>(null);
   if (home.data) last.current = home.data;
   const data = home.data ?? (user?.mechanic ? last.current : null);
-  if (!ready) return <Shell><p className="mx-muted" role="status">Loading…</p></Shell>;
+  if (!ready) return <CounterSkeleton />;
   if (pathname === "/mechanic/join") return <MechanicJoin />;
   if (!user) return <MechanicLogin />;
   if (!user.mechanic) return <Redirect to="/mechanic/join" />;
   if (pathname !== "/mechanic") return <Redirect to="/mechanic" />;
   if (home.error && !data) return <Shell><Alert kind="bad">{home.error.message}</Alert><Button onClick={home.reload}>Try again</Button></Shell>;
-  if (!data) return <Shell><p className="mx-muted" role="status">Loading…</p></Shell>;
+  if (!data) return <CounterSkeleton />;
   return <Counter home={data} reload={home.reload} />;
 }

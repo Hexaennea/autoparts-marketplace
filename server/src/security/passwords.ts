@@ -17,6 +17,15 @@ function scrypt(password: Buffer, salt: Buffer, keylen: number, options: ScryptO
 }
 
 const COMMON = new Set([
+  "123456",
+  "1234567",
+  "654321",
+  "111111",
+  "000000",
+  "123123",
+  "qwerty",
+  "abc123",
+  "partzit",
   "password",
   "password1",
   "12345678",
@@ -80,15 +89,8 @@ export function dummyHash(): Promise<string> {
 /** Human-readable reasons a password is too weak (empty list = acceptable). */
 export function passwordProblems(password: string, opts: { email?: string; name?: string } = {}): string[] {
   const problems: string[] = [];
-  if ([...password].length < 10) problems.push("Use at least 10 characters.");
-  if (Buffer.byteLength(password, "utf8") > 128) problems.push("Use at most 128 characters.");
-  const classes = [
-    /\p{Ll}/u.test(password),
-    /\p{Lu}/u.test(password),
-    /\p{Nd}/u.test(password),
-    /[^\p{L}\p{N}]/u.test(password),
-  ].filter(Boolean).length;
-  if (classes < 3) problems.push("Mix at least three of: lowercase, uppercase, numbers, symbols.");
+  if ([...password].length < 6) problems.push("Use at least 6 characters.");
+  if ([...password].length > 12) problems.push("Use at most 12 characters.");
   const lowered = password.toLowerCase();
   if (COMMON.has(lowered)) problems.push("This password is too common.");
   const local = (opts.email ?? "").split("@")[0].toLowerCase();

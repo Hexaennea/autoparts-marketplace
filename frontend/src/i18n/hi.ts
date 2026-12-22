@@ -288,7 +288,7 @@ const words: Record<string, string> = {
   "Password": "पासवर्ड",
   "Current password": "मौजूदा पासवर्ड",
   "New password": "नया पासवर्ड",
-  "10+ characters with a mix of letters, numbers and symbols.": "10 या ज़्यादा अक्षर, जिनमें अक्षर, अंक और चिह्न मिले हों।",
+  "6 to 12 characters.": "6 से 12 अक्षर।",
   "Change password": "पासवर्ड बदलें",
   "Your account": "आपका खाता",
   "Account sections": "खाते के भाग",
@@ -1450,6 +1450,28 @@ const words: Record<string, string> = {
   "Find a model": "मॉडल खोजें",
   "No model matches “{s0}”.": "“{s0}” से कोई मॉडल नहीं मिला।",
   "Order cancelled. Nothing was charged. The parts are back in your cart.": "ऑर्डर रद्द हुआ। कोई पैसा नहीं कटा। पार्ट्स वापस आपकी कार्ट में हैं।",
+
+  // ---- Home hero ----
+  "India’s car-parts marketplace": "भारत का कार-पार्ट्स मार्केटप्लेस",
+  "Car parts that fit. {0}": "कार पार्ट्स जो फिट हों। {0}",
+  "Exactly.": "बिल्कुल सही।",
+  "Find parts for your car": "अपनी कार के लिए पार्ट्स खोजें",
+  "Change your car": "अपनी कार बदलें",
+  "Show parts that fit": "फिट होने वाले पार्ट्स दिखाएँ",
+  "Look up a part number": "पार्ट नंबर से खोजें",
+  "Enter a part number": "पार्ट नंबर डालें",
+  "Look up": "खोजें",
+  "{0}Every part checked against your exact variant": "{0}हर पार्ट आपके सटीक वेरिएंट से जाँचा गया",
+  "Fits your {s0} {s1}": "आपकी {s0} {s1} में फिट होता है",
+  "Fits every car": "हर कार में फिट होता है",
+  "Quote the part number at any parts counter to double-check.": "दोबारा जाँचने के लिए किसी भी पार्ट्स काउंटर पर यह पार्ट नंबर बताएँ।",
+  "Confirm new password": "नया पासवर्ड दोबारा डालें",
+  "The two passwords don't match.": "दोनों पासवर्ड मेल नहीं खाते।",
+  "Type the new password again.": "नया पासवर्ड दोबारा डालें।",
+  "New password can't be empty.": "नया पासवर्ड खाली नहीं हो सकता।",
+  "Current password can't be empty.": "मौजूदा पासवर्ड खाली नहीं हो सकता।",
+  "Nothing to pack right now. New orders appear here the moment they're paid.": "अभी पैक करने को कुछ नहीं। नए ऑर्डर भुगतान होते ही यहाँ दिखते हैं।",
+  "Nothing to ship right now. Orders you mark as packed wait here until you add the courier and tracking number.": "अभी भेजने को कुछ नहीं। पैक किए गए ऑर्डर कूरियर और ट्रैकिंग नंबर डालने तक यहाँ रहते हैं।",
 };
 
 export default words;

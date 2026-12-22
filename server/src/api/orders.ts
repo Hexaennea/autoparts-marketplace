@@ -23,6 +23,7 @@ import {
 } from "../services/commerce.js";
 import { type PaymentGateway, paymentGateway } from "../services/payments.js";
 import { LongText, Text, gstInShipment, optional } from "../util.js";
+import { SELLER_LABEL_SQL } from "../services/seller-code.js";
 
 /** Integer field (accepts numeric strings like pydantic's lax mode; missing → "Field required"). */
 const IntField = () =>
@@ -82,7 +83,7 @@ const blankToNull = (v: unknown) => (v === "" || v === undefined ? null : v);
 const OrdersQuery = z.object({
   status: z.preprocess(blankToNull, z.enum(["awaiting_payment", "active", "delivered", "returns", "cancelled"]).nullable()),
   period: z.preprocess(blankToNull, z.enum(["30d", "6m", "1y"]).nullable()),
-  q: z.string().max(60).default(""),
+  q: z.string().max(2000).default("").transform((s) => s.trim().slice(0, 60)), // longer text is cut, not refused
   page: IntField().pipe(z.number().gte(1).lte(1000)).default(1),
   per_page: IntField().pipe(z.number().gte(1).lte(50)).default(10),
 });
@@ -158,7 +159,7 @@ export async function fulfilmentOut(
 
 export async function orderOut(db: Db, order: Row, { returnDays }: { returnDays: number }) {
   const fulfilments = await db.all(
-    `SELECT f.*, s.display_name AS seller_name FROM fulfilments f JOIN sellers s ON s.id = f.seller_id
+    `SELECT f.*, ${SELLER_LABEL_SQL} AS seller_name FROM fulfilments f JOIN sellers s ON s.id = f.seller_id
      WHERE f.order_id = ? ORDER BY f.id`,
     [order.id],
   );

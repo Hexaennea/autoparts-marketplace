@@ -9,6 +9,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
+import { LOGO_PATHS, LOGO_VIEWBOX } from "./brand-logo.js";
 import type { Db, Row } from "../db.js";
 import { deliveryGstRateBps, gstIncluded } from "../util.js";
 
@@ -102,6 +103,9 @@ export async function loadInvoice(db: Db, f: Row, appName: string): Promise<Invo
     [f.id],
   );
   const seller = (typeof f.invoice_seller === "string" ? JSON.parse(f.invoice_seller) : f.invoice_seller) as Record<string, string>;
+  // The buyer copy names the seller by short code and city; the code is the seller's current one.
+  const code = await db.one("SELECT short_code, city FROM sellers WHERE id = ?", [f.seller_id]);
+  if (code) seller.short_label = [code.short_code, seller.city || code.city].filter(Boolean).join(", ");
   const line = (description: string, detail: string, hsn: string, quantity: number, rateBps: number, total: number): InvoiceLine => {
     const tax = gstIncluded(total, rateBps);
     return { description, detail, hsn, quantity, ratePct: rateBps / 100, totalPaise: total, taxablePaise: total - tax, taxPaise: tax };
@@ -221,40 +225,20 @@ const INK = "#111111";
 const MUTED = "#555555";
 const RULE = "#bbbbbb";
 
-/**
- * The marketplace logo (barcode mark + tracked wordmark, as in the web app's <Logo>), right-aligned at
- * `right`, with "Sold through" above it. Drawn as vectors so it stays sharp at any zoom.
- */
-function brandMark(doc: PDFKit.PDFDocument, appName: string, right: number, top: number) {
-  const word = appName.toUpperCase();
-  const tracking = 2.2;
-  const size = 22; // mark edge in points
-  const gap = 8;
-  doc.font("bold").fontSize(10.5);
-  const wordW = doc.widthOfString(word, { characterSpacing: tracking });
-  const markX = right - wordW - gap - size;
-  const markY = top + 11;
-
-  const caption = "SOLD THROUGH";
-  doc.font("regular").fontSize(6.5).fillColor(MUTED);
-  const captionW = doc.widthOfString(caption, { characterSpacing: 1 });
-  doc.text(caption, right - captionW, top, { lineBreak: false, characterSpacing: 1 });
-
+/** The Partzit logo (the same artwork as the web app header) with its top-left corner at (`left`, `top`). Drawn as vectors so it stays sharp at any zoom. */
+function brandMark(doc: PDFKit.PDFDocument, left: number, top: number, height = 32) {
+  const [vx, vy, , vh] = LOGO_VIEWBOX;
+  const scale = height / vh;
   doc.save();
-  doc.translate(markX, markY).scale(size / 32);
-  doc.roundedRect(0.5, 0.5, 31, 31, 4).lineWidth(1.2).strokeColor(INK).strokeOpacity(0.55).stroke();
-  doc.fillColor(INK).fillOpacity(1);
-  for (const [x, w] of [[8, 2], [12, 1], [15, 3], [20, 1], [23, 1.5]] as const) doc.rect(x, 8, w, 16).fill();
+  doc.translate(left, top).scale(scale).translate(-vx, -vy);
+  for (const p of LOGO_PATHS) doc.path(p.d).fillColor(p.fill).fillOpacity(1).fill(p.rule === "evenodd" ? "even-odd" : "non-zero");
   doc.restore();
-
-  doc.font("bold").fontSize(10.5).fillColor(INK)
-    .text(word, right - wordW, markY + 5.5, { lineBreak: false, characterSpacing: tracking });
 }
 
 /** `sellerDetails: false` = buyer copy: the seller appears by shop name only. */
 export function invoicePdf(inv: InvoiceData, { sellerDetails = true } = {}): Promise<Buffer> {
-  // Buyer copy: the shop name buyers see on the site; otherwise the registered business name.
-  const sellerName = sellerDetails ? inv.seller.business_name ?? "" : inv.seller.display_name || inv.seller.business_name || "";
+  // Buyer copy: the short code and city buyers see on the site; otherwise the registered business name.
+  const sellerName = sellerDetails ? inv.seller.business_name ?? "" : inv.seller.short_label || inv.seller.display_name || "";
   const doc = new PDFDocument({
     size: "A4",
     margin: 40,
@@ -275,9 +259,10 @@ export function invoicePdf(inv: InvoiceData, { sellerDetails = true } = {}): Pro
   const s = inv.seller;
 
   // Header
-  doc.font("bold").fontSize(16).fillColor(INK).text("Tax Invoice", left, 40);
-  doc.font("regular").fontSize(8).fillColor(MUTED).text("Original for recipient", left, 60);
-  brandMark(doc, inv.appName, right, 40);
+  // Logo on the left; the document title on the right.
+  brandMark(doc, left, 42);
+  doc.font("bold").fontSize(16).fillColor(INK).text("Tax Invoice", left, 40, { width, align: "right" });
+  doc.font("regular").fontSize(8).fillColor(MUTED).text("Original for recipient", left, 60, { width, align: "right" });
 
   // Seller and invoice details
   let y = 84;

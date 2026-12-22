@@ -16,6 +16,7 @@ import { paymentGateway } from "./payments.js";
 import { mediaUrl } from "./catalog.js";
 import { notify } from "./notify.js";
 import { addDepositEntry } from "./deposit.js";
+import { SELLER_LABEL_SQL } from "./seller-code.js";
 
 export type ClaimStatus = "open" | "replacing" | "replaced" | "refunded" | "declined" | "escalated" | "closed";
 export const ACTIVE_CLAIM: ClaimStatus[] = ["open", "replacing", "escalated"];
@@ -69,7 +70,7 @@ export async function loadClaim(db: Db, id: number, { lock = false } = {}): Prom
     `SELECT o.number AS order_number, o.payment_method, o.payment_status, o.payment_ref,
             i.title, i.brand, i.part_number, i.sku, i.unit_price_paise, i.quantity AS bought, i.warranty_months, i.product_id,
             f.delivered_at, f.payout_id, f.payout_hold_note,
-            s.display_name AS seller_name, s.user_id AS seller_user_id, s.phone AS seller_phone,
+            s.display_name AS seller_name, ${SELLER_LABEL_SQL} AS seller_label, s.user_id AS seller_user_id, s.phone AS seller_phone,
             u.full_name AS buyer_name, u.email AS buyer_email, u.phone AS buyer_phone,
             (SELECT m.thumb_path FROM media m WHERE m.product_id = i.product_id ORDER BY m.position, m.id LIMIT 1) AS thumb
      FROM warranty_claims c
@@ -103,7 +104,7 @@ export async function claimOut(db: Db, c: Row, perspective: "buyer" | "seller" |
     warranty_until: until ? until.toISOString() : null,
     problem: c.problem,
     photos: photos.map((p) => ({ url: mediaUrl(p.path), thumb: mediaUrl(p.thumb_path) })),
-    seller: { id: c.seller_id, name: c.seller_name },
+    seller: { id: c.seller_id, name: perspective === "buyer" ? c.seller_label : c.seller_name },
     seller_note: c.seller_note ?? null,
     escalation_reason: c.escalation_reason ?? null,
     admin_note: c.admin_note ?? null,
@@ -178,7 +179,7 @@ export async function decideClaim(
       [actor, note, now, now, c.id],
     );
     buyerTitle = `Replacement approved · ${ref}`;
-    buyerBody = `${actor === "admin" ? "Partzit support" : c.seller_name} will send you a new ${c.title}. You'll get the tracking number here once it ships.${note ? ` Note: ${note}` : ""}`;
+    buyerBody = `${actor === "admin" ? "Partzit support" : c.seller_label} will send you a new ${c.title}. You'll get the tracking number here once it ships.${note ? ` Note: ${note}` : ""}`;
   } else if (action === "ship_replacement") {
     const carrier = body.carrier?.trim();
     const awb = body.tracking_number?.trim().toUpperCase();
@@ -246,7 +247,7 @@ export async function decideClaim(
     buyerTitle = actor === "admin" ? `Claim closed · ${ref}` : `Claim declined · ${ref}`;
     buyerBody = actor === "admin"
       ? `Partzit support reviewed your claim for ${c.title} and closed it: ${note}`
-      : `${c.seller_name} declined your claim for ${c.title}: ${note}. If you disagree, you can ask Partzit support from the claim page.`;
+      : `${c.seller_label} declined your claim for ${c.title}: ${note}. If you disagree, you can ask Partzit support from the claim page.`;
   } else {
     throw conflict("Unknown action.", "invalid_state");
   }

@@ -65,9 +65,9 @@ export function SellerOrdersPage() {
         {list.error && <ErrorState message={list.error.message} onRetry={list.reload} />}
         {!d && <SkeletonTable rows={6} cols={showPayout ? 8 : 7} />}
         {d?.total === 0 && (status === "placed" && !q
-          ? <Empty art={emptyArt} title="Nothing to pack right now">New orders appear here the moment they're paid or placed on COD.</Empty>
+          ? <Empty art={emptyArt} title="No data found">Nothing to pack right now. New orders appear here the moment they're paid.</Empty>
           : d.total === 0 && status === "packed" && !q
-          ? <Empty art={emptyArt} title="Nothing to ship right now">Orders you mark as packed wait here until you add the courier and tracking number.</Empty>
+          ? <Empty art={emptyArt} title="No data found">Nothing to ship right now. Orders you mark as packed wait here until you add the courier and tracking number.</Empty>
           : <Empty art={emptyArt} title="No data found">{q ? "Try another tab or a different order number." : "Try another tab."}</Empty>)}
         {d && d.total > 0 && (
           <div className="table-wrap">

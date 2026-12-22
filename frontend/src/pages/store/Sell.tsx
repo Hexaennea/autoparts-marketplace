@@ -78,6 +78,7 @@ export function applicationProblems(form: Form): Partial<Record<FormKey, string>
 
   let phone = form.phone.replace(/\D/g, "");
   if (phone.length === 12 && phone.startsWith("91")) phone = phone.slice(2);
+  else if (phone.length === 11 && phone.startsWith("0")) phone = phone.slice(1);
   if (!phone) out.phone = "Enter your business mobile number.";
   else if (!/^[6-9][0-9]{9}$/.test(phone)) out.phone = "Enter a valid 10-digit mobile number.";
 
@@ -122,7 +123,7 @@ function Application({ onDone }: { onDone: (u: User) => void }) {
 
   useEffect(() => {
     if (!failed) return;
-    const target = formRef.current?.querySelector<HTMLElement>(".alert, [aria-invalid='true']");
+    const target = formRef.current?.querySelector<HTMLElement>(".alert--bad, [aria-invalid='true']");
     if (!target) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
@@ -172,7 +173,7 @@ function Application({ onDone }: { onDone: (u: User) => void }) {
             <Field label="Shop name shown to buyers" error={errors.display_name}>{(p) => <input className="input" {...p} value={form.display_name} maxLength={60} onChange={set("display_name")} />}</Field>
             <Field label="GSTIN" error={errors.gstin} hint="15 characters, e.g. 27AAPFU0939F1ZV">{(p) => <input className="input pn" {...p} value={form.gstin} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => change("gstin", e.target.value.toUpperCase().replace(/\s/g, ""))} />}</Field>
             <Field label="PAN" error={errors.pan} hint="Must match characters 3–12 of your GSTIN">{(p) => <input className="input pn" {...p} value={form.pan} maxLength={10} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => change("pan", e.target.value.toUpperCase().replace(/\s/g, ""))} />}</Field>
-            <Field label="Business mobile" error={errors.phone}>{(p) => <input className="input" {...p} type="tel" inputMode="tel" autoComplete="tel" value={form.phone} maxLength={14} onChange={set("phone")} />}</Field>
+            <Field label="Business mobile" error={errors.phone}>{(p) => <input className="input" {...p} type="tel" inputMode="tel" autoComplete="tel" value={form.phone} maxLength={20} onChange={set("phone")} />}</Field>
           </div>
         </fieldset>
         <fieldset className="form-section">

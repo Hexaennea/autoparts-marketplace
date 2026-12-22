@@ -176,6 +176,7 @@ export const TEMPLATES: [string, string][] = [
   ["^([^{}]*?) part(s|) found$", "{s0} part{s1} found"],
   ["^Cart, (-?[\\d,.]+) item(s|)$", "Cart, {s0} item{s1}"],
   ["^Delivery \\(([^{}]*?)\\)$", "Delivery ({s0})"],
+  ["^Fits your ([^{}]*?) ([^{}]*?)$", "Fits your {s0} {s1}"],
   ["^My car: ([^{}]*?) · (-?[\\d,.]+)$", "My car: {s0} · {s1}"],
   ["^on hold \\(([^{}]*?)\\)\\.$", "on hold ({s0})."],
   ["^Only (-?[\\d,.]+) left!$", "Only {s0} left!"],

@@ -44,7 +44,7 @@ export const SHIPMENT_ORDER = ["placed", "packed", "shipped", "delivered", "retu
 
 /* ---------------- sellers ---------------- */
 
-interface SellerRow { id: number; business_name: string; display_name: string; gstin: string; city: string; state: string; kyc_status: string; created_at: string; rating_avg: number; rating_count: number; email: string; active_listings: number }
+interface SellerRow { id: number; business_name: string; display_name: string; short_code: string; gstin: string; city: string; state: string; kyc_status: string; created_at: string; rating_avg: number; rating_count: number; email: string; active_listings: number }
 
 /** The registered business name is only worth showing when it differs from the shop name. */
 const sameName = (s: { business_name: string; display_name: string }) => s.business_name.trim().toLowerCase() === s.display_name.trim().toLowerCase();
@@ -64,7 +64,7 @@ export function SellersPage() {
       <Card>
         <Tabs label="Seller status" value={status} onChange={(s) => update({ status: s || null, page: null })}
           items={[{ value: "", label: "All" }, { value: "pending", label: "To verify", count: c.pending ?? 0 }, { value: "approved", label: "Approved", count: c.approved ?? 0 }, { value: "rejected", label: "Rejected", count: c.rejected ?? 0 }, { value: "suspended", label: "Suspended", count: c.suspended ?? 0 }]} />
-        <SearchBar value={text} onChange={setText} placeholder="Search name, GSTIN or email" />
+        <SearchBar value={text} onChange={setText} placeholder="Search name, code, GSTIN or email" />
         {q.error && <ErrorState message={q.error.message} onRetry={q.reload} />}
         {!d && <SkeletonTable rows={6} cols={showGstin ? 7 : 6} />}
         {d && d.items.length === 0 && <NoData />}
@@ -73,7 +73,7 @@ export function SellersPage() {
             <thead><tr><th>Seller</th>{showGstin && <th>GSTIN</th>}<th>City</th><th className="right">Live listings</th><th>Rating</th><th>Status</th><th>Applied</th></tr></thead>
             <tbody>{d.items.map((s) => (
               <tr key={s.id}>
-                <td><Link to={`/admin/sellers/${s.id}`} className="table-title">{s.display_name}</Link>{!sameName(s) && <span className="cell-sub">{s.business_name}</span>}<span className="cell-sub">{s.email}</span></td>
+                <td><Link to={`/admin/sellers/${s.id}`} className="table-title">{s.display_name}</Link> <Badge plain>{s.short_code}</Badge>{!sameName(s) && <span className="cell-sub">{s.business_name}</span>}<span className="cell-sub">{s.email}</span></td>
                 {showGstin && <td className="pn">{s.gstin}</td>}<td>{s.city}</td>
                 <td className="right">{s.active_listings}</td><td>{s.rating_count ? `${s.rating_avg.toFixed(1)}★ (${s.rating_count})` : "—"}</td>
                 <td><StatusBadge status={s.kyc_status} /></td><td className="nowrap">{date(s.created_at)}</td>
@@ -97,7 +97,7 @@ interface SellerPayouts {
 }
 interface SellerDetail extends SellerRow {
   pan: string; phone: string; address_line: string; pincode: string; bank_account_name: string; bank_account_last4: string; bank_ifsc: string;
-  kyc_note: string | null; reviewed_at: string | null; full_name: string; user_status: string;
+  kyc_note: string | null; reviewed_at: string | null; full_name: string; user_status: string; short_code: string;
   stats: SellerStats;
   by_status?: { status: string; orders: number; items_paise: number }[];
   payouts?: SellerPayouts;
@@ -106,7 +106,7 @@ interface SellerDetail extends SellerRow {
 
 const DECISION_LABEL: Record<string, string> = {
   "seller.applied": "Applied", "seller.approve": "Approved", "seller.reject": "Rejected", "seller.suspend": "Suspended", "seller.reinstate": "Reinstated",
-  "listing.imported": "Listings imported",
+  "listing.imported": "Listings imported", "seller.short_code": "Short code changed",
 };
 
 /** The note (or other details) of a decision-history entry, as plain text. */
@@ -126,7 +126,21 @@ export function SellerReviewPage({ id }: { id: number }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | undefined>();
   const s = q.data;
+  const saveCode = async () => {
+    const value = (code ?? "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(value)) { setCodeError("Use exactly 4 letters or digits."); return; }
+    setBusy(true);
+    setCodeError(undefined);
+    try {
+      q.mutate(await api.put<SellerDetail>(`/api/admin/sellers/${id}/short-code`, { short_code: value }));
+      invalidate("/api/admin/");
+      toast(`Short code set to ${value}.`);
+      setCode(null);
+    } catch (err) { setCodeError(err instanceof ApiError ? err.fields.short_code ?? err.message : errorMessage(err)); } finally { setBusy(false); }
+  };
   const decide = async () => {
     setBusy(true);
     setError(undefined);
@@ -164,6 +178,7 @@ export function SellerReviewPage({ id }: { id: number }) {
         <div className="stack-lg">
           <Card title="Verification details" actions={<StatusBadge status={s.kyc_status} />} pad>
             <dl className="dl">
+              <dt>Short code</dt><dd><span className="pn strong">{s.short_code}</span>, {s.city} <Button size="sm" variant="ghost" onClick={() => { setCode(s.short_code); setCodeError(undefined); }}>Edit</Button><span className="cell-sub">Shoppers and mechanics see this instead of the shop name.</span></dd>
               <dt>GSTIN</dt><dd className="pn">{s.gstin}</dd>
               <dt>PAN</dt><dd className="pn">{s.pan} {s.gstin.slice(2, 12) === s.pan ? <Badge kind="ok">Matches GSTIN</Badge> : <Badge kind="bad">Mismatch</Badge>}</dd>
               <dt>Contact</dt><dd>{s.full_name} · {s.email} · {s.phone}</dd>
@@ -219,6 +234,10 @@ export function SellerReviewPage({ id }: { id: number }) {
           </Card>
         </div>
       </div>
+      <Dialog open={code !== null} onClose={() => setCode(null)} title="Seller short code"
+        footer={<><Button variant="ghost" onClick={() => setCode(null)}>Back</Button><Button variant="primary" busy={busy} onClick={() => void saveCode()}>Save</Button></>}>
+        <Field label="Short code" hint="4 letters or digits. Shoppers see it with the city, for example LAKS, Chennai." error={codeError}>{(p) => <input className="input pn" {...p} maxLength={4} autoCapitalize="characters" spellCheck={false} value={code ?? ""} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />}</Field>
+      </Dialog>
       <Dialog open={decision !== ""} onClose={() => setDecision("")} title={`${decision.charAt(0).toUpperCase()}${decision.slice(1)} this seller?`}
         footer={<><Button variant="ghost" onClick={() => setDecision("")}>Back</Button><Button variant={decision === "reject" || decision === "suspend" ? "danger" : "primary"} busy={busy} onClick={() => void decide()}>Confirm</Button></>}>
         <Field label={decision === "reject" || decision === "suspend" ? "Note to the seller (required)" : "Note (optional)"} error={error}>{(p) => <textarea className="textarea" {...p} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
@@ -230,7 +249,7 @@ export function SellerReviewPage({ id }: { id: number }) {
 
 /* ---------------- users ---------------- */
 
-interface UserRow { id: number; email: string; full_name: string; phone: string | null; role: string; status: string; created_at: string; orders: number; last_seen: string | null }
+interface UserRow { id: number; email: string; full_name: string; phone: string | null; role: string; is_mechanic?: boolean; status: string; created_at: string; orders: number; last_seen: string | null }
 
 export function UsersPage() {
   const [text, setText, params, update] = useSearchText();
@@ -252,7 +271,7 @@ export function UsersPage() {
       <PageHeader title="Users" />
       <Card>
         <Tabs label="User type" value={filter} onChange={(s) => update({ status: s || null, page: null })}
-          items={[{ value: "", label: "All" }, { value: "buyer", label: "Shoppers" }, { value: "seller", label: "Sellers" }, { value: "admin", label: "Admins" }, { value: "suspended", label: "Suspended" }]} />
+          items={[{ value: "", label: "All" }, { value: "buyer", label: "Shoppers" }, { value: "mechanic", label: "Mechanics" }, { value: "seller", label: "Sellers" }, { value: "admin", label: "Admins" }, { value: "suspended", label: "Suspended" }]} />
         <SearchBar value={text} onChange={setText} placeholder="Search name or email" />
         {!d && <SkeletonTable rows={6} cols={7} />}
         {d && d.items.length === 0 && <NoData />}
@@ -262,7 +281,7 @@ export function UsersPage() {
             <tbody>{d.items.map((u) => (
               <tr key={u.id}>
                 <td><span className="strong">{u.full_name}</span><span className="cell-sub">{u.email}{u.phone ? ` · ${u.phone}` : ""}</span></td>
-                <td><Badge plain kind={u.role === "admin" ? "ink" : u.role === "seller" ? "info" : undefined}>{u.role}</Badge></td>
+                <td><Badge plain kind={u.role === "admin" ? "ink" : u.role === "seller" ? "info" : u.is_mechanic ? "warn" : undefined}>{u.is_mechanic && u.role === "buyer" ? "mechanic" : u.role}</Badge></td>
                 <td className="right">{u.role === "buyer" ? u.orders : ""}</td><td className="nowrap">{date(u.created_at)}</td><td className="nowrap">{u.last_seen ? relative(u.last_seen) : "—"}</td>
                 <td><StatusBadge status={u.status === "active" ? "active" : "suspended"} label={u.status === "active" ? "Active" : "Suspended"} /></td>
                 <td>{u.role !== "admin" && u.id !== me?.id && (u.status === "active"

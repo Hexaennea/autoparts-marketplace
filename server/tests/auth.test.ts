@@ -13,7 +13,7 @@ function jarCookie(client: Client, name: string): string | undefined {
   return (client.agent as any).jar.getCookie(name, CookieAccessInfo.All)?.value;
 }
 
-function register(client: Client, email = "new.user@example.com", password = "Sturdy#Pass2026") {
+function register(client: Client, email = "new.user@example.com", password = "Sturdy#Pass1") {
   return client.post("/api/auth/register", { full_name: "New User", email, password });
 }
 
@@ -145,11 +145,11 @@ test("password change revokes other sessions", () =>
   withEnv(async (env) => {
     const first = await env.client(BUYER);
     const second = await env.client(BUYER);
-    const res = await first.post("/api/auth/password", { current_password: BUYER[1], new_password: "Brand#New2026pass" });
+    const res = await first.post("/api/auth/password", { current_password: BUYER[1], new_password: "Brand#New26p" });
     assert.equal(res.status, 200, res.text);
     assert.equal((await first.get("/api/orders")).status, 200);
     assert.equal((await second.get("/api/orders")).status, 401);
-    const wrong = await first.post("/api/auth/password", { current_password: "nope", new_password: "Another#Pass2026" });
+    const wrong = await first.post("/api/auth/password", { current_password: "nope", new_password: "Another#Pas6" });
     assert.equal(wrong.status, 400);
   }));
 
@@ -188,7 +188,10 @@ test("password hashing primitives", async () => {
   assert.ok(!(await verifyPassword("x", "garbage")));
   assert.ok(!needsRehash(encoded));
   assert.ok(needsRehash("scrypt$1024$8$1$aa$bb"));
-  assert.ok(passwordProblems("Short1!").length > 0);
+  assert.ok(passwordProblems("Ab1!x").length > 0); // under 6 characters
+  assert.ok(passwordProblems("123456").length > 0); // too common
+  assert.equal(passwordProblems("gear42").length, 0); // 6 characters is enough
+  assert.ok(passwordProblems("Thirteen#Ch12").length > 0); // 13 characters: over the limit of 12
   assert.ok(passwordProblems("priya.sharma2026!", { email: "priya.sharma@example.com" }).length > 0);
-  assert.equal(passwordProblems("Sturdy#Pass2026").length, 0);
+  assert.equal(passwordProblems("Sturdy#Pass1").length, 0); // exactly 12
 });

@@ -109,6 +109,7 @@ export class Search {
   tokens: string[] = [];
   partNorm = "";
   relaxed = false;
+  unmatchable = false;
   private ready = false;
 
   constructor(
@@ -133,6 +134,9 @@ export class Search {
     const norm = normalizePartNumber(p.q);
     // Part numbers carry digits; plain words ("iridium") are left to full-text search.
     this.partNorm = norm.length >= 4 && /\d/.test(norm) ? norm : "";
+    // Typed text with nothing to search on (only symbols or emoji, like "@@@###"): no part can match,
+    // so the shopper sees "No data found" instead of every part in the shop.
+    this.unmatchable = p.q.trim() !== "" && !this.tokens.length && !this.partNorm && this.detectedModel === null;
     this.ready = true;
     return this;
   }
@@ -246,6 +250,7 @@ export class Search {
 
   private async from(mode: Mode, exclude: string | null = null): Promise<[string, string, unknown[]]> {
     const [clauses, params] = await this.where(exclude);
+    if (this.unmatchable) clauses.push("FALSE");
     if (this.tokens.length || this.partNorm) {
       const cte = this.matchesCte(mode);
       if (cte === null) throw new Error("search: match CTE missing");

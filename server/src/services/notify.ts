@@ -8,6 +8,7 @@
 // Messages are written here, in one place, so wording stays consistent across web and app.
 
 import type { Db, Row } from "../db.js";
+import { SELLER_LABEL_SQL } from "./seller-code.js";
 
 export interface Notice {
   kind: string;
@@ -60,7 +61,7 @@ async function shipmentContext(db: Db, fulfilmentId: number) {
   return db.one(
     `SELECT f.id, f.order_id, f.items_paise, f.shipping_paise, f.carrier, f.tracking_number,
             o.number, o.buyer_id, o.payment_method,
-            s.user_id AS seller_user_id, s.display_name AS seller_name,
+            s.user_id AS seller_user_id, ${SELLER_LABEL_SQL} AS seller_name,
             (SELECT COALESCE(SUM(quantity), 0) FROM order_items WHERE fulfilment_id = f.id) AS units
      FROM fulfilments f JOIN orders o ON o.id = f.order_id JOIN sellers s ON s.id = f.seller_id
      WHERE f.id = ?`,
@@ -374,7 +375,7 @@ export async function courierNotice(db: Db, fulfilmentId: number, stage: string,
 /** Return pickup progress: booked and out for pickup go to the buyer; arrived and problems to the seller. */
 export async function returnCourierNotice(db: Db, fulfilmentId: number, stage: "booked" | "out_for_pickup" | "arrived" | "failed", statusText = ""): Promise<void> {
   const c = await db.one(
-    `SELECT f.id, f.order_id, f.return_awb, f.return_carrier, o.number, o.buyer_id, s.user_id AS seller_user_id, s.display_name AS seller_name
+    `SELECT f.id, f.order_id, f.return_awb, f.return_carrier, o.number, o.buyer_id, s.user_id AS seller_user_id, ${SELLER_LABEL_SQL} AS seller_name
      FROM fulfilments f JOIN orders o ON o.id = f.order_id JOIN sellers s ON s.id = f.seller_id WHERE f.id = ?`,
     [fulfilmentId],
   );

@@ -27,7 +27,7 @@
 }
 :lang(hi) h1, :lang(hi) h2, :lang(hi) h3, :lang(ta) h1, :lang(ta) h2, :lang(ta) h3 { line-height: 1.35; letter-spacing: 0; }
 :lang(hi) .btn, :lang(ta) .btn, :lang(hi) .tab, :lang(ta) .tab, :lang(hi) .chip, :lang(ta) .chip { letter-spacing: 0; }
-:lang(hi) .micro, :lang(ta) .micro, :lang(hi) .vsel__label, :lang(ta) .vsel__label { letter-spacing: 0; text-transform: none; }
+:lang(hi) .micro, :lang(ta) .micro, :lang(hi) .vsel__label, :lang(ta) .vsel__label, :lang(hi) .hx__eyebrow, :lang(ta) .hx__eyebrow, :lang(hi) .hx__or, :lang(ta) .hx__or { letter-spacing: 0; text-transform: none; }
 /* Tamil words run long: let labels wrap instead of pushing the layout wide. */
 :lang(ta) .btn { white-space: normal; height: auto; min-height: var(--h); padding-top: 6px; padding-bottom: 6px; line-height: 1.25; text-align: center; }
 :lang(ta) .catnav__link, :lang(ta) .tab { font-size: 0.8125rem; }

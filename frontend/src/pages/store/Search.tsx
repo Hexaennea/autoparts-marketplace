@@ -76,9 +76,9 @@ function Filters({ result, params, update }: { result: SearchResult | undefined;
       <fieldset className="filters__group">
         <legend className="micro">Price (₹)</legend>
         <form className="filters__price" onSubmit={(e) => { e.preventDefault(); update({ min_price: min || null, max_price: max || null, page: null }); }}>
-          <input className="input" inputMode="numeric" pattern="[0-9]*" aria-label="Minimum price" placeholder={facets?.price.min ? String(Math.floor(facets.price.min / 100)) : "Min"} value={min} onChange={(e) => setMin(e.target.value.replace(/\D/g, ""))} />
+          <input className="input" inputMode="numeric" pattern="[0-9]*" maxLength={8} aria-label="Minimum price" placeholder={facets?.price.min ? String(Math.floor(facets.price.min / 100)) : "Min"} value={min} onChange={(e) => setMin(e.target.value.replace(/\D/g, ""))} />
           <span aria-hidden="true">–</span>
-          <input className="input" inputMode="numeric" pattern="[0-9]*" aria-label="Maximum price" placeholder={facets?.price.max ? String(Math.ceil(facets.price.max / 100)) : "Max"} value={max} onChange={(e) => setMax(e.target.value.replace(/\D/g, ""))} />
+          <input className="input" inputMode="numeric" pattern="[0-9]*" maxLength={8} aria-label="Maximum price" placeholder={facets?.price.max ? String(Math.ceil(facets.price.max / 100)) : "Max"} value={max} onChange={(e) => setMax(e.target.value.replace(/\D/g, ""))} />
           <Button type="submit" size="sm">Go</Button>
         </form>
       </fieldset>
@@ -196,7 +196,7 @@ export function SearchPage() {
         {result.error ? (
           <ErrorState message={result.error.message} onRetry={result.reload} />
         ) : data && data.total === 0 ? (
-          <Empty art={searchArt} title="No parts match yet" action={<Button onClick={() => update({ q: null, brand: null, category: null, min_price: null, max_price: null, in_stock: null, condition: null, fit: vehicle ? "all" : null })}>Clear search and filters</Button>}>
+          <Empty art={searchArt} title="No data found" action={<Button onClick={() => update({ q: null, brand: null, category: null, min_price: null, max_price: null, in_stock: null, condition: null, fit: vehicle ? "all" : null })}>Clear search and filters</Button>}>
             {vehicle && !fitAll ? "Nothing listed for your exact variant matches these filters. Try showing all parts, or check the part number." : "Check the spelling or part number, or remove a filter."}
           </Empty>
         ) : (

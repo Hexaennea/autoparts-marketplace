@@ -1,7 +1,7 @@
 // Core UI primitives. Every interactive component has hover, focus, disabled and loading states.
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { LuArchive, LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuCirclePause, LuCircleX, LuClock, LuFilePen, LuInfo, LuLayers, LuMinus, LuPlus, LuSearch, LuShieldCheck, LuStore, LuTriangleAlert, LuTruck, LuUndo2, LuUsers, LuX } from "react-icons/lu";
+import { LuArchive, LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuCirclePause, LuCircleX, LuClock, LuFilePen, LuInfo, LuLayers, LuMinus, LuPlus, LuSearch, LuShieldCheck, LuStore, LuTriangleAlert, LuTruck, LuUndo2, LuUsers, LuWrench, LuX } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import { Link } from "../lib/router";
 import { swapTabContent, useDrawerSwipe, useSlidingIndicator } from "./motion";
@@ -362,7 +362,7 @@ const TAB_ICON: Record<string, [IconType, string]> = {
   suspended: [LuCirclePause, "hold"], low_stock: [LuTriangleAlert, "hold"], late: [LuTriangleAlert, "hold"], escalated: [LuTriangleAlert, "hold"],
   rejected: [LuCircleX, "bad"], cancelled: [LuCircleX, "bad"],
   returns: [LuUndo2, "hold"], archived: [LuArchive, "muted"],
-  buyer: [LuUsers, "band"], seller: [LuStore, "band"], admin: [LuShieldCheck, "band"],
+  buyer: [LuUsers, "band"], mechanic: [LuWrench, "band"], seller: [LuStore, "band"], admin: [LuShieldCheck, "band"],
 };
 
 export function Tabs<T extends string>({ value, onChange, items, label }: {

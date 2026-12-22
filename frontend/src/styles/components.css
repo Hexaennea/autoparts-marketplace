@@ -8,6 +8,7 @@
   text-decoration: none; user-select: none; position: relative;
 }
 .btn svg { width: 18px; height: 18px; flex: none; stroke-width: 1.75; }
+.btn svg.google-g { width: 20px; height: 20px; stroke: none; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn--sm { --h: 36px; padding: 0 var(--s4); font-size: var(--fs-sm); }
 .btn--sm svg { width: 16px; height: 16px; }
@@ -110,6 +111,8 @@
 /* minmax(0, 1fr): a wide child (a tab row, a long value) scrolls or wraps inside the column instead of widening the page. */
 .form-grid > * { min-width: 0; }
 @media (max-width: 768px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Account > Security: the current password sits alone on its row, one column wide. */
+@media (min-width: 769px) { .account-pw__current > * { width: calc(50% - var(--s4) / 2); } }
 
 .radio-card {
   display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s4) var(--s5); border: 1px solid var(--rule-strong);

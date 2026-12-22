@@ -25,6 +25,7 @@ import { withTestGateway } from "./services/payments.js";
 import { type ListingData, saveListing, setStatus } from "./services/listings.js";
 import { syncMasterData } from "./services/master_data.js";
 import { saveMedia } from "./services/storage.js";
+import { newShortCode } from "./services/seller-code.js";
 import { roundHalfEven, slugify } from "./util.js";
 
 export { createPaymentIntent };
@@ -241,8 +242,8 @@ export async function seedDemo(db: Db, settings: Settings): Promise<Record<strin
     const status = s.kyc ?? "approved";
     const sid = await db.insert(
       `INSERT INTO sellers (user_id, business_name, display_name, gstin, pan, phone, address_line, city, state,
-           pincode, bank_account_name, bank_account_last4, bank_ifsc, kyc_status, created_at, reviewed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           pincode, bank_account_name, bank_account_last4, bank_ifsc, kyc_status, created_at, reviewed_at, short_code)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         uid,
         s.business,
@@ -260,6 +261,7 @@ export async function seedDemo(db: Db, settings: Settings): Promise<Record<strin
         status,
         created,
         status === "approved" ? created : null,
+        await newShortCode(db, s.display),
       ],
     );
     sellerIds.push(sid);

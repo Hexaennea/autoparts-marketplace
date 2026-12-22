@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { FcGoogle } from "react-icons/fc";
+import type { IconBaseProps } from "react-icons";
 import { LuEye, LuEyeOff } from "react-icons/lu";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { GoogleSignInCancelled, googleSignInAvailable, signInWithGoogle } from "../../lib/google-auth";
@@ -48,6 +48,18 @@ function AuthShell({ title, children, aside }: { title: string; children: ReactN
   );
 }
 
+/** Google's own four-colour "G", drawn as Google publishes it (no stroke, flat colours). */
+function GoogleG(props: IconBaseProps) {
+  return (
+    <svg viewBox="0 0 48 48" className="google-g" {...props}>
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
+
 /** "Continue with Google" plus an "or" divider. Hidden when the server has it off, and in an
  *  older Android/iOS app build that lacks the native Google sign-in plugin. */
 function GoogleSignIn({ onDone, onError }: { onDone: (session: Session) => void; onError: (message: string | null) => void }) {
@@ -70,7 +82,7 @@ function GoogleSignIn({ onDone, onError }: { onDone: (session: Session) => void;
   return (
     <>
       <div className="auth__or" role="separator"><span>or</span></div>
-      <Button size="lg" block icon={FcGoogle} busy={busy} onClick={() => void start()}>Continue with Google</Button>
+      <Button size="lg" block icon={GoogleG} busy={busy} onClick={() => void start()}>Continue with Google</Button>
     </>
   );
 }
@@ -179,7 +191,7 @@ export function RegisterPage() {
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
         <Field label="Full name" error={errors.full_name}>{(p) => <input className="input" {...p} autoComplete="name" value={form.full_name} maxLength={80} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />}</Field>
         <Field label="Email" error={errors.email}>{(p) => <input className="input" {...p} type="email" autoComplete="email" value={form.email} maxLength={254} onChange={(e) => setForm({ ...form, email: e.target.value })} />}</Field>
-        <Field label="Password" error={errors.password} hint="10+ characters with a mix of letters, numbers and symbols.">
+        <Field label="Password" error={errors.password} hint="6 to 12 characters.">
           {(p) => <PasswordInput {...p} value={form.password} onChange={(v) => setForm({ ...form, password: v })} autoComplete="new-password" />}
         </Field>
         <Button type="submit" variant="primary" size="lg" block busy={busy}>Create account</Button>
@@ -250,7 +262,12 @@ export function ResetPasswordPage() {
   const submit = async () => {
     setErrors({});
     setError(null);
-    if (password !== confirm) { setErrors({ confirm: "The two passwords don't match." }); return; }
+    // An empty box gets its own message; "don't match" is only for two different passwords.
+    const problems: Record<string, string> = {};
+    if (!password) problems.new_password = "New password can't be empty.";
+    if (!confirm) problems.confirm = "Type the new password again.";
+    else if (password && password !== confirm) problems.confirm = "The two passwords don't match.";
+    if (Object.keys(problems).length) { setErrors(problems); return; }
     setBusy(true);
     try {
       const session = await api.post<Session>("/api/auth/reset", { token, new_password: password });
@@ -279,7 +296,7 @@ export function ResetPasswordPage() {
         <Alert kind="bad">{error} <Link to="/forgot-password">Ask for a new link</Link></Alert>
       )}
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
-        <Field label="New password" error={errors.new_password} hint="10+ characters with a mix of letters, numbers and symbols.">
+        <Field label="New password" error={errors.new_password} hint="6 to 12 characters.">
           {(p) => <PasswordInput {...p} value={password} onChange={setPassword} autoComplete="new-password" />}
         </Field>
         <Field label="Type it again" error={errors.confirm}>

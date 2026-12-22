@@ -122,7 +122,7 @@
 
 /* ================= /parts/:slug: one sheet ================= */
 .ps { padding-bottom: var(--s12); }
-.ps-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 360px); gap: var(--s8); align-items: center; margin-bottom: var(--s5); }
+.ps-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 460px); gap: var(--s8); align-items: center; margin-bottom: var(--s5); }
 .ps-head h1 { margin: 6px 0 10px; min-height: 1.12em; }
 .ps-head__about { max-width: 62ch; color: var(--ink-2); line-height: 1.55; }
 .ps-head__car { padding: 6px 12px; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--label-sunk); }
@@ -134,12 +134,6 @@
 .ps-fit--set > svg { color: var(--ok); }
 .ps-fit__text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 
-.ps-toggle { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; padding: 4px; border: 1px solid var(--rule); border-radius: 999px; background: var(--band-100); }
-.ps-toggle button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 20px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-3); cursor: pointer; transition: color 200ms var(--ease-out); }
-.ps-toggle button[aria-pressed="true"] { color: var(--ink); }
-.ps-toggle button svg { width: 16px; height: 16px; stroke-width: 1.75; }
-.ps-toggle__thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px; background: #ffffff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14), 0 1px 1px rgba(15, 23, 42, 0.06); transition: transform 280ms var(--ease-drawer); }
-.ps-toggle[data-view="real"] .ps-toggle__thumb { transform: translateX(100%); }
 
 .ps-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); gap: var(--s5); align-items: stretch; }
 
@@ -156,6 +150,18 @@
 .ps-cell__frame { fill: transparent; stroke: transparent; stroke-width: 1.6; transition: fill 180ms var(--ease-out), stroke 180ms var(--ease-out); }
 .ps-cell.is-on .ps-cell__frame { fill: rgba(29, 78, 216, 0.055); stroke: var(--accent); }
 .ps-cell:focus-visible .ps-cell__frame { stroke: var(--accent); stroke-width: 3.2; }
+/* An uploaded part-type photo replaces the drawing in the realistic view only. */
+.ps-cell__art, .ps-cell__photo { transition: opacity 280ms var(--ease-in-out); }
+.ps-cell__photo { opacity: 0; pointer-events: none; }
+.is-real .ps-cell__photo { opacity: 1; }
+.is-real .ps-cell__art.has-photo { opacity: 0; }
+.ps-cell__ring { fill: none; stroke: var(--rule); stroke-width: 1; }
+.ps-cell.is-on .ps-cell__ring { stroke: var(--accent); stroke-width: 3; }
+.ps-cell:focus-visible .ps-cell__ring { stroke: var(--accent); stroke-width: 3.2; }
+.ps-item__thumb { position: relative; display: inline-grid; flex: none; width: 44px; height: 44px; }
+.ps-item__photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; opacity: 0; transition: opacity 280ms var(--ease-in-out); }
+.is-real .ps-item__photo { opacity: 1; }
+.is-real .ps-item__thumb:has(.ps-item__photo) .pa-thumb { opacity: 0; }
 .ps-cell__lead { fill: none; stroke: var(--pa-ink); stroke-width: 1; opacity: 0.65; }
 .ps-cell__disc { fill: #ffffff; stroke: var(--pa-ink); stroke-width: 1.5; transition: fill 180ms var(--ease-out), stroke 180ms var(--ease-out); }
 .ps-cell__num { font-family: var(--font); font-size: 14px; font-weight: 700; text-anchor: middle; font-variant-numeric: tabular-nums; fill: var(--pa-ink); pointer-events: none; transition: fill 180ms var(--ease-out); }
@@ -251,6 +257,7 @@
 
 /* ================= Smaller screens ================= */
 @media (max-width: 1080px) {
+  .ps-head { grid-template-columns: minmax(0, 1fr) minmax(240px, 360px); }
   .finder { grid-template-columns: minmax(0, 1fr); }
   .finder__map { order: 1; padding: var(--s3) var(--s3) var(--s2); }
   .finder__rail { order: 2; grid-column: 1; flex-wrap: nowrap; margin: 0 calc(var(--s4) * -1); padding: 2px var(--s4); overflow-x: auto; scrollbar-width: none; }
@@ -270,7 +277,6 @@
   .ps-head { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
   .ps-head__car { display: none; }
   .ps-bar { flex-direction: column; align-items: stretch; }
-  .ps-toggle { display: grid; }
   .ps-sum { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
   .ps-tip { grid-template-columns: auto minmax(0, 1fr); }
   .ps-tip__parts { grid-column: 1 / -1; justify-content: flex-start; max-width: none; }
@@ -294,7 +300,7 @@
 @media (prefers-reduced-motion: reduce) {
   .car-spot__ring { animation: none; opacity: 0.18; }
   .finder__parts, .ps-item__body { animation: none; }
-  .ps-toggle__thumb, .car-pin__disc, .sheet-card, .finder__chip, .ps-chip { transition-duration: 1ms; }
+  .car-pin__disc, .sheet-card, .finder__chip, .ps-chip { transition-duration: 1ms; }
 }
 
 /* "Find by car" in the category bar */

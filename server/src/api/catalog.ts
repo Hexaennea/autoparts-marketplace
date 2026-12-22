@@ -174,7 +174,7 @@ const SheetQuery = z.object({
 api.route("GET", "/api/part-sheets/{slug}", { query: SheetQuery }, async (ctx) => {
   const group = await ctx.db.one("SELECT id, name, slug, image_path FROM categories WHERE slug = ? AND parent_id IS NULL AND is_active", [String(ctx.path.slug)]);
   if (!group) throw notFound("Part group");
-  const types = await ctx.db.all("SELECT id, name, slug FROM categories WHERE parent_id = ? AND is_active ORDER BY position, name", [group.id]);
+  const types = await ctx.db.all("SELECT id, name, slug, image_path FROM categories WHERE parent_id = ? AND is_active ORDER BY position, name", [group.id]);
   const variantId = ctx.query.vehicle ?? null;
   const vehicle = variantId ? await getVariant(ctx.db, variantId) : null;
   const ids = types.map((t) => Number(t.id));
@@ -215,7 +215,7 @@ api.route("GET", "/api/part-sheets/{slug}", { query: SheetQuery }, async (ctx) =
     vehicle,
     parts: types.map((t) => {
       const c = counts.get(Number(t.id));
-      return { id: t.id, slug: t.slug, name: t.name, total: Number(c?.total ?? 0), fitting: Number(c?.fitting ?? 0), items: byType.get(t.slug) ?? [] };
+      return { id: t.id, slug: t.slug, name: t.name, image: mediaUrl(t.image_path), total: Number(c?.total ?? 0), fitting: Number(c?.fitting ?? 0), items: byType.get(t.slug) ?? [] };
     }),
   };
 });
@@ -223,13 +223,14 @@ api.route("GET", "/api/part-sheets/{slug}", { query: SheetQuery }, async (ctx) =
 // ---- search ----------------------------------------------------------------------------------------
 
 const SearchQuery = z.object({
-  q: z.string().max(120).default(""),
+  q: z.string().max(2000).default("").transform((s) => s.trim().slice(0, 120)), // longer text is cut, not refused
   category: blankToNull(z.string().max(80)),
   brand: blankToNull(z.string().max(400)),
   vehicle: optional(Int.pipe(z.number().gt(0))),
   fit: z.enum(["only", "all"]).default("only"),
-  min_price: optional(Int.pipe(z.number().min(0).max(10_000_000))),
-  max_price: optional(Int.pipe(z.number().min(0).max(10_000_000))),
+  // Rupees. A figure above ₹1 crore is read as ₹1 crore, so a big filter shows "no parts" instead of an error.
+  min_price: optional(Int.pipe(z.number().min(0)).transform((v) => Math.min(v, 10_000_000))),
+  max_price: optional(Int.pipe(z.number().min(0)).transform((v) => Math.min(v, 10_000_000))),
   in_stock: QueryBool.default(false),
   condition: blankToNull(z.enum(["new", "oem_genuine"])),
   sort: z.enum(["relevance", "price_asc", "price_desc", "newest", "rating"]).default("relevance"),
@@ -287,7 +288,7 @@ export async function visibleProduct(ctx: Ctx, productId: number): Promise<Row> 
   const row = await ctx.db.one(
     `SELECT p.*, b.name AS brand, b.slug AS brand_slug, b.is_oem AS brand_is_oem,
             c.name AS category, c.slug AS category_slug, pc.name AS parent_category, pc.slug AS parent_slug,
-            s.display_name AS seller_name, s.city AS seller_city, s.state AS seller_state, s.low_stock_threshold,
+            s.short_code AS seller_name, s.city AS seller_city, s.state AS seller_state, s.low_stock_threshold,
             s.rating_avg AS seller_rating, s.rating_count AS seller_rating_count, s.kyc_status,
             s.created_at AS seller_since, s.user_id AS seller_user_id
      FROM products p JOIN brands b ON b.id = p.brand_id JOIN categories c ON c.id = p.category_id

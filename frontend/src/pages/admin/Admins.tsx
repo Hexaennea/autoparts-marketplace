@@ -23,7 +23,7 @@ interface AdminRow {
   last_seen: string | null;
 }
 
-const PASSWORD_HINT = "10+ characters with a mix of letters, numbers and symbols. Share it with them privately; they must change it when they first sign in.";
+const PASSWORD_HINT = "6 to 12 characters. Share it with them privately; they must change it when they first sign in.";
 
 const EMPTY = { full_name: "", email: "", phone: "", password: "", super_admin: false };
 
@@ -52,7 +52,7 @@ function AddAdminDialog({ open, onClose, onCreated }: { open: boolean; onClose: 
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Field label="Full name" error={errors.full_name}>{(p) => <input className="input" {...p} autoComplete="off" maxLength={80} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />}</Field>
         <Field label="Email (used to sign in)" error={errors.email}>{(p) => <input className="input" {...p} type="email" autoComplete="off" maxLength={254} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />}</Field>
-        <Field label="Phone" optional error={errors.phone}>{(p) => <input className="input" {...p} type="tel" autoComplete="off" maxLength={15} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />}</Field>
+        <Field label="Phone" optional error={errors.phone}>{(p) => <input className="input" {...p} type="tel" autoComplete="off" maxLength={20} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />}</Field>
         <Field label="Temporary password" error={errors.password} hint={PASSWORD_HINT}>{(p) => <input className="input" {...p} type="text" autoComplete="new-password" spellCheck={false} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />}</Field>
         <label className="check">
           <input type="checkbox" checked={form.super_admin} onChange={(e) => setForm({ ...form, super_admin: e.target.checked })} />
@@ -220,7 +220,7 @@ export function ChoosePasswordPage() {
           </div>
           <form className="stack" onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
             <Field label="Temporary password" error={errors.current_password}>{(p) => <PasswordInput {...p} required={false} autoComplete="current-password" value={form.current_password} onChange={(v) => setForm({ ...form, current_password: v })} />}</Field>
-            <Field label="New password" error={errors.new_password} hint="10+ characters with a mix of letters, numbers and symbols.">{(p) => <PasswordInput {...p} required={false} autoComplete="new-password" value={form.new_password} onChange={(v) => setForm({ ...form, new_password: v })} />}</Field>
+            <Field label="New password" error={errors.new_password} hint="6 to 12 characters.">{(p) => <PasswordInput {...p} required={false} autoComplete="new-password" value={form.new_password} onChange={(v) => setForm({ ...form, new_password: v })} />}</Field>
             <Field label="Repeat new password" error={errors.repeat}>{(p) => <PasswordInput {...p} required={false} autoComplete="new-password" value={form.repeat} onChange={(v) => setForm({ ...form, repeat: v })} />}</Field>
             <Button type="submit" variant="primary" block busy={busy}>Set password and continue</Button>
           </form>

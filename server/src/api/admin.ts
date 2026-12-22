@@ -7,6 +7,7 @@ import { z } from "zod";
 import { DAY, type Row, placeholders, utcnow, addMs } from "../db.js";
 import { ApiError, type Ctx, api, badRequest, conflict, forbidden, notFound, pageMeta, paginate, pathInt } from "../http.js";
 import { destroyUserSessions } from "../security/sessions.js";
+import { SHORT_CODE_RE } from "../services/seller-code.js";
 import { TRANSMISSION_LABEL, VARIANT_SELECT, categoryTree, mediaUrl, variantOut } from "../services/catalog.js";
 import { SETTING_KEYS, STATUS_LABEL, cancelUnpaidOrder, getSettings } from "../services/commerce.js";
 import { ThemeSchema, getTheme, saveTheme } from "../services/theme.js";
@@ -29,7 +30,7 @@ function blankToNull(maxLen: number) {
 }
 
 const PageQuery = z.object({
-  q: z.string().max(80).default(""),
+  q: z.string().max(2000).default("").transform((s) => s.trim().slice(0, 80)), // longer text is cut, not refused
   status: blankToNull(30),
   page: Int.pipe(z.number().min(1).max(1000)).default(1),
   per_page: Int.pipe(z.number().min(1).max(100)).default(20),
@@ -154,10 +155,10 @@ api.route("GET", "/api/admin/sellers", { auth: "admin", query: PageQuery }, asyn
   }
   if (q.q.trim()) {
     where.push(
-      "(s.business_name ILIKE ? ESCAPE '\\' OR s.display_name ILIKE ? ESCAPE '\\' OR s.gstin ILIKE ? ESCAPE '\\' OR u.email ILIKE ? ESCAPE '\\')",
+      "(s.business_name ILIKE ? ESCAPE '\\' OR s.display_name ILIKE ? ESCAPE '\\' OR s.short_code ILIKE ? ESCAPE '\\' OR s.gstin ILIKE ? ESCAPE '\\' OR u.email ILIKE ? ESCAPE '\\')",
     );
     const pattern = like(q.q);
-    params.push(pattern, pattern, pattern, pattern);
+    params.push(pattern, pattern, pattern, pattern, pattern);
   }
   const clause = where.join(" AND ");
   const { limit, offset } = paginate(q.page, q.per_page);
@@ -165,7 +166,7 @@ api.route("GET", "/api/admin/sellers", { auth: "admin", query: PageQuery }, asyn
     await ctx.db.scalar(`SELECT COUNT(*) FROM sellers s JOIN users u ON u.id = s.user_id WHERE ${clause}`, params),
   );
   const rows = await ctx.db.all(
-    `SELECT s.id, s.business_name, s.display_name, s.gstin, s.city, s.state, s.kyc_status, s.created_at,
+    `SELECT s.id, s.business_name, s.display_name, s.short_code, s.gstin, s.city, s.state, s.kyc_status, s.created_at,
             s.rating_avg, s.rating_count, u.email,
             (SELECT COUNT(*) FROM products p WHERE p.seller_id = s.id AND p.status = 'active') AS active_listings
      FROM sellers s JOIN users u ON u.id = s.user_id WHERE ${clause}
@@ -285,6 +286,33 @@ api.route(
     // Suspension hides listings from search immediately (search filters on kyc_status) — reindex is not needed.
     await sellerReviewNotice(ctx.db, sellerId, b.decision, b.note || null);
     await ctx.audit(`seller.${b.decision}`, "seller", sellerId, b.note ? { note: b.note } : null);
+    return sellerDetail(ctx, sellerId);
+  },
+);
+
+const ShortCodeIn = z.object({
+  short_code: z.string().trim().toUpperCase().regex(SHORT_CODE_RE, "Use exactly 4 letters or digits."),
+});
+
+// The 4-character code shoppers and mechanics see in place of the shop name ("LAKS, Chennai").
+api.route(
+  "PUT",
+  "/api/admin/sellers/{seller_id:int}/short-code",
+  { auth: "admin", body: ShortCodeIn, rate: "write" },
+  async (ctx) => {
+    const sellerId = pathInt(ctx, "seller_id");
+    const seller = await ctx.db.one("SELECT id, short_code FROM sellers WHERE id = ?", [sellerId]);
+    if (!seller) throw notFound("Seller");
+    const code = ctx.body.short_code;
+    if (code !== seller.short_code) {
+      if (await ctx.db.scalar("SELECT 1 FROM sellers WHERE short_code = ? AND id <> ?", [code, sellerId])) {
+        throw new ApiError(409, "short_code_taken", "Another seller already uses this code.", {
+          fields: { short_code: "Another seller already uses this code." },
+        });
+      }
+      await ctx.db.execute("UPDATE sellers SET short_code = ? WHERE id = ?", [code, sellerId]);
+      await ctx.audit("seller.short_code", "seller", sellerId, { from: seller.short_code, to: code });
+    }
     return sellerDetail(ctx, sellerId);
   },
 );
@@ -907,7 +935,13 @@ api.route("GET", "/api/admin/users", { auth: "admin", query: PageQuery }, async 
   const q = ctx.query;
   const where = ["1=1"];
   const params: unknown[] = [];
-  if (q.status === "buyer" || q.status === "seller" || q.status === "admin") {
+  // A mechanic signs in as a buyer with a garage on file: the Shoppers tab leaves them out and the
+  // Mechanics tab lists only them.
+  if (q.status === "buyer") {
+    where.push("u.role = 'buyer' AND NOT EXISTS (SELECT 1 FROM mechanics m WHERE m.user_id = u.id)");
+  } else if (q.status === "mechanic") {
+    where.push("EXISTS (SELECT 1 FROM mechanics m WHERE m.user_id = u.id)");
+  } else if (q.status === "seller" || q.status === "admin") {
     where.push("u.role = ?");
     params.push(q.status);
   } else if (q.status === "suspended") {
@@ -923,6 +957,7 @@ api.route("GET", "/api/admin/users", { auth: "admin", query: PageQuery }, async 
   const total = Number(await ctx.db.scalar(`SELECT COUNT(*) FROM users u WHERE ${clause}`, params));
   const rows = await ctx.db.all(
     `SELECT u.id, u.email, u.full_name, u.phone, u.role, u.status, u.created_at,
+            EXISTS (SELECT 1 FROM mechanics m WHERE m.user_id = u.id) AS is_mechanic,
             (SELECT COUNT(*) FROM orders o WHERE o.buyer_id = u.id) AS orders,
             (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen
      FROM users u WHERE ${clause} ORDER BY u.id DESC LIMIT ? OFFSET ?`,
@@ -1265,7 +1300,7 @@ api.route("PUT", "/api/admin/theme", { auth: "super_admin", body: ThemeSchema, r
 });
 
 const AuditQuery = z.object({
-  q: z.string().max(80).default(""),
+  q: z.string().max(2000).default("").transform((s) => s.trim().slice(0, 80)), // longer text is cut, not refused
   entity: blankToNull(30),
   page: Int.pipe(z.number().min(1).max(1000)).default(1),
   per_page: Int.pipe(z.number().min(1).max(100)).default(30),

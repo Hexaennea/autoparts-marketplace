@@ -205,16 +205,14 @@ details[open] > :not(summary) { animation: details-in 200ms var(--ease-out); }
 /* ---------- Reduce transparency: frosted surfaces become solid ---------- */
 @media (prefers-reduced-transparency: reduce) {
   .portal__topbar, .editor__bar { background: var(--label); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .vhero .vsel { background: rgb(16, 16, 18); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .vhero__pause { background: rgba(0, 0, 0, 0.78); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .hx__pause { background: rgba(0, 0, 0, 0.78); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .dialog::backdrop { background: rgba(15, 23, 42, 0.72); backdrop-filter: none; }
 }
 
 /* ---------- More contrast: solid surfaces with a clear edge ---------- */
 @media (prefers-contrast: more) {
   .portal__topbar, .editor__bar { background: var(--label); backdrop-filter: none; -webkit-backdrop-filter: none; border-color: var(--ink-3); }
-  .vhero .vsel { background: rgb(10, 10, 12); backdrop-filter: none; -webkit-backdrop-filter: none; border-color: rgba(255, 255, 255, 0.7); }
-  .vhero__pause { background: rgb(0, 0, 0); border-color: rgba(255, 255, 255, 0.8); }
+  .hx__pause { background: rgb(0, 0, 0); border-color: rgba(255, 255, 255, 0.8); }
 }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }

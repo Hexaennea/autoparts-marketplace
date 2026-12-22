@@ -44,7 +44,7 @@ export function SellerSettings() {
         <Card title="Shop and pickup address" pad>
           <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <Field label="Shop name shown to buyers" error={errors.display_name}>{(x) => <input className="input" {...x} maxLength={60} value={form.display_name} onChange={set("display_name")} />}</Field>
-            <Field label="Business mobile" error={errors.phone}>{(x) => <input className="input" {...x} type="tel" maxLength={14} value={form.phone} onChange={set("phone")} />}</Field>
+            <Field label="Business mobile" error={errors.phone}>{(x) => <input className="input" {...x} type="tel" maxLength={20} value={form.phone} onChange={set("phone")} />}</Field>
             <Field label="Address" className="span-2" error={errors.address_line}>{(x) => <input className="input" {...x} maxLength={200} value={form.address_line} onChange={set("address_line")} />}</Field>
             <Field label="City" error={errors.city}>{(x) => <input className="input" {...x} maxLength={60} value={form.city} onChange={set("city")} />}</Field>
             <Field label="PIN code" error={errors.pincode}>{(x) => <input className="input" {...x} maxLength={6} inputMode="numeric" value={form.pincode} onChange={set("pincode")} />}</Field>

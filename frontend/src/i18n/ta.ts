@@ -288,7 +288,7 @@ const words: Record<string, string> = {
   "Password": "கடவுச்சொல்",
   "Current password": "தற்போதைய கடவுச்சொல்",
   "New password": "புதிய கடவுச்சொல்",
-  "10+ characters with a mix of letters, numbers and symbols.": "10+ எழுத்துகள்; எழுத்து, எண், குறியீடுகளின் கலவை.",
+  "6 to 12 characters.": "6 முதல் 12 எழுத்துகள்.",
   "Change password": "கடவுச்சொல்லை மாற்று",
   "Your account": "உங்கள் கணக்கு",
   "Account sections": "கணக்குப் பிரிவுகள்",
@@ -1450,6 +1450,28 @@ const words: Record<string, string> = {
   "Find a model": "மாடலைத் தேடு",
   "No model matches “{s0}”.": "“{s0}” உடன் பொருந்தும் மாடல் இல்லை.",
   "Order cancelled. Nothing was charged. The parts are back in your cart.": "ஆர்டர் ரத்து செய்யப்பட்டது. எந்தக் கட்டணமும் வசூலிக்கப்படவில்லை. பாகங்கள் மீண்டும் உங்கள் கார்ட்டில் உள்ளன.",
+
+  // ---- Home hero ----
+  "India’s car-parts marketplace": "இந்தியாவின் கார் பாகங்கள் சந்தை",
+  "Car parts that fit. {0}": "பொருந்தும் கார் பாகங்கள். {0}",
+  "Exactly.": "சரியாக.",
+  "Find parts for your car": "உங்கள் காருக்கான பாகங்களைக் கண்டறியுங்கள்",
+  "Change your car": "உங்கள் காரை மாற்றுங்கள்",
+  "Show parts that fit": "பொருந்தும் பாகங்களைக் காட்டு",
+  "Look up a part number": "பாக எண் மூலம் தேடுங்கள்",
+  "Enter a part number": "பாக எண்ணை உள்ளிடுங்கள்",
+  "Look up": "தேடு",
+  "{0}Every part checked against your exact variant": "{0}ஒவ்வொரு பாகமும் உங்கள் சரியான வேரியண்டுடன் சரிபார்க்கப்பட்டது",
+  "Fits your {s0} {s1}": "உங்கள் {s0} {s1}-க்குப் பொருந்தும்",
+  "Fits every car": "எல்லா கார்களுக்கும் பொருந்தும்",
+  "Quote the part number at any parts counter to double-check.": "மீண்டும் சரிபார்க்க, எந்த பாகங்கள் கடையிலும் இந்த பாக எண்ணைச் சொல்லுங்கள்.",
+  "Confirm new password": "புதிய கடவுச்சொல்லை உறுதிப்படுத்துங்கள்",
+  "The two passwords don't match.": "இரண்டு கடவுச்சொற்களும் பொருந்தவில்லை.",
+  "Type the new password again.": "புதிய கடவுச்சொல்லை மீண்டும் உள்ளிடுங்கள்.",
+  "New password can't be empty.": "புதிய கடவுச்சொல் காலியாக இருக்கக்கூடாது.",
+  "Current password can't be empty.": "தற்போதைய கடவுச்சொல் காலியாக இருக்கக்கூடாது.",
+  "Nothing to pack right now. New orders appear here the moment they're paid.": "இப்போது பேக் செய்ய எதுவும் இல்லை. புதிய ஆர்டர்கள் பணம் செலுத்தியவுடன் இங்கே தோன்றும்.",
+  "Nothing to ship right now. Orders you mark as packed wait here until you add the courier and tracking number.": "இப்போது அனுப்ப எதுவும் இல்லை. பேக் செய்த ஆர்டர்கள் கூரியர், டிராக்கிங் எண் சேர்க்கும் வரை இங்கே இருக்கும்.",
 };
 
 export default words;
