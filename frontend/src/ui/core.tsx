@@ -446,6 +446,24 @@ export function Quantity({ value, max, onChange, small, label = "Quantity" }: { 
  */
 export const PortalCrumbContext = createContext<((name: string | null) => void) | null>(null);
 
+/** Storefront breadcrumb: Home, then each step; the last item is the current page (not a link). */
+export function Crumbs({ items }: { items: { label: ReactNode; to?: string }[] }) {
+  const trail = [{ label: "Home", to: "/" }, ...items];
+  return (
+    <nav className="crumbs" aria-label="Breadcrumb">
+      {trail.map((c, i) => {
+        const last = i === trail.length - 1;
+        return (
+          <span key={i} className="crumbs__item">
+            {i > 0 && <LuChevronRight aria-hidden="true" />}
+            {!last && c.to ? <Link to={c.to}>{c.label}</Link> : <span aria-current={last ? "page" : undefined}>{c.label}</span>}
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
+
 /** The icon of the menu item the page belongs to; the page header shows it in a tile. */
 export const PageIconContext = createContext<IconType | null>(null);
 
@@ -460,11 +478,11 @@ export function PageHeader({ title, subtitle, actions, back, crumb, icon }: { ti
     setCrumb(name);
     return () => setCrumb(null);
   }, [setCrumb, back?.to, name]);
-  return (
+  const header = (
     <header className={`page-head${Icon ? " page-head--icon" : ""}`}>
       {Icon && <span className="page-head__icon" aria-hidden="true"><Icon /></span>}
       <div className="grow">
-        {back && (
+        {back && setCrumb && (
           <Link to={back.to} className="page-head__back">
             <LuChevronLeft aria-hidden="true" /> {back.label}
           </Link>
@@ -474,6 +492,14 @@ export function PageHeader({ title, subtitle, actions, back, crumb, icon }: { ti
       </div>
       {actions && <div className="page-head__actions">{actions}</div>}
     </header>
+  );
+  // Storefront pages (no portal top bar): Home › section › this page above the header.
+  if (setCrumb) return header;
+  return (
+    <>
+      <Crumbs items={[...(back ? [{ label: back.label, to: back.to }] : []), { label: name ?? title }]} />
+      {header}
+    </>
   );
 }
 

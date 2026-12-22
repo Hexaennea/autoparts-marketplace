@@ -8,7 +8,7 @@ import { Link, Redirect, useRouter } from "../../lib/router";
 import type { Address, Order } from "../../lib/types";
 import { useCart, useConfig, useToast, useVehicle } from "../../state/app";
 import { SummaryRows } from "../../ui/commerce";
-import { Alert, Button, Dialog, ErrorState, Skeleton, SkeletonCards, SkeletonDetail } from "../../ui/core";
+import { Alert, Button, Crumbs, Dialog, ErrorState, Skeleton, SkeletonCards, SkeletonDetail } from "../../ui/core";
 import { AddressForm } from "./AddressForm";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -72,6 +72,7 @@ export function CheckoutPage() {
   const mrpSaving = s ? s.mrp_savings_paise ?? Math.max(0, s.savings_paise - (s.mechanic_discount_paise ?? 0)) : 0;
   return (
     <div className="container page">
+      <Crumbs items={[{ label: "Cart", to: "/cart" }, { label: "Checkout" }]} />
       <h1 className="page__title">Checkout</h1>
       <div className="cart-layout">
         <div className="stack" style={{ "--gap": "16px" }}>
@@ -250,6 +251,7 @@ export function PaymentPage({ id }: { id: number }) {
 
   return (
     <div className="container page page--narrow">
+      <Crumbs items={[{ label: "Orders", to: "/orders" }, { label: `Order ${o.number}`, to: `/orders/${o.id}` }, { label: "Payment" }]} />
       <div className="card paybox">
         <div className="card__body stack" style={{ "--gap": "18px" }}>
           {!razorpay && payments_test_mode && <Alert kind="warn" title="Test payment gateway">No money moves. Choose an outcome to simulate the bank's response.</Alert>}

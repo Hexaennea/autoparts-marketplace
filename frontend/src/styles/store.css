@@ -220,6 +220,8 @@
 .crumbs a { color: var(--ink-3); }
 .crumbs a:hover { color: var(--ink); }
 .crumbs svg { width: 12px; height: 12px; }
+.crumbs__item { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.crumbs [aria-current="page"] { color: var(--ink-2); }
 
 /* ================= Home: hero =================
    Light band. Left: eyebrow, serif headline, lede and a white "find parts" card (car picker in a
@@ -767,7 +769,8 @@
 .sheet-signin { display: flex; flex-direction: column; gap: var(--s3); padding-bottom: var(--s4); margin-bottom: var(--s2); border-bottom: 1px solid var(--rule); }
 
 /* ================= Car maker logos: a slow, endless slide (BrandStrip in Home.tsx) ================= */
-.brandstrip { padding: var(--s12, 48px) 0 var(--s6); }
+.brandstrip { padding: var(--s12, 48px) 0 var(--s2); }
+.brandstrip + .section { padding-top: var(--s4); }
 /* Centred label between two hairlines. */
 .brandstrip__title { display: flex; align-items: center; gap: var(--s5); font-size: 11px; font-weight: 600; color: var(--ink-3); letter-spacing: 0.16em; text-transform: uppercase; margin: 0 0 var(--s6); }
 .brandstrip__title::before, .brandstrip__title::after { content: ""; flex: 1; height: 1px; background: rgba(15, 23, 42, 0.1); }
@@ -814,8 +817,9 @@
 .cart-head__img { width: 64px; height: auto; flex: none; }
 .cart-head__title { margin: 0; }
 .cart-empty .empty__art { width: 200px; height: auto; padding: 0; border-radius: 0; background: none; }
-.wish-empty .empty__art { width: 220px; height: auto; aspect-ratio: 438 / 384; padding: 0; border-radius: 0; background: none; }
-@media (max-width: 480px) { .wish-empty .empty__art { width: 180px; } }
+.wish-empty .empty__art { width: 220px; height: auto; aspect-ratio: 438 / 392; padding: 0; border-radius: 0; background: none; }
+.orders-empty .empty__art { width: 220px; height: auto; aspect-ratio: 441 / 391; padding: 0; border-radius: 0; background: none; }
+@media (max-width: 480px) { .wish-empty .empty__art, .orders-empty .empty__art { width: 180px; } }
 
 /* Mobile home: the hero (film banner and "Find parts" card) first, then the categories. */
 @media (max-width: 768px) {

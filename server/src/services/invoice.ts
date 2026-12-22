@@ -103,9 +103,10 @@ export async function loadInvoice(db: Db, f: Row, appName: string): Promise<Invo
     [f.id],
   );
   const seller = (typeof f.invoice_seller === "string" ? JSON.parse(f.invoice_seller) : f.invoice_seller) as Record<string, string>;
-  // The buyer copy names the seller by short code and city; the code is the seller's current one.
-  const code = await db.one("SELECT short_code, city FROM sellers WHERE id = ?", [f.seller_id]);
-  if (code) seller.short_label = [code.short_code, seller.city || code.city].filter(Boolean).join(", ");
+  // The buyer copy names the seller by short code and city: the code as it was when the invoice was
+  // issued, or (invoices issued before codes were snapshotted) the seller's current code.
+  const code = seller.short_code || (await db.one("SELECT short_code FROM sellers WHERE id = ?", [f.seller_id]))?.short_code;
+  if (code) seller.short_label = [code, seller.city].filter(Boolean).join(", ");
   const line = (description: string, detail: string, hsn: string, quantity: number, rateBps: number, total: number): InvoiceLine => {
     const tax = gstIncluded(total, rateBps);
     return { description, detail, hsn, quantity, ratePct: rateBps / 100, totalPaise: total, taxablePaise: total - tax, taxPaise: tax };
@@ -388,6 +389,13 @@ export function invoicePdf(inv: InvoiceData, { sellerDetails = true } = {}): Pro
   });
 
   // Totals
+  // Totals, amount in words and the signature stay together: when they don't fit above the footer,
+  // they start a new page instead of spilling a line or two onto pages of their own.
+  const TAIL_H = 200;
+  if (y + 10 + TAIL_H > doc.page.height - 80) {
+    doc.addPage();
+    y = 40;
+  }
   y += 10;
   // Sum the per-line halves so the totals match the rows to the paisa.
   const cgstTotal = inv.lines.reduce((sum, l) => sum + splitTax(l.taxPaise)[0], 0);

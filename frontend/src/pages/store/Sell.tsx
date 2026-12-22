@@ -4,7 +4,7 @@ import { api, ApiError, errorMessage } from "../../lib/api";
 import { Link } from "../../lib/router";
 import type { User } from "../../lib/types";
 import { useAuth, useConfig, useToast } from "../../state/app";
-import { Alert, Button, Field } from "../../ui/core";
+import { Alert, Button, Crumbs, Field } from "../../ui/core";
 import { STATES } from "./AddressForm";
 
 const EMPTY = {
@@ -206,6 +206,7 @@ export function SellPage() {
   const { user, refresh } = useAuth();
   return (
     <div className="container page sell">
+      <Crumbs items={[{ label: "Sell on Partzit" }]} />
       <div className="sell__intro">
         <h1>Sell car parts on Partzit</h1>
         <p className="hero__lede">Reach buyers who already know the part fits. You list with exact fitment, ship with your own courier, and get paid after delivery.</p>

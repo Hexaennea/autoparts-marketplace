@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LuChevronRight, LuCircleCheck, LuDownload, LuPackage, LuSearch, LuStar, LuStore } from "react-icons/lu";
-import emptyArt from "../../assets/art/battery.svg";
+import ordersArt from "../../assets/art/orders-empty.gif";
+import ordersArtStill from "../../assets/art/orders-empty-still.png";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { date, dateTime, rupees } from "../../lib/format";
 import { invalidate, useDebounced, useQuery } from "../../lib/query";
@@ -46,6 +47,8 @@ export function OrdersPage() {
   const data = orders.data;
   const c = data?.counts ?? {};
   const filtered = Boolean(status || period || params.get("q"));
+  // The box-and-magnifier animation loops; people who ask for less motion get its first frame.
+  const emptyArt = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches ? ordersArtStill : ordersArt;
   const neverOrdered = data?.total === 0 && !filtered;
   return (
     <div className="container page">
@@ -76,8 +79,8 @@ export function OrdersPage() {
       )}
       {orders.error && <ErrorState message={orders.error.message} onRetry={orders.reload} />}
       {!data && orders.loading && <SkeletonCards count={3} />}
-      {neverOrdered && <Empty art={emptyArt} title="No orders yet" action={<Button to="/search" variant="primary">Find parts</Button>}>When you order parts, you'll track every shipment here.</Empty>}
-      {data?.total === 0 && filtered && <Empty art={emptyArt} title="No data found">Try another tab, a different search or a longer time period.</Empty>}
+      {neverOrdered && <div className="orders-empty"><Empty art={emptyArt} title="No orders yet" action={<Button to="/search" variant="primary">Find parts</Button>}>When you order parts, you'll track every shipment here.</Empty></div>}
+      {data?.total === 0 && filtered && <div className="orders-empty"><Empty art={emptyArt} title="No data found">Try another tab, a different search or a longer time period.</Empty></div>}
       <div className="stack" style={{ "--gap": "12px" }}>
         {data?.items.map((o) => (
           <Link key={o.id} to={`/orders/${o.id}`} className="order-row card">
@@ -246,7 +249,7 @@ export function OrderPage({ id }: { id: number }) {
   const label = paidLabel(o);
   return (
     <div className="container page">
-      <PageHeader title={<>Order <span className="pn">{o.number}</span></>} subtitle={`Placed ${dateTime(o.created_at)}`} back={{ to: "/orders", label: "All orders" }} />
+      <PageHeader crumb={`Order ${o.number}`} title={<>Order <span className="pn">{o.number}</span></>} subtitle={`Placed ${dateTime(o.created_at)}`} back={{ to: "/orders", label: "Orders" }} />
       {params.get("placed") && (
         <div className="placed card">
           <LuCircleCheck aria-hidden="true" />

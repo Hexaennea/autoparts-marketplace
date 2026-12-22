@@ -1472,6 +1472,9 @@ const words: Record<string, string> = {
   "Current password can't be empty.": "मौजूदा पासवर्ड खाली नहीं हो सकता।",
   "Nothing to pack right now. New orders appear here the moment they're paid.": "अभी पैक करने को कुछ नहीं। नए ऑर्डर भुगतान होते ही यहाँ दिखते हैं।",
   "Nothing to ship right now. Orders you mark as packed wait here until you add the courier and tracking number.": "अभी भेजने को कुछ नहीं। पैक किए गए ऑर्डर कूरियर और ट्रैकिंग नंबर डालने तक यहाँ रहते हैं।",
+  "Search results": "खोज के नतीजे",
+  "Warranty claims": "वारंटी क्लेम",
+  "Claim {s0}": "क्लेम {s0}",
 };
 
 export default words;

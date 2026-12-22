@@ -4,7 +4,7 @@ import { rupees } from "../../lib/format";
 import { Link } from "../../lib/router";
 import { useAuth, useCart } from "../../state/app";
 import { FALLBACK_ART, SummaryRows } from "../../ui/commerce";
-import { Button, Empty, Quantity, Skeleton, SkeletonCards } from "../../ui/core";
+import { Button, Crumbs, Empty, Quantity, Skeleton, SkeletonCards } from "../../ui/core";
 
 export function CartPage() {
   const { quote, loading, setQuantity, remove } = useCart();
@@ -14,6 +14,7 @@ export function CartPage() {
     return (
       <div className="container page" role="status" aria-busy="true">
         <span className="sr-only">Loading your cart</span>
+        <Crumbs items={[{ label: "Cart" }]} />
         <Skeleton height={34} width={140} style={{ marginBottom: 24 }} />
         <div className="cart-layout">
           <SkeletonCards count={2} />
@@ -30,6 +31,7 @@ export function CartPage() {
   if (!quote || (quote.groups.length === 0 && quote.issues.length === 0)) {
     return (
       <div className="container page cart-empty">
+        <Crumbs items={[{ label: "Cart" }]} />
         <Empty art={cartArt} title="Your cart is empty" action={<Button to="/search" variant="primary">Shop now</Button>}>
           Find parts by your car or by part number — they'll wait here while you compare.
         </Empty>
@@ -45,6 +47,7 @@ export function CartPage() {
   const itemsLabel = `${items} item${items === 1 ? "" : "s"}`;
   return (
     <div className="container page">
+      <Crumbs items={[{ label: "Cart" }]} />
       <div className="cart-head">
         <img className="cart-head__img" src={cartArt} alt="" width={64} height={57} />
         <div>

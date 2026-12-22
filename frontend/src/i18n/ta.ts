@@ -1472,6 +1472,9 @@ const words: Record<string, string> = {
   "Current password can't be empty.": "தற்போதைய கடவுச்சொல் காலியாக இருக்கக்கூடாது.",
   "Nothing to pack right now. New orders appear here the moment they're paid.": "இப்போது பேக் செய்ய எதுவும் இல்லை. புதிய ஆர்டர்கள் பணம் செலுத்தியவுடன் இங்கே தோன்றும்.",
   "Nothing to ship right now. Orders you mark as packed wait here until you add the courier and tracking number.": "இப்போது அனுப்ப எதுவும் இல்லை. பேக் செய்த ஆர்டர்கள் கூரியர், டிராக்கிங் எண் சேர்க்கும் வரை இங்கே இருக்கும்.",
+  "Search results": "தேடல் முடிவுகள்",
+  "Warranty claims": "வாரண்டி கிளெய்ம்கள்",
+  "Claim {s0}": "கிளெய்ம் {s0}",
 };
 
 export default words;

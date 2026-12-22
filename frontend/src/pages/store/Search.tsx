@@ -6,7 +6,7 @@ import { useSearchParams } from "../../lib/router";
 import type { Category, SearchResult } from "../../lib/types";
 import { useVehicle } from "../../state/app";
 import { ProductGrid } from "../../ui/commerce";
-import { Button, Dialog, Empty, ErrorState, Pagination, Skeleton } from "../../ui/core";
+import { Button, Crumbs, Dialog, Empty, ErrorState, Pagination, Skeleton } from "../../ui/core";
 import { SheetBanner } from "../../ui/partsheet";
 import { MyCarDialog } from "../../ui/vehicle";
 import { useWishlist } from "./wishlist";
@@ -135,6 +135,7 @@ export function SearchPage() {
         <Filters result={data} params={params} update={update} />
       </aside>
       <section className="search-layout__results">
+        <Crumbs items={[{ label: q ? "Search results" : catName ?? "All parts" }]} />
         <div className="results-head">
           <div className="grow">
             <h1 className="results-head__title">{title}</h1>

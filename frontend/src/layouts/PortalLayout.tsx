@@ -77,7 +77,7 @@ export function PortalLayout({ area, nav, children, banner }: { area: string; na
             <ol>
               <li>{nav[0] && pathname !== nav[0].to ? <Link to={nav[0].to} className="portal__crumb-link">{area}</Link> : <span className="portal__crumb-area">{area}</span>}</li>
               {current && current !== nav[0] && (
-                <li>{detail ? <Link to={current.to} className="portal__crumb-link">{current.label}</Link> : <span className="portal__crumb-page" aria-current="page">{current.label}</span>}</li>
+                <li>{detail || pathname !== current.to ? <Link to={current.to} className="portal__crumb-link">{current.label}</Link> : <span className="portal__crumb-page" aria-current="page">{current.label}</span>}</li>
               )}
               {detail && <li><span className="portal__crumb-page" aria-current="page">{detail}</span></li>}
             </ol>

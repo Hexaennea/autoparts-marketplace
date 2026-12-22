@@ -50,6 +50,9 @@ export function photoSpotX(slug: string): number | null {
   return i >= 0 && SPOTS[i] ? SPOTS[i]![0] / PHOTO_W : null;
 }
 
+/** Radius of a numbered badge in the photo (photo pixels), with a little room around it. */
+const BADGE_R = PHOTO_W * 0.0115;
+
 export function CarPhotoMap({ active, onPick, names, label, focus = true }: {
   active: string | null;
   /** True after the shopper picks a part: the rest of the car blurs and dims around it. */
@@ -73,6 +76,8 @@ export function CarPhotoMap({ active, onPick, names, label, focus = true }: {
             <mask id="carphoto-cut">
               <rect width={PHOTO_W} height={PHOTO_H} fill="#fff" />
               <path d={shape} fill="#000" />
+              {/* The numbered badges are part of the photo: keep them sharp and undimmed. */}
+              {SPOTS.map((spot, i) => spot && <circle key={i} cx={spot[0]} cy={spot[1]} r={BADGE_R} fill="#000" />)}
             </mask>
             <filter id="carphoto-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5" /></filter>
             <filter id="carphoto-soft" x="0" y="0" width="100%" height="100%"><feGaussianBlur stdDeviation="2.5" edgeMode="duplicate" /></filter>

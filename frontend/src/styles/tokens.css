@@ -122,8 +122,8 @@
   --track-label: 0.06em;
   /* responsive heading scale */
   --fs-display: clamp(2.375rem, 1.35rem + 3.4vw, 4.25rem);   /* home hero */
-  --fs-h1: clamp(1.75rem, 1.45rem + 0.9vw, 2.125rem);        /* page titles */
-  --fs-h2: clamp(1.5rem, 1.2rem + 0.9vw, 2rem);              /* section heads */
+  --fs-h1: clamp(1.375rem, 1.25rem + 0.35vw, 1.5rem);       /* page titles */
+  --fs-h2: clamp(1.25rem, 1.15rem + 0.3vw, 1.375rem);       /* section heads */
   --fs-h3: clamp(1.25rem, 1.12rem + 0.4vw, 1.5rem);          /* dialog, empty state, sub-sections */
 
   /* space (4px base) */

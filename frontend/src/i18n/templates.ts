@@ -242,6 +242,7 @@ export const TEMPLATES: [string, string][] = [
   ["^(-?[\\d,.]+) order(s|)$", "{s0} order{s1}"],
   ["^([^{}]*?) wrote$", "{s0} wrote"],
   ["^Batch ([^{}]*?)$", "Batch {s0}"],
+  ["^Claim ([^{}]*?)$", "Claim {s0}"],
   ["^Filed ([^{}]*?)$", "Filed {s0}"],
   ["^Order (\\S*\\d\\S*)$", "Order {s0}"],
   ["^Photo (-?[\\d,.]+)$", "Photo {s0}"],

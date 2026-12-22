@@ -95,15 +95,15 @@ function Stage({ parts, selected, cols, onSelect }: { parts: SheetPart[]; select
         return (
           <g key={part.slug} className={`ps-cell${on ? " is-on" : ""}`} role="button" tabIndex={0} aria-pressed={on} aria-label={part.name} data-part={part.slug}
             onClick={() => onSelect(part.slug)} onKeyDown={key(part.slug)}>
-            <rect className="ps-cell__frame" x={cx - CELL_W / 2 + 7} y={cy - CELL_H / 2 + 7} width={CELL_W - 14} height={CELL_H - 14} rx={16} />
+            <rect className="ps-cell__frame" x={cx - CELL_W / 2 + 4} y={cy - CELL_H / 2 + 4} width={CELL_W - 8} height={CELL_H - 8} rx={16} />
             {!part.image && <ellipse className="pa-ground" cx={cx} cy={cy + 88} rx={68} ry={8} fill="url(#pa-shadow)" />}
             <g className={part.image ? "ps-cell__art has-photo" : "ps-cell__art"} transform={`translate(${cx},${cy + 6}) scale(1.5)`}><PartArt name={glyphOf(part.slug)} /></g>
             {part.image && (
               // The uploaded photo fills the cell; the drawing stays as the fallback for part types without one.
               <g className="ps-cell__photo">
-                <clipPath id={`ps-clip-${part.slug}`}><rect x={cx - CELL_W / 2 + 7} y={cy - CELL_H / 2 + 7} width={CELL_W - 14} height={CELL_H - 14} rx={16} /></clipPath>
-                <image href={part.image} x={cx - CELL_W / 2 + 7} y={cy - CELL_H / 2 + 7} width={CELL_W - 14} height={CELL_H - 14} preserveAspectRatio="xMidYMid slice" clipPath={`url(#ps-clip-${part.slug})`} />
-                <rect className="ps-cell__ring" x={cx - CELL_W / 2 + 7} y={cy - CELL_H / 2 + 7} width={CELL_W - 14} height={CELL_H - 14} rx={16} />
+                <clipPath id={`ps-clip-${part.slug}`}><rect x={cx - CELL_W / 2 + 4} y={cy - CELL_H / 2 + 4} width={CELL_W - 8} height={CELL_H - 8} rx={16} /></clipPath>
+                <image href={part.image} x={cx - CELL_W / 2 + 4} y={cy - CELL_H / 2 + 4} width={CELL_W - 8} height={CELL_H - 8} preserveAspectRatio="xMidYMid slice" clipPath={`url(#ps-clip-${part.slug})`} />
+                <rect className="ps-cell__ring" x={cx - CELL_W / 2 + 4} y={cy - CELL_H / 2 + 4} width={CELL_W - 8} height={CELL_H - 8} rx={16} />
               </g>
             )}
             <path className="ps-cell__lead" d={`M${cx - 80},${cy - 72}L${cx - 62},${cy - 56}`} />
@@ -245,7 +245,8 @@ export function PartSheetPage({ slug }: { slug: string }) {
   const count = PART_SHEETS.length;
   const before = index >= 0 ? PART_SHEETS[(index - 1 + count) % count]! : null;
   const after = index >= 0 ? PART_SHEETS[(index + 1) % count]! : null;
-  const cols = narrow ? (parts.length <= 4 ? 2 : 3) : parts.length <= 6 ? 3 : parts.length <= 8 ? 4 : 5;
+  // Fewer columns means bigger pictures: three across up to nine parts, then four, then five.
+  const cols = narrow ? (parts.length <= 4 ? 2 : 3) : parts.length <= 9 ? 3 : parts.length <= 16 ? 4 : 5;
 
   return (
     <div className="container page ps is-real">

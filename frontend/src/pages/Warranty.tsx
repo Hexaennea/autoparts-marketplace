@@ -300,7 +300,7 @@ export function MyClaimPage({ id }: { id: number }) {
   };
   return (
     <div className="container page">
-      <PageHeader title={<>Warranty claim <span className="pn">{c.ref}</span></>} subtitle={c.item.title} back={{ to: "/account/warranty", label: "Warranty claims" }} actions={<ClaimBadge status={c.status} label={c.status_label} />} />
+      <PageHeader crumb={`Claim ${c.ref}`} title={<>Warranty claim <span className="pn">{c.ref}</span></>} subtitle={c.item.title} back={{ to: "/account/warranty", label: "Warranty claims" }} actions={<ClaimBadge status={c.status} label={c.status_label} />} />
       <div className="mb-4"><BuyerStatus c={c} onEscalate={() => setOpen(true)} /></div>
       <ClaimView c={c} perspective="buyer" />
       <Dialog open={open} onClose={() => setOpen(false)} title="Ask Partzit support"

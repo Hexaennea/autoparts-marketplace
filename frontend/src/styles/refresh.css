@@ -106,7 +106,7 @@
 @media (max-width: 640px) {
   :root {
     --fs-md: 0.875rem; --fs-lg: 1rem; --fs-xl: 1.125rem; --fs-2xl: 1.375rem; --fs-3xl: 1.75rem;
-    --fs-h1: 1.375rem; --fs-h2: 1.25rem;
+    --fs-h1: 1.25rem; --fs-h2: 1.125rem;
   }
   body { font-size: var(--fs-md); }
   .btn { --h: 40px; padding: 0 var(--s4); }
@@ -228,7 +228,7 @@ dialog:focus, dialog:focus-visible { outline: none; }
   /* results head: title and count, then the add-car prompt, then Filters | Sort at equal width */
   .results-head { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
   .results-head > .grow { grid-column: 1 / -1; }
-  .results-head__title { font-size: 1.5rem; }
+  .results-head__title { font-size: var(--fs-h1); }
   .results-head__addcar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 16px; border: 1px solid var(--rule-strong); border-radius: 12px; background: var(--label); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; text-align: left; }
   .results-head__addcar svg { width: 20px; height: 20px; color: var(--tile-ink); flex: none; }
   .results-head__addcar:active { background: var(--tile); }
